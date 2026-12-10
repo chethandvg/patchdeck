@@ -11,3 +11,11 @@ public/fonts/ and are served with the app:
 - Unbounded: Copyright 2022 The Unbounded Project Authors (https://github.com/googlefonts/unbounded)
 - Martian Mono: Copyright 2020 The Martian Mono Project Authors (https://github.com/evilmartians/mono)
 The font files come from the npm packages @fontsource-variable/unbounded and @fontsource-variable/martian-mono 5.3.1.
+
+This app ships web-audio-kit (Apache-2.0, https://github.com/chethandvg/web-audio-kit), whose Apple
+Lossless (ALAC) reader is a port of Apple's ALAC decoder (https://github.com/macosforge/alac),
+licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0):
+Copyright (c) 2011 Apple Inc. All rights reserved.
+Both the app's page script and its ALAC worker script hold that decoder. The licence text and this
+notice are in public/licenses/ (Apache-2.0.txt, NOTICE-web-audio-kit.txt) and are served with the
+app; the built worker script also carries Apple's notice in a comment.

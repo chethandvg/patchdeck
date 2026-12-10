@@ -17,6 +17,7 @@
 //   again). Where it cannot keep access, the list shows the track and asks for the file again.
 // - Files are read on the device and never uploaded.
 
+import { mp4Header } from "@chethandvg/web-audio-kit/mp4.js";
 import { access, isMusic } from "./device.js";
 import { Store } from "./store.js";
 
@@ -222,7 +223,8 @@ export class Tracks extends EventTarget {
       for (const entry of entries) {
         const file = this.files.get(entry.id);
         if (!file || entry.seconds != null) continue;
-        const seconds = await mediaSeconds(file);
+        // a media element first; for an MP4 it cannot play (Apple Lossless), the file's own header
+        const seconds = (await mediaSeconds(file)) ?? (await mp4Header(file))?.seconds;
         if (seconds != null && this.list.has(entry.id)) await this.setSeconds(entry.id, seconds);
       }
     });

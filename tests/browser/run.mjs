@@ -99,6 +99,27 @@ function makeFiles() {
   if (!existsSync(`${FILES}/clip.mp4`)) {
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=160x90:r=10:d=6', '-i', `${FILES}/test-track.wav`, '-t', '6', '-c:v', 'libx264', '-preset', 'ultrafast', '-c:a', 'aac', '-b:a', '96k', '-shortest', `${FILES}/clip.mp4`]);
   }
+  // Apple Lossless in .m4a (the browsers' decoders refuse it; the kit's reader reads it), 7 s, and
+  // Dolby Digital Plus (E-AC-3) in .m4a, which no tested browser reads, 4 s: both made by ffmpeg
+  if (!existsSync(`${FILES}/alac-track.m4a`)) {
+    writeFileSync(`${FILES}/alac-source.wav`, wav(7, { mid: 800 }));
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${FILES}/alac-source.wav`, '-c:a', 'alac', `${FILES}/alac-track.m4a`]);
+    rmSync(`${FILES}/alac-source.wav`);
+  }
+  if (!existsSync(`${FILES}/song-eac3.m4a`)) {
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${FILES}/test-track.wav`, '-t', '4', '-c:a', 'eac3', '-f', 'mp4', `${FILES}/song-eac3.m4a`]);
+  }
+  // an MP3 cut after 300 bytes: a format every tested browser plays, in a file none of them decodes
+  if (!existsSync(`${FILES}/cut.mp3`)) {
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${FILES}/test-track.wav`, '-t', '2', '-c:a', 'libmp3lame', `${FILES}/whole.mp3`]);
+    writeFileSync(`${FILES}/cut.mp3`, readFileSync(`${FILES}/whole.mp3`).subarray(0, 300));
+    rmSync(`${FILES}/whole.mp3`);
+  }
+  // Apple Lossless at 96 kHz in stereo, 4 s (a deck keeps it at 96 kHz: twice the room of 48 kHz),
+  // and in mono at 48 kHz, 7 s (a deck holds twice as long of mono): both made by ffmpeg
+  for (const [file, args] of [['alac-96k.m4a', ['-t', '4', '-ar', '96000']], ['alac-mono.m4a', ['-t', '7', '-ar', '48000', '-ac', '1']]]) {
+    if (!existsSync(`${FILES}/${file}`)) execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-i', `${FILES}/test-track.wav`, ...args, '-c:a', 'alac', `${FILES}/${file}`]);
+  }
 }
 
 const state = (path) => {
@@ -285,7 +306,7 @@ async function keyboardWalk(page, most = 90) {
 
 // --- one browser ----------------------------------------------------------------------------------
 async function audioRun(name, type, launch) {
-  const before = Object.fromEntries([`${FILES}/test-track.wav`, `${FILES}/clip.mp4`, `${FILES}/broken.mp3`, `${FILES}/notes.txt`, `${FILES}/folder/folder-a.wav`, `${FILES}/folder/folder-b.wav`, ...RATES.map((r) => `${FILES}/beats-${r}.wav`), GENESIS].map((p) => [p, state(p)]));
+  const before = Object.fromEntries([`${FILES}/test-track.wav`, `${FILES}/clip.mp4`, `${FILES}/alac-track.m4a`, `${FILES}/alac-96k.m4a`, `${FILES}/alac-mono.m4a`, `${FILES}/song-eac3.m4a`, `${FILES}/cut.mp3`, `${FILES}/broken.mp3`, `${FILES}/notes.txt`, `${FILES}/folder/folder-a.wav`, `${FILES}/folder/folder-b.wav`, ...RATES.map((r) => `${FILES}/beats-${r}.wav`), GENESIS].map((p) => [p, state(p)]));
   const browser = await type.launch(launch);
   check(name, 'browser', true, `${name} ${browser.version()}, Playwright, muted`);
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -301,7 +322,7 @@ async function audioRun(name, type, launch) {
     check(name, 'the page loads, with level 1 and an empty list', (await page.locator('dj-deck[module="deck:A"]').isVisible()) && (await page.locator('pd-tracks li').count()) === 0);
 
     // --- add: the file picker, a folder, a drop ---
-    const picked = [`${FILES}/test-track.wav`, `${FILES}/clip.mp4`, `${FILES}/broken.mp3`, `${FILES}/notes.txt`, GENESIS];
+    const picked = [`${FILES}/test-track.wav`, `${FILES}/clip.mp4`, `${FILES}/alac-track.m4a`, `${FILES}/alac-96k.m4a`, `${FILES}/alac-mono.m4a`, `${FILES}/song-eac3.m4a`, `${FILES}/cut.mp3`, `${FILES}/broken.mp3`, `${FILES}/notes.txt`, GENESIS];
     if (chromiumLike) {
       // The browser's own pickers cannot be driven by automation: the input behind them takes the
       // files, and pickers that answer with real kept handles (from the browser's private file store) stand in.
@@ -344,11 +365,17 @@ async function audioRun(name, type, launch) {
     }, dropped);
     await until(page, () => [...window.patchdeck.tracks.list.values()].some((e) => e.name === 'dropped.wav'));
     const listed = await names(page);
-    const want = ['test-track.wav', 'clip.mp4', 'broken.mp3', 'genesis.wav', 'folder-a.wav', 'folder-b.wav', 'dropped.wav', ...(chromiumLike ? ['kept-one.wav'] : [])];
+    const want = ['test-track.wav', 'clip.mp4', 'alac-track.m4a', 'alac-96k.m4a', 'alac-mono.m4a', 'song-eac3.m4a', 'cut.mp3', 'broken.mp3', 'genesis.wav', 'folder-a.wav', 'folder-b.wav', 'dropped.wav', ...(chromiumLike ? ['kept-one.wav'] : [])];
     check(name, 'add by picker, folder and drop; a text file is left out', want.every((n) => listed.includes(n)) && !listed.includes('notes.txt'), listed.join(', '));
-    await until(page, () => [...document.querySelectorAll('pd-tracks li')].find((li) => li.querySelector('.pd-tr-name').textContent === 'test-track.wav')?.querySelector('.pd-tr-len').textContent === '0:20', null, 10000).catch(() => {});
+    await until(page, () => ['test-track.wav', 'alac-track.m4a', 'alac-96k.m4a', 'alac-mono.m4a'].every((n) => [...document.querySelectorAll('pd-tracks li')].find((li) => li.querySelector('.pd-tr-name').textContent === n)?.querySelector('.pd-tr-len').textContent), null, 15000).catch(() => {});
     const lengths = await page.$$eval('pd-tracks li', (lis) => Object.fromEntries(lis.map((li) => [li.querySelector('.pd-tr-name').textContent, li.querySelector('.pd-tr-len').textContent])));
-    check(name, 'lengths from the files\' headers', lengths['test-track.wav'] === '0:20' && lengths['clip.mp4'] === '0:06', JSON.stringify(lengths));
+    check(name, 'lengths from the files\' headers (Apple Lossless from its MP4 header, since a media element gives none)', lengths['test-track.wav'] === '0:20' && lengths['clip.mp4'] === '0:06' && lengths['alac-track.m4a'] === '0:07' && lengths['alac-96k.m4a'] === '0:04' && lengths['alac-mono.m4a'] === '0:07', JSON.stringify(lengths));
+    const licences = await page.evaluate(async () => {
+      const text = async (/** @type {string} */ p) => (await fetch(p)).text();
+      const sw = await text('sw.js');
+      return { apache: /Apache License\s+Version 2\.0, January 2004[\s\S]*END OF TERMS AND CONDITIONS/.test(await text('licenses/Apache-2.0.txt')), apple: (await text('licenses/NOTICE-web-audio-kit.txt')).includes('Copyright (c) 2011 Apple Inc. All rights reserved.'), kept: sw.includes('./licenses/Apache-2.0.txt') && sw.includes('./licenses/NOTICE-web-audio-kit.txt') };
+    });
+    check(name, 'the Apache-2.0 text and the notice with Apple\'s copyright line are served with the app and kept offline', licences.apache && licences.apple && licences.kept, JSON.stringify(licences));
 
     // --- start, load, play ---
     await page.click('#start button');
@@ -482,6 +509,27 @@ async function audioRun(name, type, launch) {
     await rowOf(page, 'broken.mp3').locator('button[data-act="load"]').first().click();
     await until(page, () => /cannot read the sound/.test(document.querySelector('pd-tracks [name="msg"]').textContent));
     check(name, 'a file the browser cannot decode gets a plain message', (await deckOf(page, 'deck:A')).title === 'test-track', await msg(page));
+    await rowOf(page, 'song-eac3.m4a').locator('button[data-act="load"]').first().click();
+    const named = await told(page, /song-eac3\.m4a” holds/);
+    check(name, 'a file the browser cannot read is named: Dolby Digital Plus (E-AC-3) in .m4a', named === '“song-eac3.m4a” holds Dolby Digital Plus (E-AC-3), which this browser cannot read. It was not loaded.' && (await deckOf(page, 'deck:A')).title === 'test-track', named);
+    await rowOf(page, 'cut.mp3').locator('button[data-act="load"]').first().click();
+    const damaged = await told(page, /cut\.mp3” holds/);
+    check(name, 'a damaged file of a format the browser plays (MP3 cut short) is not blamed on the browser', damaged === '“cut.mp3” holds MP3, which this browser plays, but its sound could not be read: the file may be damaged or cut short. It was not loaded.' && (await deckOf(page, 'deck:A')).title === 'test-track', damaged);
+    // an Apple Lossless file longer than a deck holds is refused by its MP4 header, before it is read or decoded
+    await page.evaluate(() => Object.assign(window.patchdeck, { via: '' }, { minutesWere: window.patchdeck.row.trackMinutes }) && (window.patchdeck.row.trackMinutes = 0.05));
+    await rowOf(page, 'alac-track.m4a').locator('button[data-act="load"]').first().click();
+    const longAlac = await told(page, /alac-track\.m4a” is longer than a deck holds/);
+    const notDecoded = await page.evaluate(() => window.patchdeck.via === '');
+    await page.evaluate(() => (window.patchdeck.row.trackMinutes = window.patchdeck.minutesWere));
+    check(name, 'an Apple Lossless file longer than a deck holds is refused by its header, never decoded', notDecoded && (await deckOf(page, 'deck:A')).title === 'test-track', `${longAlac} (decoded: ${!notDecoded})`);
+    // 96 kHz: 4 s fit a deck of 6 s in minutes, not in samples (a deck keeps it at 96 kHz): our reader
+    // refuses it by the deck's room before it asks for memory, and the message names the rate
+    await page.evaluate(() => Object.assign(window.patchdeck, { via: '' }) && (window.patchdeck.row.trackMinutes = 0.1));
+    await rowOf(page, 'alac-96k.m4a').locator('button[data-act="load"]').first().click();
+    const hires = await told(page, /alac-96k\.m4a” does not fit/);
+    const hiresNotDecoded = await page.evaluate(() => window.patchdeck.via === '');
+    await page.evaluate(() => (window.patchdeck.row.trackMinutes = window.patchdeck.minutesWere));
+    check(name, 'a 96 kHz Apple Lossless file that fits a deck in minutes but not in samples is refused before decoding, and the message says why', hiresNotDecoded && /^“alac-96k\.m4a” does not fit a deck on this device: at 96 kHz it takes the room of 0\.\d minutes, more than the 0\.1 minutes a deck holds\. It was not loaded\.$/.test(hires) && (await deckOf(page, 'deck:A')).title === 'test-track', hires);
 
     // --- pictures of level 1, with a deck playing ---
     mkdirSync(SHOTS, { recursive: true });
@@ -563,6 +611,27 @@ async function audioRun(name, type, launch) {
     await until(page, () => window.patchdeck.rig.get('deck:B').deck.track.title === 'clip' && window.patchdeck.rig.get('deck:B').deck.track.loaded, null, 30000);
     const v = await deckOf(page, 'deck:B');
     check(name, 'the sound of a video file (MP4: H.264 picture, AAC sound) plays on a deck', Math.abs(v.seconds - 6) < 0.1, `${v.seconds.toFixed(3)} s`);
+    // Apple Lossless: the browser's decoder refuses it, the kit's reader reads it (in a worker), and it plays
+    await rowOf(page, 'alac-track.m4a').locator('button[data-act="load"][data-deck="deck:B"]').click();
+    await until(page, () => window.patchdeck.rig.get('deck:B').deck.track.title === 'alac-track' && window.patchdeck.rig.get('deck:B').deck.track.loaded, null, 30000);
+    const al = await deckOf(page, 'deck:B');
+    const alVia = await page.evaluate(() => window.patchdeck.via);
+    await page.click('dj-deck[module="deck:B"] dj-button[name="play"] button');
+    await sleep(300);
+    const b0 = (await reading(page, 'deck:B')).position;
+    await sleep(700);
+    const b1 = (await reading(page, 'deck:B')).position;
+    const alPlaying = (await deckOf(page, 'deck:B')).playing;
+    await page.click('dj-deck[module="deck:B"] dj-button[name="play"] button'); // pause B
+    check(name, 'an Apple Lossless (ALAC) .m4a, which the browser cannot read, loads through the kit\'s reader and plays on a deck', alVia === 'alac reader' && Math.abs(al.seconds - 7) < 0.001 && alPlaying && b1 > b0, `read by the ${alVia}; ${al.seconds.toFixed(3)} s; the place moved ${b0} -> ${b1}`);
+    // mono: a deck holds twice as long of it; 7 s of mono at 48 kHz load on a deck of 4.5 s (1.56 times its minutes)
+    await page.evaluate(() => Object.assign(window.patchdeck, { via: '' }, { minutesWere: window.patchdeck.row.trackMinutes }) && (window.patchdeck.row.trackMinutes = 0.075));
+    await rowOf(page, 'alac-mono.m4a').locator('button[data-act="load"][data-deck="deck:B"]').click();
+    await until(page, () => window.patchdeck.rig.get('deck:B').deck.track.title === 'alac-mono' && window.patchdeck.rig.get('deck:B').deck.track.loaded, null, 30000).catch(() => {});
+    const mono = await deckOf(page, 'deck:B');
+    const monoSaid = await msg(page);
+    await page.evaluate(() => (window.patchdeck.row.trackMinutes = window.patchdeck.minutesWere));
+    check(name, 'a mono Apple Lossless file between 1.1 and 2 times a deck\'s minutes loads (a deck holds twice as long of mono)', mono.title === 'alac-mono' && mono.loaded && Math.abs(mono.seconds - 7) < 0.001 && (await page.evaluate(() => window.patchdeck.via)) === 'alac reader', `${mono.seconds?.toFixed(3)} s; ${monoSaid}`);
     await page.click('dj-deck[module="deck:B"] dj-button[name="unload"] button');
     check(name, 'Unload takes the track off the deck', !(await deckOf(page, 'deck:B')).loaded);
     await page.click('dj-deck[module="deck:B"] dj-button[name="play"] button');

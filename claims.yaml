@@ -25,10 +25,20 @@ claims:
     statement: "With the limiter on, a full-scale 200 Hz tone at +3 dB left the master with a peak of 0.966, and the master said it was limiting; switched off and at 0 dB, it said it was not."
     tests: [tests/unit/sound.test.mjs]
   - id: patchdeck:FILES-UNTOUCHED
-    version: 1.0.1
+    version: 1.0.2
     level: T
-    statement: "Adding, loading, playing and removing tracks leaves every file as it was: in Chromium and Firefox, the nine files used had the same size, modification time and SHA-256 after the run."
+    statement: "Adding, loading, playing and removing tracks leaves every file as it was: in Chromium and Firefox, the fourteen files used had the same size, modification time and SHA-256 after the run."
     tests: [tests/browser/run.mjs]
+  - id: patchdeck:UNREADABLE-NAMED
+    version: 1.0.0
+    level: T
+    statement: "A file whose sound the browser cannot read says what is inside it, blames the browser only when it lacks that format, and Apple Lossless loads: in Chromium 159 and Firefox 159 an Apple Lossless (ALAC) .m4a of 7 s made by ffmpeg 8.0.1, which the browser's decoder refuses, showed its length (0:07, from its MP4 header) and was read by web-audio-kit's reader and played on a deck (its place moved); with a deck's limit set below 7 s it was refused by that header and never decoded. A Dolby Digital Plus (E-AC-3) .m4a got “song-eac3.m4a” holds Dolby Digital Plus (E-AC-3), which this browser cannot read. It was not loaded.; an MP3 cut after 300 bytes, a format both browsers play, got “cut.mp3” holds MP3, which this browser plays, but its sound could not be read: the file may be damaged or cut short. It was not loaded.; a file whose kind is not known kept “This browser cannot read the sound of …”. The browser is asked with an audio element's canPlayType, never by its name, and only with a type that names the sound inside (none for a container alone, such as Matroska). In Node, each case of the message, the device module's check with a stand-in audio element, and the memory check by an Error's name and words."
+    tests: [tests/unit/app.test.mjs, tests/browser/run.mjs]
+  - id: patchdeck:DECK-ROOM
+    version: 1.0.0
+    level: T
+    statement: "A track's length is checked one way everywhere: in samples as a deck keeps them (frames times channels, at most two, at the track's own rate) against web-audio-kit's memory per track, by the file's header before it is read, by the kit's readers before they ask for memory, and after decoding. In Chromium 159 and Firefox 159, with a deck's limit lowered: a 96 kHz stereo Apple Lossless file of 4 s, within the deck's 6 s but not its samples, was refused before decoding with “alac-96k.m4a” does not fit a deck on this device: at 96 kHz it takes the room of 0.2 minutes, more than the 0.1 minutes a deck holds. It was not loaded.; a 48 kHz mono one of 7 s loaded on a deck of 4.5 s, since a deck holds twice as long of mono; a 44.1 kHz stereo one of 7 s was refused by its header on a deck of 3 s, as before. In Node, the header, the readers' limit and the decoded track agree at 44.1 kHz stereo, mono and 96 kHz, and each message."
+    tests: [tests/unit/app.test.mjs, tests/browser/run.mjs]
   - id: patchdeck:LIST-KEPT
     version: 1.1.0
     level: T

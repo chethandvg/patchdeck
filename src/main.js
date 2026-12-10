@@ -11,8 +11,9 @@ import "@chethandvg/design-system/kit.css";
 import "./app.css";
 import { announce, clock, drive, release, setControls, setMotion, setTheme, setTouch } from "@chethandvg/design-system";
 import { Engine, PROCESSOR_URL, compileEngine } from "@chethandvg/web-audio-kit/host.js";
-import { decodeFile } from "@chethandvg/web-audio-kit/decode.js";
-import { askLastingStorage, canPlay, capabilities, deviceSettings, engineLimits, fitsDeck, fitsLength, fitsMemory, screenAwake, startFromTap, watchSound } from "./device.js";
+import { decodeFile, soundFormat } from "@chethandvg/web-audio-kit/decode.js";
+import { mp4Header } from "@chethandvg/web-audio-kit/mp4.js";
+import { askLastingStorage, canPlay, capabilities, deckRoom, deckShare, deviceSettings, engineLimits, fitsMemory, headerSound, playsType, screenAwake, soundOf, startFromTap, watchSound } from "./device.js";
 import { formOf, wholeHands } from "./forms.js";
 import "./modules/deck.js";
 import "./modules/mixer.js";
@@ -22,6 +23,7 @@ import { Sound, TrackDeck } from "./sound.js";
 import { Store } from "./store.js";
 import "./track-list.js";
 import { Tracks } from "./tracks.js";
+import { outOfMemory, tooLong, unreadable } from "./unreadable.js";
 
 const ask = new URLSearchParams(location.search);
 const demo = ask.has("demo");
@@ -40,8 +42,8 @@ const rig = new Rig(undefined, demo ? {} : { makeDeck: (module, r) => new TrackD
 drive(rig);
 rig.addEventListener("stop", () => release(rig));
 desk.rig = rig;
-/** Hooks for the browser tests (tests/browser): the rig, the list and, once started, the sound. */
-const hooks = ((/** @type {any} */ (window)).patchdeck = { rig, ready: false, sound: /** @type {Sound | null} */ (null), problem: "" });
+/** Hooks for the browser tests (tests/browser): the rig, the list, once started the sound, and what read the last track. */
+const hooks = ((/** @type {any} */ (window)).patchdeck = { rig, ready: false, sound: /** @type {Sound | null} */ (null), problem: "", via: "" });
 
 /** @type {Sound | null} */
 let sound = null;
@@ -161,22 +163,33 @@ list.addEventListener("pd-load", async (/** @type {CustomEvent} */ e) => {
   const begun = startSound(); // first, while the tap still counts
   begun.catch(() => {});
   try {
-    const tooLong = () => list.tell(`“${entry.name}” is longer than a deck holds on this device (${row.trackMinutes} minutes). It was not loaded.`);
     const file = await tracks.file(id, true);
     if (!file) return list.tell(`The file of “${entry.name}” cannot be read now: pick it again.`);
-    if (!fitsLength(entry.seconds, row)) return tooLong(); // by its header, before it is read and decoded
     if (!fitsMemory(file, row)) return list.tell(`“${entry.name}” is ${Math.round(file.size / 1048576)} MB: more than this device reads at once (${row.maxFileMB} MB). It was not loaded.`);
     const s = await begun.catch((err) => Promise.reject(plain(`“${entry.name}” was not loaded. ${whyNot(err)}`)));
+    const rate = s.ctx.sampleRate;
+    /** Refuses a track that does not fit a deck, counted one way everywhere (deckShare). @param {import("./device.js").Sound} sound */
+    const fits = (sound) => deckShare(sound, row, rate) <= 1 || (list.tell(tooLong(entry.name, row.trackMinutes, sound, deckShare(sound, row, rate), rate)), false);
+    // by its header, before it is read and decoded: an MP4's own (its rate and channels), else a media element's length
+    const byHeader = headerSound((await mp4Header(file)) ?? { seconds: entry.seconds }, row, rate);
+    if (byHeader && !fits(byHeader)) return;
     if (module.deck.playing) announce(`Deck ${letter} paused to take the new track`);
     list.tell(`Reading “${entry.name}” for deck ${letter}…`);
     let decoded;
+    /** @type {{ name: string, type: string | null } | null} */
+    let kind = null;
     try {
-      decoded = await decodeFile(s.ctx, await file.arrayBuffer());
+      const bytes = await file.arrayBuffer();
+      kind = soundFormat(bytes); // named now: the bytes then move to the kit's reader, not copied
+      // the browser's decoder, then our own readers (AIFF, Apple Lossless), which refuse a sound larger than a deck's room before they ask for its memory
+      decoded = await decodeFile(s.ctx, bytes, { maxSamples: deckRoom(row, rate), transfer: true });
     } catch (err) {
-      const memory = err instanceof RangeError || /memory/i.test(String(err?.message));
-      return list.tell(memory ? `“${entry.name}” is too large for this device's memory. It was not loaded.` : `This browser cannot read the sound of “${entry.name}”.`);
+      if (outOfMemory(err)) return list.tell(`“${entry.name}” is too large for this device's memory. It was not loaded.`);
+      if (err?.name === "TooLongError") return fits({ frames: err.frames, rate: err.rate, channels: err.channels });
+      return list.tell(unreadable(entry.name, kind?.name ?? null, { reason: err?.reader ? err.message : undefined, plays: kind && playsType(kind.type) }));
     }
-    if (!fitsDeck(decoded, row, s.ctx.sampleRate)) return tooLong();
+    hooks.via = decoded.via;
+    if (!fits(soundOf(decoded))) return;
     const { seconds } = await s.load(module, decoded, { id, title: entry.name.replace(/\.[^.]+$/, "") });
     await tracks.setSeconds(id, seconds);
     list.tell(`“${entry.name}” is on deck ${letter}.`);

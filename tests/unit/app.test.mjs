@@ -7,13 +7,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Tracks, fingerprint } from '../../src/tracks.js';
 import { STORES, Store } from '../../src/store.js';
-import { TABLE, capabilities, deviceSettings, fitsDeck, fitsLength, fitsMemory, isMusic } from '../../src/device.js';
+import { TABLE, capabilities, deckRoom, deckShare, deviceSettings, engineLimits, fitsDeck, fitsMemory, headerSound, isMusic, playsType, soundOf } from '../../src/device.js';
 import { formOf, wholeHands } from '../../src/forms.js';
 import { LIGHT_FLOOR_DB, LIGHT_TOP_DB, lightOfLevel, totalOf, widen } from '../../src/levels.js';
 import { follow } from '@chethandvg/design-system/core.js';
 import { overview } from '../../src/overview.js';
 import { Rig } from '../../src/rig.js';
 import { LEVELS, setupOf } from '../../src/setups.js';
+import { outOfMemory, tooLong, unreadable } from '../../src/unreadable.js';
+import { soundFormat } from '@chethandvg/web-audio-kit/decode.js';
 import { compile, tone } from './node-engine.mjs';
 
 const file = (name, bytes, type = '') => new File([bytes], name, { type });
@@ -226,11 +228,75 @@ test('the device module: one table, the app columns, checks by ability, the limi
   const minutes = (m, sr = 48000) => ({ sampleRate: sr, channels: [new Float32Array(Math.round(m * 60 * sr)), new Float32Array(0)] });
   assert.equal(fitsDeck(minutes(row.trackMinutes), row, 48000), true);
   assert.equal(fitsDeck(minutes(row.trackMinutes + 0.01), row, 48000), false);
-  // by the header's length, before decoding: an hour is refused, a length a little over (an estimate) is decoded and checked exactly
-  assert.deepEqual([null, row.trackMinutes * 60, row.trackMinutes * 66, 3600].map((s) => fitsLength(s, row)), [true, true, true, false]);
+  // by a media element's length, before decoding: an hour is refused, a length a little over (an estimate) is decoded and checked exactly
+  const byLength = (s) => headerSound(s == null ? null : { seconds: s }, row, 48000);
+  assert.deepEqual([null, row.trackMinutes * 60, row.trackMinutes * 66, 3600].map((s) => !byLength(s) || deckShare(byLength(s), row, 48000) <= 1), [true, true, true, false]);
   for (const name of ['x.MP3', 'clip.mov', 'set.aiff', 'a.webm']) assert.equal(isMusic({ name }), true, name);
   for (const name of ['notes.txt', 'mp3', 'cover.jpg']) assert.equal(isMusic({ name }), false, name);
   assert.equal(isMusic({ name: 'noext', type: 'audio/ogg' }), true);
+});
+
+test('a file whose sound cannot be read: the message says what is inside it, and blames the browser only when it lacks the format', () => {
+  // the browser does not play the format; it does (so the file may be damaged); it cannot be asked
+  assert.equal(unreadable('Song.m4a', 'Dolby Digital Plus (E-AC-3)', { plays: false }), '“Song.m4a” holds Dolby Digital Plus (E-AC-3), which this browser cannot read. It was not loaded.');
+  assert.equal(unreadable('Cut.mp3', 'MP3', { plays: true }), '“Cut.mp3” holds MP3, which this browser plays, but its sound could not be read: the file may be damaged or cut short. It was not loaded.');
+  assert.equal(unreadable('Cut.mp3', 'MP3'), '“Cut.mp3” holds MP3, and this browser could not read its sound. It was not loaded.');
+  assert.equal(unreadable('noise.bin', null, { plays: true }), 'This browser cannot read the sound of “noise.bin”. It was not loaded.');
+  assert.equal(unreadable('Cut.m4a', 'Apple Lossless (ALAC)', { reason: 'it is cut short before its sound begins', plays: false }), '“Cut.m4a” holds Apple Lossless (ALAC), but its sound could not be read: it is cut short before its sound begins. It was not loaded.');
+  // the device module asks an audio element, by the type the kit gives: a WAV of µ-law sound (format tag 7)
+  const wav = new Uint8Array(44);
+  const v = new DataView(wav.buffer);
+  wav.set(new TextEncoder().encode('RIFF'), 0);
+  wav.set(new TextEncoder().encode('WAVEfmt '), 8);
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 7, true);
+  const kind = soundFormat(wav);
+  assert.deepEqual(kind, { name: 'WAV (µ-law)', type: 'audio/wav; codecs="7"' });
+  const asked = [];
+  const doc = (answer) => ({ createElement: () => ({ canPlayType: (t) => (asked.push(t), answer) }) });
+  assert.deepEqual([playsType(kind.type, doc('')), playsType(kind.type, doc('maybe')), playsType(kind.type, doc('probably')), playsType(kind.type, {}), playsType(null, doc('maybe'))], [false, true, true, null, null]);
+  assert.deepEqual(asked, Array(3).fill('audio/wav; codecs="7"'));
+  assert.equal(unreadable('Call.wav', kind.name, { plays: playsType(kind.type, doc('')) }), '“Call.wav” holds WAV (µ-law), which this browser cannot read. It was not loaded.');
+  assert.equal(soundFormat(Uint8Array.from({ length: 2000 }, (_, i) => (i * 7919) % 251)), null, 'broken.mp3 of the browser tests: not named');
+  // memory: a RangeError, also one a worker passed on by name, or words of memory or allocation
+  for (const err of [new RangeError('Invalid typed array length'), Object.assign(new Error('Array buffer allocation failed'), { name: 'RangeError' }), new Error('Array buffer allocation failed'), new Error('its sound needs more memory than this device has free (9:00 of sound)')]) assert.equal(outOfMemory(err), true, err.message);
+  for (const err of [new Error('EncodingError'), Object.assign(new Error('it lasts at least 12:00'), { name: 'TooLongError' }), null]) assert.equal(outOfMemory(err), false, String(err?.message));
+});
+
+test('one room for a deck: the header, our readers\' limit and the decoded track count it alike, in samples at the file\'s rate', () => {
+  const row = TABLE.standard; // 10 minutes of stereo at the engine's rate
+  const e = 48000;
+  // the room is web-audio-kit's memory per track, and our readers' limit (decodeFile's maxSamples) is that room
+  assert.equal(deckRoom(row, e), engineLimits(row, e).trackSamples);
+  const track = (seconds, rate, channels) => ({ sampleRate: rate, channels: Array.from({ length: channels }, () => new Float32Array(Math.round(seconds * rate))) });
+  const head = (seconds, rate, channels) => ({ seconds, rate, channels, format: 'alac' });
+  const fitsByHeader = (h) => deckShare(headerSound(h, row, e), row, e) <= 1;
+  // 44.1 kHz stereo with the engine at 44.1 kHz, as before: 10 minutes fit, a second more does not, before and after decoding alike
+  for (const [seconds, fits] of [[600, true], [601, false]]) {
+    assert.equal(fitsDeck(track(seconds, 44100, 2), row, 44100), fits, `${seconds} s decoded`);
+    assert.equal(deckShare(headerSound(head(seconds, 44100, 2), row, 44100), row, 44100) <= 1, fits, `${seconds} s by the header`);
+  }
+  // mono: a deck holds twice as long; 1.5 and 1.99 times the minutes load, 2.01 times do not
+  for (const [minutes, fits] of [[15, true], [19.9, true], [20.1, false]]) {
+    assert.equal(fitsByHeader(head(minutes * 60, e, 1)), fits, `${minutes} minutes of mono by the header`);
+    assert.equal(fitsDeck(track(minutes * 60, e, 1), row, e), fits, `${minutes} minutes of mono decoded`);
+  }
+  // 96 kHz stereo of 6:40: fits in minutes, not in samples. The header counts it at the engine's rate
+  // (a browser that reads Apple Lossless gives that), so it passes; our reader keeps 96 kHz and
+  // refuses it by the same room before it asks for memory; it would not fit decoded either
+  const hires = { frames: 400 * 96000, rate: 96000, channels: 2 };
+  assert.equal(fitsByHeader(head(400, 96000, 2)), true);
+  assert.equal(2 * hires.frames > deckRoom(row, e), true, 'more samples than the readers\' limit');
+  assert.equal(fitsDeck(track(400, 96000, 2), row, e), false);
+  assert.equal(deckShare(soundOf(track(400, 96000, 2)), row, e), deckShare(hires, row, e));
+  // the messages: a high rate says so; mono and a lower rate say how much a deck holds of them
+  const told = (sound, r = e) => tooLong('Song.m4a', row.trackMinutes, sound, deckShare(sound, row, r), r);
+  assert.equal(told(hires), '“Song.m4a” does not fit a deck on this device: at 96 kHz it takes the room of 13.4 minutes, more than the 10 minutes a deck holds. It was not loaded.');
+  assert.equal(told({ frames: 601 * e, rate: e, channels: 2 }), '“Song.m4a” is longer than a deck holds on this device (10 minutes). It was not loaded.');
+  assert.equal(told({ frames: 1300 * e, rate: e, channels: 1 }), '“Song.m4a” is longer than a deck holds on this device (20 minutes of mono sound). It was not loaded.');
+  assert.equal(told({ frames: 700 * 44100, rate: 44100, channels: 2 }), '“Song.m4a” is longer than a deck holds on this device (10.9 minutes of sound at 44.1 kHz). It was not loaded.');
+  // just over the room still reads as more than a deck holds
+  assert.match(told({ frames: deckRoom(row, e) / 2 + 1, rate: 96000, channels: 2 }), /the room of 10\.1 minutes, more than the 10 minutes/);
 });
 
 test('the four forms at the sizes the tests take pictures at', () => {

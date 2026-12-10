@@ -10,7 +10,7 @@
 // - Limits are values in one settings table (web-audio-kit's rows plus the app's columns): a result
 //   from a new device changes a value there, not code.
 
-import { SETTINGS, capabilities as soundCapabilities, deviceClass, settings as soundSettings } from "@chethandvg/web-audio-kit/device.js";
+import { SETTINGS, capabilities as soundCapabilities, deviceClass, engineLimits, samplesOf, settings as soundSettings } from "@chethandvg/web-audio-kit/device.js";
 
 export { askPlayback, deviceClass, engineLimits, outputDelay, setOutputOffset, startFromTap, watchSound } from "@chethandvg/web-audio-kit/device.js";
 
@@ -97,17 +97,75 @@ export async function askLastingStorage(nav = globalThis.navigator) {
  */
 export const fitsMemory = (file, row) => file.size <= row.maxFileMB * 1024 * 1024;
 
-/** A length read from a file's header is an estimate for some files: it refuses only past this much more than a deck holds. */
-const HEADER_SLACK = 1.1;
+/**
+ * A sound as a deck keeps it: its frames at its own `rate`, and its channels.
+ * @typedef {{ frames: number, rate: number, channels: number }} Sound
+ */
 
 /**
- * Whether a track whose header gives `seconds` may fit one deck here, before it is read and decoded:
- * a long compressed file (an hour of MP3 is under 60 MB) is then refused without decoding it whole.
- * Unknown (null) passes; the decoded track is checked exactly (fitsDeck).
- * @param {number | null} seconds
+ * The samples one deck holds here: web-audio-kit's memory per track (engineLimits' trackSamples).
+ * Every check of a track's length counts against it as a deck keeps a track (the kit's samplesOf:
+ * frames times channels, at most two, at the track's own rate), so that they agree: headerSound
+ * before the file is read, the limit our own readers get (decodeFile's maxSamples) before they ask
+ * for memory, and fitsDeck after decoding.
  * @param {Settings} row
+ * @param {number} engineRate The engine's sample rate.
  */
-export const fitsLength = (seconds, row) => seconds == null || seconds <= row.trackMinutes * 60 * HEADER_SLACK;
+export const deckRoom = (row, engineRate) => engineLimits(row, engineRate).trackSamples;
+
+/**
+ * The share of one deck's room here that a sound takes: more than 1 does not fit.
+ * @param {Sound} sound
+ * @param {Settings} row
+ * @param {number} engineRate
+ */
+export const deckShare = (sound, row, engineRate) => samplesOf(sound.frames, sound.channels) / deckRoom(row, engineRate);
+
+/**
+ * A decoded track as a Sound.
+ * @param {{ sampleRate: number, channels: Float32Array[] }} track
+ * @returns {Sound}
+ */
+export const soundOf = (track) => ({ frames: track.channels[0].length, rate: track.sampleRate, channels: track.channels.length });
+
+/** A length from a media element is an estimate for some files (an MP3 without a table of contents), and the browser's decoder may trim or pad: the header refuses only past this much more than a deck holds. */
+const ESTIMATE_SLACK = 1.1;
+
+/**
+ * What a track will take of a deck by its header, counted as it will be decoded, before it is read:
+ * a long compressed file (an hour of MP3 is under 60 MB) is then refused without decoding it whole.
+ * Null when the header says nothing (fitsDeck checks the decoded track).
+ * - An MP4 header (web-audio-kit's mp4Header) gives the length, the rate and the channels. The
+ *   browser's decoder gives the engine's rate; our own readers (the row's ownReaders: Apple
+ *   Lossless) keep the file's own rate, so their files are counted at the lower of the two (a
+ *   browser that reads them gives the engine's rate) and exactly, and the readers then count at the
+ *   file's own rate (decodeFile's maxSamples).
+ * - A length alone (from a media element) is counted as stereo at the engine's rate.
+ * @param {{ seconds: number | null, rate?: number | null, channels?: number | null, format?: string } | null} head
+ * @param {Settings} row
+ * @param {number} engineRate
+ * @returns {Sound | null}
+ */
+export function headerSound(head, row, engineRate) {
+  if (head?.seconds == null) return null;
+  const own = !!head.rate && row.ownReaders.includes(head.format ?? "");
+  const rate = own ? Math.min(Number(head.rate), engineRate) : engineRate;
+  return { frames: Math.round((head.seconds * rate) / (own ? 1 : ESTIMATE_SLACK)), rate, channels: head.channels ?? 2 };
+}
+
+/**
+ * Whether this browser plays sound of a media type (web-audio-kit's soundFormat gives it): asked of
+ * an audio element (canPlayType), never told by the browser's name. True or false; null where there
+ * is no audio element to ask.
+ * @param {string | null | undefined} type
+ * @param {any} [doc]
+ * @returns {boolean | null}
+ */
+export function playsType(type, doc = globalThis.document) {
+  const el = doc?.createElement?.("audio");
+  if (!type || typeof el?.canPlayType !== "function") return null;
+  return el.canPlayType(type) !== "";
+}
 
 /**
  * Whether a decoded track fits one deck here (the memory per track of the settings table).
@@ -115,7 +173,7 @@ export const fitsLength = (seconds, row) => seconds == null || seconds <= row.tr
  * @param {Settings} row
  * @param {number} engineRate The engine's sample rate.
  */
-export const fitsDeck = (track, row, engineRate) => track.channels[0].length * Math.min(2, track.channels.length) <= Math.round(row.trackMinutes * 60 * engineRate * 2);
+export const fitsDeck = (track, row, engineRate) => deckShare(soundOf(track), row, engineRate) <= 1;
 
 /**
  * Read access to a kept file or folder: asks only when it is not granted yet, and only from a tap

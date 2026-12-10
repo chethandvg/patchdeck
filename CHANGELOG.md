@@ -4,6 +4,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- Apple Lossless (ALAC) files load: web-audio-kit reads them with its own reader (a port of Apple's ALAC decoder, in a worker) where the browser cannot. Soundcheck measured that the browsers on the owner's Android phone and on the laptop refuse ALAC in .m4a.
+- A file the browser cannot read says what is inside it, in plain words: "“Song.m4a” holds Dolby Digital Plus (E-AC-3), which this browser cannot read. It was not loaded." The browser is blamed only when its audio element says it does not play that format; otherwise the message says the file may be damaged or cut short. When our own reader tried and could not read it, the message says why. A file whose kind is not known keeps the old message.
+- An Apple Lossless track's length comes from its MP4 header: it shows in the list, and a track longer than a deck holds is refused before it is read or decoded (web-audio-kit's readers also refuse it before they ask for its memory). The file's bytes move to the reader's worker instead of being copied.
+- How long a track may be is counted one way everywhere (`deckShare` in the device module): in samples as a deck keeps them, at the track's own rate, against the kit's memory per track; by the header, by the kit's readers (`maxSamples`) and after decoding. A deck now takes mono up to twice its minutes by the header too, and a 96 kHz track that fits in minutes but not in samples is refused before it is decoded, with a message that names the rate.
+- The Apache-2.0 text and the notice with Apple's copyright line for the ALAC decoder are served with the app (`public/licenses/`) and kept offline.
+- Tests: the messages, the format check and the memory check in Node; in Chromium and Firefox an ALAC .m4a shows its length, loads and plays on a deck, and is refused by its header when a deck holds less; an E-AC-3 .m4a gets the message that names it; an MP3 cut short is not blamed on the browser; the licence files are served; a 96 kHz ALAC is refused before decoding with its message, and a mono ALAC of 1.56 times a deck's minutes loads.
+
 ## [0.1.0] - 2026-12-10
 
 ### Added
