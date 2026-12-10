@@ -9,9 +9,9 @@
 // taps Update (main.js sends "update"). Until then an open page keeps the old version and its files,
 // so nothing it still needs disappears under it.
 
-const VERSION = "4ccf39f0774c";
+const VERSION = "1dac54bdbd78";
 /** @type {string[]} */
-const FILES = ["./","./assets/index-Bt6wZNcg.css","./assets/index-DHNepk0N.js","./assets/martian-mono-latin-ext-wdth-normal-DeTdBbNh.woff2","./assets/martian-mono-latin-wdth-normal-1TqSgyfh.woff2","./assets/processor-CT1JUcMu.js","./assets/unbounded-latin-ext-wght-normal-D6H-S6MW.woff2","./assets/unbounded-latin-wght-normal-D5afBTBx.woff2","./assets/web-audio-kit-yZj6GZG9.wasm","./fonts/OFL-Martian-Mono.txt","./fonts/OFL-Unbounded.txt","./icons/icon-192.png","./icons/icon-512.png","./icons/icon-maskable-512.png","./icons/icon.svg","./manifest.webmanifest"];
+const FILES = ["./","./assets/alac-worker-Bzxe6PKk.js","./assets/index-Bt6wZNcg.css","./assets/index-CnzJcjyr.js","./assets/martian-mono-latin-ext-wdth-normal-DeTdBbNh.woff2","./assets/martian-mono-latin-wdth-normal-1TqSgyfh.woff2","./assets/processor-CT1JUcMu.js","./assets/unbounded-latin-ext-wght-normal-D6H-S6MW.woff2","./assets/unbounded-latin-wght-normal-D5afBTBx.woff2","./assets/web-audio-kit-C5LQtjD7.wasm","./fonts/OFL-Martian-Mono.txt","./fonts/OFL-Unbounded.txt","./icons/icon-192.png","./icons/icon-512.png","./icons/icon-maskable-512.png","./icons/icon.svg","./licenses/Apache-2.0.txt","./licenses/NOTICE-web-audio-kit.txt","./manifest.webmanifest"];
 const CACHE = `patchdeck-${VERSION}`;
 const sw = /** @type {any} */ (self);
 
