@@ -1,0 +1,307 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
+//
+// The parts of the app that need no page: the track list's model, the device module, the forms,
+// the light of a level, the overview, and the rig with the made-up signal.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Tracks, fingerprint } from '../../src/tracks.js';
+import { STORES, Store } from '../../src/store.js';
+import { TABLE, capabilities, deviceSettings, fitsDeck, fitsLength, fitsMemory, isMusic } from '../../src/device.js';
+import { formOf, wholeHands } from '../../src/forms.js';
+import { LIGHT_FLOOR_DB, LIGHT_TOP_DB, lightOfLevel, totalOf, widen } from '../../src/levels.js';
+import { follow } from '@chethandvg/design-system/core.js';
+import { overview } from '../../src/overview.js';
+import { Rig } from '../../src/rig.js';
+import { LEVELS, setupOf } from '../../src/setups.js';
+import { compile, tone } from './node-engine.mjs';
+
+const file = (name, bytes, type = '') => new File([bytes], name, { type });
+const noise = (n, seed) => Uint8Array.from({ length: n }, (_, i) => Math.imul(i + 1, 2654435761 ^ Math.imul(seed, 40503)) >>> 24);
+
+test('a fingerprint: the same bytes under any name give the same one; other bytes another', async () => {
+  const a = noise(300_000, 1);
+  assert.equal(await fingerprint(file('one.mp3', a)), await fingerprint(file('renamed.mp3', a)));
+  const b = a.slice();
+  b[150_000] ^= 1; // one bit in the middle piece
+  assert.notEqual(await fingerprint(file('one.mp3', a)), await fingerprint(file('one.mp3', b)));
+  assert.match(await fingerprint(file('tiny.wav', noise(10, 2))), /^[0-9a-f]{32}$/);
+});
+
+test('the list: add (music and video only, each file once), find a file again, remove one, several, all', async () => {
+  const t = new Tracks(new Store(undefined)); // no IndexedDB in Node: kept for this visit only
+  await t.open();
+  const files = [file('a.mp3', noise(5000, 1), 'audio/mpeg'), file('b.mp4', noise(5000, 2), 'video/mp4'), file('c.flac', noise(5000, 3)), file('notes.txt', noise(50, 4), 'text/plain')];
+  const r = await t.add(files);
+  assert.deepEqual(r, { added: 3, found: 0, skipped: ['notes.txt'] });
+  assert.deepEqual([...t.list.values()].map((e) => e.name), ['a.mp3', 'b.mp4', 'c.flac']);
+  const again = await t.add([file('a copy.mp3', noise(5000, 1), 'audio/mpeg')]);
+  assert.deepEqual(again, { added: 0, found: 1, skipped: [] });
+  const [a, b, c] = t.list.keys();
+  assert.equal(t.status(a), 'ready');
+  t.files.delete(a); // as on a later visit, where the browser kept no access
+  assert.equal(t.status(a), 'missing');
+  assert.equal(await t.file(a, false), null);
+  await t.add([files[0]]);
+  assert.equal(t.status(a), 'ready');
+  await t.remove([b]);
+  assert.deepEqual([...t.list.keys()], [a, c]);
+  await t.remove([a, c]);
+  assert.equal(t.list.size, 0);
+  await t.add(files.slice(0, 2));
+  await t.clear();
+  assert.equal(t.list.size, 0);
+  assert.equal(t.files.size, 0);
+});
+
+/** A store in memory with the Store's interface: what one visit keeps, the next one reads. */
+function memoryStore() {
+  const data = new Map(STORES.map((s) => [s, new Map()]));
+  return {
+    all: async (s) => [...data.get(s).values()],
+    get: async (s, k) => data.get(s).get(k),
+    put: async (s, k, v) => (data.get(s).set(k, v), k),
+    putAll: async (s, entries) => entries.forEach(([k, v]) => data.get(s).set(k, v)),
+    remove: async (s, keys) => keys.forEach((k) => data.get(s).delete(k)),
+    clear: async (s) => data.get(s).clear(),
+  };
+}
+/**
+ * A kept folder handle (FileSystemDirectoryHandle) over `files`, with the browser's permission as
+ * `permission`. `place` is the folder itself on the drive: two handles to one place are the same
+ * entry (isSameEntry); a place that is `gone` (a drive taken out) cannot be read.
+ */
+const folderOf = (name, files, permission = 'granted', place = { files, gone: false }) => ({
+  name,
+  kind: 'directory',
+  permission,
+  place,
+  get files() { return place.files; },
+  set files(list) { place.files = list; },
+  async queryPermission() { return this.permission; },
+  answer: 'granted', // what the person says to the browser's question
+  async requestPermission() { return this.answer; },
+  async isSameEntry(other) { return other.place === place; },
+  async *values() {
+    if (place.gone) throw new DOMException('A requested file or directory could not be found.', 'NotFoundError');
+    for (const f of place.files) yield { kind: 'file', name: f.name, getFile: async () => f };
+  },
+});
+/** The same folder picked again: the browser gives a new handle to it. */
+const pickedAgain = (h) => folderOf(h.name, h.files, h.permission, h.place);
+
+test('a track removed from a kept folder stays removed on later visits; adding it or the folder on purpose brings it back', async () => {
+  const store = memoryStore();
+  const songs = ['a.wav', 'b.wav', 'c.wav', 'd.wav'].map((n, i) => file(n, noise(4000, 20 + i), 'audio/wav'));
+  const dir = folderOf('Music', songs);
+  const names = (t) => [...t.list.values()].map((e) => e.name);
+  const idOf = (t, n) => [...t.list.values()].find((e) => e.name === n).id;
+  const visit = async () => {
+    const t = new Tracks(/** @type {any} */ (store));
+    await t.open();
+    return t;
+  };
+  const one = await visit();
+  await one.add([songs[3]]); // d.wav by the picker first; the folder holds it too
+  await one.addFolder(dir);
+  assert.deepEqual(names(one), ['d.wav', 'a.wav', 'b.wav', 'c.wav']);
+  await one.remove([idOf(one, 'b.wav'), idOf(one, 'd.wav')]);
+  // a later visit where the browser still grants the folder: it is read again at once
+  const two = await visit();
+  assert.deepEqual(names(two), ['a.wav', 'c.wav']);
+  // a later visit where the browser asks first: the folder is read on the first load from it
+  dir.permission = 'prompt';
+  const three = await visit();
+  assert.equal(three.status(idOf(three, 'a.wav')), 'folder');
+  assert.ok(await three.file(idOf(three, 'a.wav'), true), 'the file of a folder track');
+  assert.deepEqual(names(three), ['a.wav', 'c.wav']);
+  // a new file in the folder is still added by a read of the folder
+  dir.files = [...songs, file('e.wav', noise(4000, 30), 'audio/wav')];
+  dir.permission = 'granted';
+  assert.deepEqual(names(await visit()), ['a.wav', 'c.wav', 'e.wav']);
+  // the file added again on purpose comes back, and stays
+  await (await visit()).add([songs[3]]);
+  assert.deepEqual(names(await visit()), ['a.wav', 'c.wav', 'e.wav', 'd.wav']);
+  // the folder added again on purpose brings back what was removed from it
+  await (await visit()).addFolder(dir);
+  assert.deepEqual(names(await visit()), ['a.wav', 'c.wav', 'e.wav', 'd.wav', 'b.wav']);
+  // "Remove all" forgets the folders and what was removed; with no folder kept, nothing is remembered
+  const six = await visit();
+  await six.clear();
+  assert.deepEqual([(await store.all('removed')).length, (await store.all('folders')).length, six.removed.size], [0, 0, 0]);
+  await six.add([songs[0]]);
+  await six.remove([idOf(six, 'a.wav')]);
+  assert.equal((await store.all('removed')).length, 0);
+});
+
+test('kept folders are told apart by the browser, not by name; a file that left its folder, or a folder that cannot be read, asks for the file again', async () => {
+  const store = memoryStore();
+  const [a, b, c] = ['a.wav', 'b.wav', 'c.wav'].map((n, i) => file(n, noise(4000, 40 + i), 'audio/wav'));
+  const idOf = (t, n) => [...t.list.values()].find((e) => e.name === n).id;
+  const visit = async () => {
+    const t = new Tracks(/** @type {any} */ (store));
+    await t.open();
+    return t;
+  };
+  const laptop = folderOf('Music', [a, b]);
+  const usb = folderOf('Music', [c]); // another folder with the same name, on a USB drive
+  const one = await visit();
+  await one.addFolder(laptop);
+  await one.addFolder(usb);
+  assert.equal(one.folders.length, 2, 'two folders of the same name are both kept');
+  const again = pickedAgain(laptop);
+  await one.addFolder(again); // the laptop's folder picked again: a new handle to the same folder
+  assert.equal(one.folders.length, 2, 'the same folder picked again is kept once');
+  assert.deepEqual([...one.list.values()].map((e) => e.name), ['a.wav', 'b.wav', 'c.wav']);
+  // a later visit where the browser asks first: each track is read from its own folder
+  again.permission = usb.permission = 'prompt';
+  const two = await visit();
+  assert.equal(two.folders.length, 2);
+  for (const [n, f] of [['a.wav', a], ['c.wav', c]]) {
+    assert.equal(two.status(idOf(two, n)), 'folder', n);
+    assert.equal(await two.file(idOf(two, n), true), f, n);
+  }
+  // b.wav leaves its folder outside the app: once the folder is read, its track says so and asks for the file
+  laptop.files = [a];
+  again.permission = 'granted';
+  const three = await visit();
+  const idB = idOf(three, 'b.wav');
+  assert.equal(three.status(idOf(three, 'a.wav')), 'ready');
+  assert.equal(three.status(idB), 'missing');
+  assert.equal(await three.file(idB, true), null);
+  const bHandle = { kind: 'file', name: 'b.wav', getFile: async () => b, async queryPermission() { return 'granted'; } };
+  await three.add([b], { handles: [bHandle] }); // picked again (with a kept handle, where the browser gives one): the same track, readable again
+  assert.equal(three.status(idB), 'ready');
+  assert.equal(three.list.size, 3);
+  assert.equal(three.list.get(idB).folder, undefined, 'no longer tied to the folder it left');
+  // the USB drive is taken out: the visit opens, and its track asks for the file once its folder was tried
+  usb.place.gone = true;
+  usb.permission = 'granted';
+  const four = await visit();
+  assert.equal(four.status(idB), 'kept', 'b.wav is kept by its own handle on later visits');
+  // its file is then moved outside the app: the kept handle fails, and the row asks for the file
+  bHandle.getFile = async () => { throw new DOMException('A requested file or directory could not be found.', 'NotFoundError'); };
+  assert.equal(await four.file(idB, true), null);
+  assert.equal(four.status(idB), 'missing');
+  await four.add([b]); // Pick file (no handle in this browser): readable this visit, the dead handle dropped
+  assert.deepEqual([four.status(idB), four.list.get(idB).handle], ['ready', undefined]);
+  assert.equal(four.status(idOf(four, 'c.wav')), 'missing');
+  assert.equal(await four.file(idOf(four, 'c.wav'), true), null);
+  assert.equal(four.folders.filter((f) => !f.granted).length, 1, 'the folder can be tried again ("Use the folder again")');
+  // the drive is back and its folder is picked again: the track is found, still one folder for it
+  usb.place.gone = false;
+  await four.addFolder(pickedAgain(usb));
+  assert.equal(four.status(idOf(four, 'c.wav')), 'ready');
+  assert.equal(four.folders.length, 2);
+  // a later visit where the person says no to the browser's question for the laptop's folder: its files are not "missing"
+  again.permission = 'prompt';
+  again.answer = 'denied';
+  const five = await visit();
+  const idA = idOf(five, 'a.wav');
+  assert.equal(five.status(idA), 'folder');
+  assert.equal(await five.file(idA, true), null);
+  assert.equal(five.status(idA), 'refused', 'a no to the question is not a file missing from its folder');
+  again.answer = 'granted'; // "Use the folder again", and this time yes
+  assert.equal(await five.useFolder(/** @type {any} */ (five.folders.find((f) => f.id === five.list.get(idA).folder)), true), true);
+  assert.equal(five.status(idA), 'ready');
+});
+
+test('the device module: one table, the app columns, checks by ability, the limits', () => {
+  for (const name of ['standard', 'small']) {
+    const row = TABLE[name];
+    for (const key of ['decks', 'trackMinutes', 'chunkSamples', 'outputOffsetMs', 'maxFileMB']) assert.equal(typeof row[key], 'number', `${name}.${key}`);
+  }
+  assert.ok(TABLE.standard.decks >= 2 && TABLE.small.decks >= 2, 'levels 1 and 2 need two decks on every kind of device');
+  const store = { getItem: () => null };
+  assert.equal(deviceSettings({}, { nav: { deviceMemory: 2 }, store }).maxFileMB, TABLE.small.maxFileMB);
+  assert.equal(deviceSettings({}, { nav: {}, store }).maxFileMB, TABLE.standard.maxFileMB);
+  assert.equal(deviceSettings({ maxFileMB: 5 }, { nav: {}, store }).maxFileMB, 5);
+  const none = capabilities({ navigator: {} });
+  assert.equal(none.filePicker || none.folderPicker || none.wakeLock || none.audioWorklet, false);
+  const some = capabilities({ navigator: { wakeLock: {} }, showDirectoryPicker() {}, showOpenFilePicker() {}, HTMLInputElement: { prototype: { webkitdirectory: false } } });
+  assert.deepEqual([some.folderPicker, some.filePicker, some.folderInput, some.wakeLock], [true, true, true, true]);
+  const row = TABLE.standard;
+  assert.equal(fitsMemory({ size: row.maxFileMB * 1048576 }, row), true);
+  assert.equal(fitsMemory({ size: row.maxFileMB * 1048576 + 1 }, row), false);
+  const minutes = (m, sr = 48000) => ({ sampleRate: sr, channels: [new Float32Array(Math.round(m * 60 * sr)), new Float32Array(0)] });
+  assert.equal(fitsDeck(minutes(row.trackMinutes), row, 48000), true);
+  assert.equal(fitsDeck(minutes(row.trackMinutes + 0.01), row, 48000), false);
+  // by the header's length, before decoding: an hour is refused, a length a little over (an estimate) is decoded and checked exactly
+  assert.deepEqual([null, row.trackMinutes * 60, row.trackMinutes * 66, 3600].map((s) => fitsLength(s, row)), [true, true, true, false]);
+  for (const name of ['x.MP3', 'clip.mov', 'set.aiff', 'a.webm']) assert.equal(isMusic({ name }), true, name);
+  for (const name of ['notes.txt', 'mp3', 'cover.jpg']) assert.equal(isMusic({ name }), false, name);
+  assert.equal(isMusic({ name: 'noext', type: 'audio/ogg' }), true);
+});
+
+test('the four forms at the sizes the tests take pictures at', () => {
+  assert.deepEqual([[320, 700], [390, 844], [1280, 800], [3440, 1080], [1080, 1920], [768, 1024]].map(([w, h]) => formOf(w, h)), ['phone', 'phone', 'laptop', 'long', 'tall', 'laptop']);
+  assert.deepEqual(['phone', 'laptop', 'long', 'tall'].map(wholeHands), [false, false, true, true]);
+});
+
+test('the light of a level: straight in decibels from the floor to the top', () => {
+  assert.equal(lightOfLevel(0), 0);
+  assert.equal(lightOfLevel(10 ** (LIGHT_FLOOR_DB / 20)), 0);
+  assert.ok(Math.abs(lightOfLevel(10 ** (LIGHT_TOP_DB / 20)) - 1) < 1e-12);
+  assert.ok(Math.abs(lightOfLevel(10 ** (-28 / 20)) - 0.5) < 1e-12);
+  assert.equal(totalOf({ low: 0.3, mid: 0.4, high: 0 }), 0.5);
+});
+
+test('a wide light (a cable) does not flash with fast music; a small light pulses with the beat', (t) => {
+  const dt = 1 / 60;
+  const per = 800; // samples of one reading at 48 kHz
+  /** The light of the low band of a 55 Hz kick, `rate` kicks a second, one reading a frame for 6 s. */
+  const kicks = (rate) => Array.from({ length: 360 }, (_, k) => {
+    let s = 0;
+    for (let i = 0; i < per; i++) {
+      const x = (k * per + i) / 48000;
+      s += (0.7 * Math.sin(2 * Math.PI * 55 * x) * Math.exp(-(x % (1 / rate)) * 14)) ** 2;
+    }
+    return lightOfLevel(Math.sqrt(s / per));
+  });
+  const rig = new Rig(setupOf(2));
+  const cross = rig.get('cross');
+  assert.equal(rig.tap('cross'), cross.wide, 'a cable reads the wide light');
+  /** How far each reading moves once settled (the last 4 s), as the rig computes them. */
+  const swing = (rate) => {
+    const m = { lit: { low: 0, mid: 0, high: 0 }, wide: { low: 0, mid: 0, high: 0 }, wideIn: { low: 0, mid: 0, high: 0 } };
+    const seen = { lit: [], wide: [] };
+    kicks(rate).forEach((low, k) => {
+      const out = { low, mid: 0, high: 0 };
+      m.lit.low = follow(m.lit.low, low, dt); // as Rig.step
+      widen(m, out, dt);
+      if (k >= 120) for (const r of ['lit', 'wide']) seen[r].push(m[r].low);
+    });
+    return Object.fromEntries(Object.entries(seen).map(([r, v]) => [r, Math.max(...v) - Math.min(...v)]));
+  };
+  for (const rate of [3, 4, 8]) {
+    const s = swing(rate);
+    t.diagnostic(`${rate} kicks a second: lit moves ${s.lit.toFixed(3)}, wide ${s.wide.toFixed(3)}`);
+    assert.ok(s.wide < 0.04, `${rate} a second: the wide light moved ${s.wide}`);
+  }
+  assert.ok(swing(4).lit > 0.1, 'the small light pulses with four kicks a second');
+});
+
+test('the overview: each band lit where its tone plays, by the engine itself', async () => {
+  const { module } = await compile();
+  const sr = 48000;
+  const parts = [80, 1000, 9000].map((hz) => tone(hz, 1, 0.5, sr).channels[0]);
+  const c = new Float32Array(3 * sr);
+  parts.forEach((p, i) => c.set(p, i * sr));
+  const o = await overview(module, { sampleRate: sr, channels: [c, c] });
+  assert.equal(o.columns, 120);
+  const at = (i) => [o.low[i], o.mid[i], o.high[i]];
+  for (const [i, band] of [[20, 0], [60, 1], [100, 2]]) {
+    const v = at(i);
+    assert.ok(v[band] > 0.9, `column ${i}: band ${band} at ${v[band]}`);
+    for (const other of [0, 1, 2].filter((x) => x !== band)) assert.ok(v[other] < 0.5 * v[band], `column ${i}: band ${other} at ${v[other]}`);
+  }
+});
+
+test('the made-up signal still moves the rig of every level (the demo desk)', () => {
+  for (const { level } of LEVELS) {
+    const rig = new Rig(setupOf(level));
+    for (let i = 0; i < 120; i++) rig.step(1 / 60);
+    const master = [...rig.modules.values()].find((m) => m.type === 'master');
+    assert.ok(master && master.level > 0, `level ${level}: the master is lit`);
+  }
+});

@@ -1,0 +1,24 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+   SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
+/* The crossfader and the master. Every key and control reads its size from --dj-target. */
+@layer modules {
+  /* the crossfader: A, the flat fader, B in one row; the curve under it */
+  .xf { display: grid; gap: var(--dj-gap); align-content: start; }
+  .xf-run { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; gap: 10px; }
+  .xf-end { padding-block-end: calc((var(--dj-target) - 1.2em) / 2); font-family: var(--dj-font-display); font-size: var(--dj-t-3); font-weight: 800; line-height: 1.2; color: var(--dj-ink-2); }
+  .xf dj-fader { min-inline-size: 0; }
+
+  /* the master: Level and the Limiter beside the meter */
+  .ms {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "level meter" "limit meter" "cap cap";
+    align-items: start;
+    gap: var(--dj-gap) 18px;
+  }
+  .ms dj-knob { grid-area: level; }
+  .ms dj-meter { grid-area: meter; inline-size: 104px; block-size: 172px; }
+  .ms dj-button { grid-area: limit; align-self: end; min-block-size: var(--dj-target); }
+  .ms .dj-m-caption { grid-area: cap; }
+  [data-dj-touch] .ms dj-meter { inline-size: 128px; block-size: 220px; }
+}

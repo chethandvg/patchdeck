@@ -1,0 +1,31 @@
+{
+  "compilerOptions": {
+    "checkJs": true,
+    "allowJs": true,
+    "noEmit": true,
+    "strict": false,
+    "noImplicitAny": false,
+    "target": "es2022",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": [
+      "es2023",
+      "dom",
+      "dom.iterable",
+      "webworker.importscripts"
+    ],
+    "types": [
+      "vite/client"
+    ],
+    "skipLibCheck": true,
+    "paths": {
+      "@chethandvg/design-system": [
+        "./types/design-system.d.ts"
+      ]
+    }
+  },
+  "include": [
+    "src/**/*.js",
+    "types/*.d.ts"
+  ]
+}

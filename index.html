@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Patchdeck</title>
+  <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 -->
+  <meta name="description" content="A modular DJ desk that runs in the browser. Your tracks are read on your own device and never uploaded.">
+  <meta name="theme-color" content="#495339">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <script>
+    // ?all keeps what is off screen drawing too (for a picture of the whole page); before the elements are made.
+    if (new URLSearchParams(location.search).has("all")) document.documentElement.dataset.djDraw = "all";
+  </script>
+  <script type="module" src="./src/main.js"></script>
+</head>
+<body>
+  <div class="pd" id="app">
+    <header class="pd-top dj-shell">
+      <h1 class="pd-name">Patchdeck</h1>
+      <dj-choice id="level" label="Level" options="1:1 Play|2:2 Blend"></dj-choice>
+      <p class="pd-skill" id="skill"></p>
+      <div class="pd-go">
+        <dj-button id="start" label="Start sound" size="l" lamp></dj-button>
+        <dj-button id="update" label="Update" hidden></dj-button>
+        <p class="pd-status" id="status">Sound starts with a tap on Start sound, or when you load a track.</p>
+      </div>
+      <details class="pd-settings" id="settings">
+        <summary class="dj-label">Settings</summary>
+        <div class="pd-set">
+          <dj-choice id="theme" label="Body colour" options=":System|olive:Olive|putty:Putty|graphite:Graphite|clay:Clay"></dj-choice>
+          <dj-choice id="controls" label="Controls" options="sliders:Sliders|knobs:Knobs"></dj-choice>
+          <div class="pd-keys">
+            <dj-button id="pause" label="Pause motion" toggle lamp></dj-button>
+            <dj-button id="learn" label="Learn" aria="Learn: show what each module does" toggle lamp></dj-button>
+          </div>
+          <p class="pd-system" id="system" hidden>Motion is paused by your system's setting.</p>
+        </div>
+      </details>
+      <dj-legend class="pd-legend"></dj-legend>
+    </header>
+    <main class="pd-main">
+      <dj-stage id="desk" class="pd-desk" cables role="region" aria-label="The desk">
+        <dj-deck module="deck:A"></dj-deck>
+        <div class="pd-mix">
+          <dj-crossfader module="cross"></dj-crossfader>
+          <dj-master module="master"></dj-master>
+        </div>
+        <dj-deck module="deck:B"></dj-deck>
+      </dj-stage>
+      <pd-tracks id="tracks"></pd-tracks>
+    </main>
+  </div>
+</body>
+</html>

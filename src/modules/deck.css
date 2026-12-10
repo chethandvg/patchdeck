@@ -1,0 +1,170 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+   SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
+/* The deck. Three layouts, by the width of the module's own content box:
+     compact  (under 440 px: a phone)  one column; the Tempo fader lies flat under the track's
+              details; Play and Cue bottom left with the ring beside them; the marks below
+     middle   (440 to 1139 px: a deck beside a mixer on a laptop, on the tall and the long display)
+              the waveforms across the top; below them a set grid: Play and its keys over the cue
+              points over the loop, the ring beside them. From 560 px the Tempo fader stands upright
+              on the outer edge.
+     full     (from 1140 px) the waveform is the centre: the close-up is a third higher than the one
+              row of keys under it.
+   The tab order is the reading order in all three (the markup is written in that order; no part
+   that takes focus is moved by CSS). With "fill" (a cell of a set height) the close-up takes the
+   spare height. Every key reads its size from --dj-target; the one rule for a touch desk here
+   brings the cue points closer together, so that they are 56 px wide as well as high. */
+@layer modules {
+  /* the track's details, in the header of the frame */
+  .dk-info { order: 3; flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: end; gap: 8px 22px; min-inline-size: 0; }
+  .dk-title { flex: 1 1 100%; min-inline-size: 0; margin: 0; font-family: var(--dj-font-display); font-size: var(--dj-t-4); font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; }
+
+  .dk {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-auto-rows: minmax(0, 1fr);
+    gap: var(--dj-gap);
+    min-block-size: 0;
+    --key: max(48px, var(--dj-target)); /* a key of the deck: a little more than the least */
+    --ring: 128px;
+  }
+  .dk[data-form="1"] { grid-template-rows: minmax(0, 1fr); }
+  .dk-main { display: flex; flex-direction: column; gap: var(--dj-gap); min-inline-size: 0; min-block-size: 0; }
+  /* in a cell of a set height the two displays take what is spare, and give way a little where it is tight */
+  .dk-wave { flex: 1 1 128px; min-block-size: 64px; }
+  .dk-over { flex: 0 1 60px; min-block-size: var(--dj-target); }
+  .dk-over[plain] { flex-basis: var(--dj-target); }
+  /* the desk shows the close-ups in a shared strip: the overview takes the spare height instead */
+  dj-deck[without~="wave"] :is(.dk-wave, .dk-wave + .dj-m-caption) { display: none; }
+  dj-deck[without~="wave"] .dk-over { flex: 1 1 60px; max-block-size: 180px; }
+
+  /* the Tempo fader, lying flat: its name and value over it, its two keys at its end */
+  .dk-tempo {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--dj-target) var(--dj-target);
+    grid-template-areas: "label value value" "body slower faster";
+    align-items: start;
+    gap: 4px 8px;
+  }
+  .dk-tempo dj-fader { display: contents; }
+  .dk-tempo dj-button { inline-size: var(--dj-target); block-size: var(--dj-target); }
+  .dk-tempo .dj-c-label { grid-area: label; align-self: end; }
+  .dk-tempo .dj-c-value { grid-area: value; justify-self: end; align-self: end; }
+  .dk-tempo .dj-c-body { grid-area: body; inline-size: 100%; block-size: var(--dj-target); }
+  .dk-tempo [name="slower"] { grid-area: slower; }
+  .dk-tempo [name="faster"] { grid-area: faster; }
+
+  /* the lower part: where the music is, then what the hands work */
+  .dk-low {
+    flex: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "now now" "go ring" "cues cues" "loop loop";
+    align-items: end;
+    gap: 14px 16px;
+    min-inline-size: 0;
+  }
+  .dk[data-form="1"] .dk-low { grid-template-columns: minmax(0, 1fr); grid-template-areas: "go" "more"; }
+  .dk-more { grid-area: more; }
+  .dk-now { grid-area: now; align-self: start; display: flex; flex-wrap: wrap; gap: 8px 24px; }
+  .dk-go { grid-area: go; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 64px; grid-auto-rows: var(--key); gap: var(--dj-gap); }
+  .dk-go [name="play"],
+  .dk-go [name="keep"] { grid-column: 1 / -1; }
+  .dk[data-form="1"] .dk-go { grid-template-columns: 2fr 1fr; }
+  .dk[data-form="1"] .dk-go [name="play"] { grid-column: auto; }
+  /* Unload: apart from Play and Cue, at the end of the deck's last row */
+  .dk-more { display: flex; justify-content: end; }
+  .dk-more dj-button { min-inline-size: 96px; }
+  .dk-ring { grid-area: ring; }
+
+  /* a set of keys under its printed name: the cue points with their Clear key, the loop */
+  .dk-set { display: grid; gap: 6px; min-inline-size: 0; }
+  .dk-set-cues { grid-area: cues; }
+  .dk-set-loop { grid-area: loop; }
+  .dk-cuerow { display: grid; grid-template-columns: minmax(0, 1fr) 60px; gap: 8px; }
+  .dk-cuerow > dj-button .dj-cap { padding-inline: 2px; }
+  .dk-cues { --cols: 4; gap: 8px; }
+  .dk-cuerow :is(.dj-cell, dj-button) { min-block-size: max(56px, var(--dj-target)); }
+  .dk-keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .dk-keys dj-button { min-block-size: var(--key); }
+
+  /* --- the middle form ------------------------------------------------------------------------- */
+  @container dj-module (min-width: 440px) {
+    .dk { --ring: 144px; }
+    .dk-low { grid-template-areas: "now now" "go ring" "cues ring" "loop ring"; align-items: start; gap: 14px 20px; }
+    .dk-go, .dk-set { max-inline-size: 560px; } /* in a very wide deck the keys do not stretch without end */
+    .dk[data-form="4"] .dk-low { grid-template-areas: "now ring" "go ring"; align-items: end; }
+    .dk[data-form="5"] .dk-go { grid-template-columns: 1fr 1fr auto; }
+    .dk[data-form="5"] .dk-go [name="keep"] { grid-column: auto; }
+    .dk-ring { align-self: center; justify-self: center; }
+    /* on a screen worked with whole hands the cue points are 56 px wide too: closer together, a narrower Clear */
+    [data-dj-touch] .dk-cuerow { grid-template-columns: minmax(0, 1fr) 56px; gap: 4px; }
+    [data-dj-touch] .dk-cues { gap: 4px; }
+  }
+
+  /* form 4 with room to spare: the ring lies lower, its Nudge keys at its sides */
+  @container dj-module (min-width: 700px) {
+    .dk[data-form="4"] .dk-low { grid-template-areas: "now now" "go ring"; }
+    .dk[data-form="4"] .dk-ring { grid-template: "label label label" auto "back body forth" auto / var(--dj-target) auto var(--dj-target); align-items: end; align-self: end; }
+  }
+
+  /* --- from 560 px: the Tempo fader upright, on the outer edge of the deck ----------------------- */
+  @container dj-module (min-width: 560px) {
+    .dk { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); column-gap: 20px; }
+    .dk-main { grid-column: 2; grid-row: 1; }
+    .dk-tempo {
+      grid-column: 1;
+      grid-row: 1;
+      grid-template-columns: var(--dj-target) var(--dj-target);
+      grid-template-rows: auto minmax(140px, 1fr) auto auto;
+      grid-template-areas: "label label" "body body" "slower faster" "value value";
+      justify-content: center;
+      justify-items: center;
+      gap: 6px;
+    }
+    .dk-tempo .dj-c-body { inline-size: 64px; block-size: auto; align-self: stretch; }
+    .dk-tempo .dj-c-value { justify-self: center; }
+    /* a deck right of the mixer (B and D): mirrored, so the fader is on the outer edge there too */
+    dj-deck[data-side="right"] .dk { grid-template-columns: minmax(0, 1fr) auto; }
+    dj-deck[data-side="right"] .dk-main { grid-column: 1; }
+    dj-deck[data-side="right"] .dk-tempo { grid-column: 2; }
+    .dk.dk[data-form="1"] { grid-template-columns: minmax(0, 1fr); } /* no fader: one column, on either side */
+    .dk[data-form="1"] .dk-main.dk-main { grid-column: 1; }
+  }
+
+  /* --- the full form --------------------------------------------------------------------------- */
+  @container dj-module (min-width: 1140px) {
+    .dk-info { order: 1; flex: 1 1 0; flex-wrap: nowrap; gap: 28px; }
+    .dk-title { flex: 1 1 0; overflow: hidden; line-height: 1.3; margin-block-end: -0.15em; text-overflow: ellipsis; white-space: nowrap; }
+    .dk-info dj-readout { flex: none; }
+
+    .dk-wave { flex-basis: 224px; }
+    .dk-low {
+      grid-template-columns: minmax(220px, 0.8fr) auto minmax(272px, 1.2fr) auto;
+      grid-template-areas: "go ring cues now" "go ring loop now";
+      align-items: end;
+      gap: 14px 24px;
+      max-inline-size: 1500px;
+    }
+    .dk[data-form="4"] .dk-low { grid-template-columns: minmax(220px, 360px) auto minmax(0, 1fr); grid-template-areas: "go ring now"; }
+    .dk-go { grid-template-rows: 72px; }
+    .dk-go dj-button[size="xl"] .dj-cap { font-size: var(--dj-t-4); letter-spacing: 0.02em; }
+    .dk-go dj-button[size="xl"] .dj-pipe { inset-block-start: 11px; inline-size: 56px; block-size: 7px; }
+    .dk-ring { grid-template: "label label label" auto "back body forth" auto / var(--dj-target) auto var(--dj-target); align-items: end; align-self: end; gap: 6px 10px; }
+    .dk-set { max-inline-size: 460px; }
+    .dk-now { align-self: stretch; flex-direction: column; flex-wrap: nowrap; align-items: end; justify-content: space-between; text-align: end; }
+    .dk-now dj-readout { justify-items: end; }
+    .dk-now .dj-r-value { font-size: var(--dj-t-4); font-stretch: 75%; }
+    .dk-now .dj-r-value b { font-weight: 700; }
+    .dk[data-form="4"] .dk-now { align-self: end; flex-direction: row; align-items: end; justify-content: start; gap: 40px; text-align: start; }
+    .dk[data-form="4"] .dk-now dj-readout { justify-items: start; }
+  }
+
+  /* --- a short cell (only with "fill"): what can go, goes ----------------------------------------- */
+  @container dj-module (max-height: 720px) {
+    .dk { --ring: 120px; }
+    .dk-now, .dk-main > .dj-m-caption.dj-m-caption { display: none; }
+    .dk-wave { flex-basis: 72px; }
+    .dk-over { flex-basis: var(--dj-target); }
+  }
+}

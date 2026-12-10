@@ -1,0 +1,13 @@
+Patchdeck
+Copyright 2026 Chethan Dandebala Venkatarama
+
+Required Notice: Copyright 2026 Chethan Dandebala Venkatarama (https://github.com/chethandvg)
+
+This product includes work developed by Chethan Dandebala Venkatarama (https://github.com/chethandvg),
+part of Frequencies of Life (https://chethandvg.github.io/frequencies-of-life/).
+
+This app ships two fonts under the SIL Open Font License 1.1, unchanged; their licence texts are in
+public/fonts/ and are served with the app:
+- Unbounded: Copyright 2022 The Unbounded Project Authors (https://github.com/googlefonts/unbounded)
+- Martian Mono: Copyright 2020 The Martian Mono Project Authors (https://github.com/evilmartians/mono)
+The font files come from the npm packages @fontsource-variable/unbounded and @fontsource-variable/martian-mono 5.3.1.

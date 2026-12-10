@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
+//
+// What the type check knows of the design system's main entry. The kit is plain JavaScript; its
+// helper modules (core, units, route) are read as they are, and its elements are described here only
+// as far as the app uses them (the comment at the top of the kit's src/index.js is its whole API).
+export * from "../node_modules/@chethandvg/design-system/src/core.js";
+export * from "../node_modules/@chethandvg/design-system/src/units.js";
+
+/** Every module element of the kit's frame; its state, parts and helpers are the kit's. */
+export class DjModule extends HTMLElement {
+  [name: string]: any;
+  static label: string;
+  static caption: string;
+  static ports: string;
+}
+export const clock: { reduced: boolean; system: boolean; frozen: boolean; seconds: number };
+export function drive<T>(source: T): T;
+export function release(source: unknown): void;
+export function onFrame(fn: (seconds: number, clock: unknown) => void): () => void;
+export function announce(text: string): void;
+export function setTheme(name: string): void;
+export function setControls(name: string, scope?: Element): void;
+export function setMotion(reduced: boolean): void;
+export function setTouch(on: boolean, scope?: Element): void;

@@ -1,0 +1,31 @@
+{
+  "name": "patchdeck",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A modular DJ desk that runs in the browser: decks, a crossfader and a master on our own sound engine, with your tracks read on your own device.",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "author": "Chethan Dandebala Venkatarama (https://github.com/chethandvg)",
+  "homepage": "https://chethandvg.github.io/frequencies-of-life/repos/patchdeck/",
+  "repository": { "type": "git", "url": "git+https://github.com/chethandvg/patchdeck.git" },
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 8891 --strictPort",
+    "build": "vite build",
+    "serve": "node scripts/serve.mjs",
+    "typecheck": "tsc -p jsconfig.json",
+    "test": "node --test --test-concurrency=1 \"tests/unit/*.test.mjs\"",
+    "test:browser": "node tests/browser/run.mjs",
+    "icons": "node scripts/icons.mjs"
+  },
+  "dependencies": {
+    "@chethandvg/design-system": "file:../design-system",
+    "@chethandvg/web-audio-kit": "file:../web-audio-kit/bindings/wasm",
+    "@fontsource-variable/martian-mono": "5.3.1",
+    "@fontsource-variable/unbounded": "5.3.1"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2",
+    "typescript": "7.0.2",
+    "vite": "8.4.2"
+  }
+}

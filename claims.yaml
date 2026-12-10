@@ -1,0 +1,61 @@
+# Claims ledger for patchdeck (schema evidence-kernel/claims@1, https://github.com/chethandvg/evidence-kernel).
+# Levels: P proved in Lean · V verified numerics · T tested · R referenced (DOI/PMID) · M model assumption.
+schema: evidence-kernel/claims@1
+repo: patchdeck
+prefix: patchdeck
+claims:
+  - id: patchdeck:RIG-MIRROR
+    version: 1.0.0
+    level: T
+    statement: "The engine follows the rig: on the real engine (web-audio-kit's WebAssembly, in Node), level 1 is a deck into the master's gain and limiter to the output; changing to level 2 and back adds and removes deck B and the crossfader and rewires the master, and the engine refuses nothing; the master level, its power switch, the crossfader's place and curve and the limiter switch all reach the engine. In Chromium and Firefox the same holds through the page's controls."
+    tests: [tests/unit/sound.test.mjs, tests/browser/run.mjs]
+  - id: patchdeck:NO-CLICK-LEVELS
+    version: 1.0.0
+    level: T
+    statement: "Changing from level 1 to level 2 and back while a deck plays a 440 Hz tone at 0.5 makes no click: the largest step between neighbouring output samples around each change was 1.001 times the tone's own largest step, under the bound of that step plus peak/240."
+    tests: [tests/unit/sound.test.mjs]
+  - id: patchdeck:CROSSFADER-ENDS
+    version: 1.0.0
+    level: T
+    statement: "At an end the crossfader passes only that deck: with a 100 Hz tone on A and a 6 kHz tone on B (each RMS 0.354), the output's far band read 9.0e-6 (A end) and 8.6e-7 (B end); in Chromium and Firefox the crossfader's reading equalled the heard deck's within 3 % and not the other's."
+    tests: [tests/unit/sound.test.mjs, tests/browser/run.mjs]
+  - id: patchdeck:LIMITER
+    version: 1.0.0
+    level: T
+    statement: "With the limiter on, a full-scale 200 Hz tone at +3 dB left the master with a peak of 0.966, and the master said it was limiting; switched off and at 0 dB, it said it was not."
+    tests: [tests/unit/sound.test.mjs]
+  - id: patchdeck:FILES-UNTOUCHED
+    version: 1.0.1
+    level: T
+    statement: "Adding, loading, playing and removing tracks leaves every file as it was: in Chromium and Firefox, the nine files used had the same size, modification time and SHA-256 after the run."
+    tests: [tests/browser/run.mjs]
+  - id: patchdeck:LIST-KEPT
+    version: 1.1.0
+    level: T
+    statement: "After a reload the list comes back with the same tracks in the same order; tracks removed stay removed, also a track removed from a kept folder when the folder is read again (in Node over several visits with a stand-in folder, whether the browser still grants it or asks first; in Chromium with a kept folder of the browser's private file store, after a reload and a load from that folder); adding the file or the folder again on purpose brings it back."
+    tests: [tests/unit/app.test.mjs, tests/browser/run.mjs]
+  - id: patchdeck:FOLDERS-APART
+    version: 1.1.0
+    level: T
+    statement: "Kept folders are told apart by the browser (isSameEntry), not by their names, and a track whose file is gone asks for it. In Node with stand-in folder handles: two different folders both named Music were both kept and each track was read from its own; the same folder picked again was kept once; a track whose file had left its folder was 'missing' once the folder was read, and readable again after its file was picked, no longer tied to that folder (kept by its own handle on a later visit where one was given); a kept file handle whose file had gone made its track 'missing', and a pick dropped the dead handle; a kept folder that could not be read (a drive taken out) let the visit open, its track 'missing'; a no to the browser's question for a kept folder made its tracks 'refused', not 'missing', and a yes on the next try read them. In Chromium with folders of the browser's private file store: the same folder picked again was kept once, a second folder of the same name was kept beside it, and after a file left its folder the track's row said so after a reload, Pick file read it again, and the focus stayed on the row's new first key."
+    tests: [tests/unit/app.test.mjs, tests/browser/run.mjs]
+  - id: patchdeck:CUE-EXACT
+    version: 1.0.0
+    level: T
+    statement: "Cue keeps the exact place on a real track (no beat grid yet): in Chromium and Firefox, through the engine, Cue pressed while the deck was paused set the cue point where the deck had stopped (within a microsecond) and the engine stood there (within 1 ms); Cue pressed while playing took the deck back to the cue point and paused it there (the engine within 50 ms)."
+    tests: [tests/browser/run.mjs]
+  - id: patchdeck:HOME-HEARD
+    version: 1.0.0
+    level: T
+    statement: "A double click on the master level or the crossfader, and in Chromium a finger's double tap on either, sends the engine only the default (0 dB, the middle), never the place under the first click; a single click there is sent once, after the double-click window of 350 ms. Checked in Chromium and Firefox by recording every message to the engine."
+    tests: [tests/browser/run.mjs]
+  - id: patchdeck:NO-FLASH
+    version: 1.0.0
+    level: T
+    statement: "With music of 4 and 8 events a second on both decks, read frame by frame in Chromium and Firefox at 1280 by 800 (a light and a dark body colour) and with 4 events a second at 3440 by 1080 and 1080 by 1920: no light longer than 80 px moved its relative luminance by 0.1 or more, and the lights and meter pixels that flashed more than three times a second covered less than 21,824 square px (a quarter of 341 by 256 px). In Node, a cable's light moved by less than 0.04 with 3, 4 and 8 kicks a second."
+    tests: [tests/unit/app.test.mjs, tests/browser/run.mjs]
+  - id: patchdeck:UPDATE-WAITS
+    version: 1.1.0
+    level: T
+    statement: "A new version waits for the person, and its offline copy is the new version: in Chromium and Firefox, served with Cache-Control max-age=600 (as GitHub Pages sends), with two pages open and a new version whose hashed files all have new names, Start sound worked in the open page while the new version waited; Update reloaded that page into the new version and removed the old files; the new version's offline copy held the new files byte for byte (SHA-256) although the browser's own cache still held the old ones; the other page was told and still started its sound. In Chromium, with the browser's cache then emptied, the app opened offline."
+    tests: [tests/browser/run.mjs]
