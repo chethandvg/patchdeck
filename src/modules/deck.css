@@ -17,6 +17,9 @@
   /* the track's details, in the header of the frame */
   .dk-info { order: 3; flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: end; gap: 8px 22px; min-inline-size: 0; }
   .dk-title { flex: 1 1 100%; min-inline-size: 0; margin: 0; font-family: var(--dj-font-display); font-size: var(--dj-t-4); font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; }
+  /* where whole hands work the desk, at most two lines of title, then an ellipsis (the whole title stays in
+     the track list and is what a screen reader says): a 113-character name took four lines and grew the deck */
+  [data-dj-touch] .dk-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 
   .dk {
     display: grid;
@@ -79,7 +82,10 @@
   .dk-more dj-button { min-inline-size: 96px; }
   .dk-ring { grid-area: ring; }
 
-  /* a set of keys under its printed name: the cue points with their Clear key, the loop */
+  /* Keep key's state in words, under the deck's keys */
+  .dk-keep-say { grid-column: 1 / -1; margin: 0; color: var(--dj-ink-2); font-size: var(--dj-t-1); line-height: 1.3; }
+  /* a set of keys under its printed name: the eight cue points with their Clear key, the loop (its lengths
+     in one row, its keys by hand in another); a row wraps on a narrow deck, every key keeping its size */
   .dk-set { display: grid; gap: 6px; min-inline-size: 0; }
   .dk-set-cues { grid-area: cues; }
   .dk-set-loop { grid-area: loop; }
@@ -87,7 +93,8 @@
   .dk-cuerow > dj-button .dj-cap { padding-inline: 2px; }
   .dk-cues { --cols: 4; gap: 8px; }
   .dk-cuerow :is(.dj-cell, dj-button) { min-block-size: max(56px, var(--dj-target)); }
-  .dk-keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .dk-keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--dj-target), 1fr)); gap: 8px; }
+  .dk-set-loop { row-gap: 8px; }
   /* the tempo's readings: a row of its own across the deck, shown once the analysis offers them */
   .dk-set-reading { grid-column: 1 / -1; }
   .dk-set-reading .dj-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); } /* keys of one width, however the row wraps */
@@ -99,6 +106,11 @@
     .dk:not([data-form="1"]) .dk-low { grid-template-columns: minmax(0, 1fr); grid-template-areas: "now" "go" "ring" "cues" "loop"; }
     .dk:not([data-form="1"]) .dk-ring { justify-self: center; }
   }
+  /* a deck under 340 px inside (each of two decks across a 601 px page at level 6): the four cue points in two
+     rows of two, so each stays at least 44 px wide (in one row of four they were 32) */
+  @container dj-module (max-width: 339px) {
+    .dk-cues { --cols: 2; }
+  }
 
   /* --- the middle form ------------------------------------------------------------------------- */
   @container dj-module (min-width: 440px) {
@@ -106,7 +118,7 @@
     .dk-low { grid-template-areas: "now now" "go ring" "cues ring" "loop ring"; align-items: start; gap: 14px 20px; }
     .dk-go, .dk-set { max-inline-size: 560px; } /* in a very wide deck the keys do not stretch without end */
     .dk[data-form="4"] .dk-low { grid-template-areas: "now ring" "go ring"; align-items: end; }
-    .dk[data-form="5"] .dk-go { grid-template-columns: 1fr 1fr auto; }
+    .dk[data-form="5"] .dk-go { grid-template-columns: 1fr 1fr 1fr; }
     .dk[data-form="5"] .dk-go [name="keep"] { grid-column: auto; }
     .dk-ring { align-self: center; justify-self: center; }
     /* on a screen worked with whole hands the cue points are 56 px wide too: closer together, a narrower Clear */
@@ -118,6 +130,20 @@
   @container dj-module (min-width: 700px) {
     .dk[data-form="4"] .dk-low { grid-template-areas: "now now" "go ring"; }
     .dk[data-form="4"] .dk-ring { grid-template: "label label label" auto "back body forth" auto / var(--dj-target) auto var(--dj-target); align-items: end; align-self: end; }
+  }
+
+  /* form 5 with room for its keys across (from 620 px inside: a deck of the long row at levels 5 and 6, 633 px
+     at 3440 by 1080): the ring beside Play and its keys only; the eight cue points in one row and the loop's
+     keys in two, across the deck (in the middle form's column beside the ring they took two rows and three).
+     Where whole hands work the desk it needs 612 px: the Tempo fader's column (56) and its gap (20), then
+     eight cue points of 56 px, 4 px apart, and the Clear key (56) (computed) */
+  @container dj-module (min-width: 620px) {
+    .dk[data-form="5"] .dk-low { grid-template-areas: "now now" "go ring" "cues cues" "loop loop"; }
+    .dk[data-form="5"] .dk-cues { --cols: 8; }
+    .dk[data-form="5"] .dk-set { max-inline-size: none; }
+    /* the upright Tempo fader's two Nudge keys one over the other, so the column beside it is a key narrower
+       and the eight cue points keep 56 px each where whole hands work the desk (54 px side by side, measured) */
+    .dk[data-form="5"] .dk-tempo { grid-template-columns: var(--dj-target); grid-template-areas: "label" "body" "slower" "faster" "value"; grid-template-rows: auto minmax(140px, 1fr) auto auto auto; }
   }
 
   /* --- from 560 px: the Tempo fader upright, on the outer edge of the deck ----------------------- */
@@ -164,6 +190,8 @@
     .dk-go dj-button[size="xl"] .dj-pipe { inset-block-start: 11px; inline-size: 56px; block-size: 7px; }
     .dk-ring { grid-template: "label label label" auto "back body forth" auto / var(--dj-target) auto var(--dj-target); align-items: end; align-self: end; gap: 6px 10px; }
     .dk-set { max-inline-size: 460px; }
+    .dk-set-cues { max-inline-size: 640px; }
+    .dk-cues { --cols: 8; }
     .dk-now { align-self: stretch; flex-direction: column; flex-wrap: nowrap; align-items: end; justify-content: space-between; text-align: end; }
     .dk-now dj-readout { justify-items: end; }
     .dk-now .dj-r-value { font-size: var(--dj-t-4); font-stretch: 75%; }

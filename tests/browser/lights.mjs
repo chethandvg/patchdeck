@@ -92,13 +92,15 @@ export const lightsOver = (page, seconds) => page.evaluate(async ([secs, STRIPE]
     return striped(canvas, Array.from({ length: n + 1 }, (_, i) => i / n), `${canvas.closest('[module]')?.getAttribute('module')} waveform`);
   });
   const passes = shown('pd-pass canvas').map((canvas) => striped(canvas, [0, axis(250), axis(2500), 1], `${canvas.closest('[module]')?.getAttribute('module')} pass strip (low, mid, high)`));
+  // the effects unit's view (its repeats, tail or comb) in eight stripes, each about a repeat of an echo
+  const views = shown('pd-fxview canvas').map((canvas) => striped(canvas, Array.from({ length: 9 }, (_, i) => i / 8), `${canvas.closest('[module]')?.getAttribute('module')} view`));
   const times = [];
   const t0 = performance.now();
   await new Promise((done) => {
     const frame = (now) => {
       times.push(now - t0);
       for (const l of lights) l.ys.push(shade(l.f, parseFloat(getComputedStyle(l.node).getPropertyValue('--lv')) || 0));
-      for (const w of [...waves, ...passes]) {
+      for (const w of [...waves, ...passes, ...views]) {
         const { width, height } = w.canvas;
         const d = w.ctx.getImageData(0, 0, width, height).data;
         const n = w.stripes.length;
@@ -147,7 +149,7 @@ export const lightsOver = (page, seconds) => page.evaluate(async ([secs, STRIPE]
   return {
     seconds: secs,
     frames: times.length,
-    lights: [...lights, ...[...waves, ...passes].flatMap((w) => w.stripes)].map((l) => ({ name: l.name, long: Math.round(l.long), area: Math.round(l.area), swing: +swing(l.ys).toFixed(3), flashes: flashes(l.ys) })),
+    lights: [...lights, ...[...waves, ...passes, ...views].flatMap((w) => w.stripes)].map((l) => ({ name: l.name, long: Math.round(l.long), area: Math.round(l.area), swing: +swing(l.ys).toFixed(3), flashes: flashes(l.ys) })),
     // every meter's pixels: how many, how many flash more than three times a second, and the area they cover
     meter: meters.reduce(
       (all, m) => {
@@ -159,6 +161,7 @@ export const lightsOver = (page, seconds) => page.evaluate(async ([secs, STRIPE]
     ),
     waves: waves.map((w) => w.stripes.length),
     passes: passes.length,
+    views: views.length,
   };
 }, [seconds, STRIPE]);
 

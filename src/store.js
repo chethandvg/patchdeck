@@ -4,13 +4,13 @@
 // Small things kept on the device, in IndexedDB: the track list (each track's name, length and
 // fingerprint, and a kept file or folder handle where the browser has one), the tracks the person
 // removed while a folder was kept, each track's analysis (tempo, beat grid, key and the waveform's
-// band peaks, about 360 kB for five minutes), and the person's settings. No music is stored: the
-// files stay where they are.
+// band peaks, about 360 kB for five minutes) and its cue points beside it, and the person's settings.
+// No music is stored: the files stay where they are.
 
 const NAME = "patchdeck";
-const VERSION = 3; // 2: the "removed" store; 3: the "analysis" store
-/** The stores: tracks by fingerprint, kept folders by name, removed fingerprints, analyses by fingerprint, settings by name. */
-export const STORES = /** @type {const} */ (["tracks", "folders", "removed", "analysis", "settings"]);
+const VERSION = 4; // 2: the "removed" store; 3: the "analysis" store; 4: the "cues" store
+/** The stores: tracks by fingerprint, kept folders by name, removed fingerprints, analyses and cue points by fingerprint, settings by name. */
+export const STORES = /** @type {const} */ (["tracks", "folders", "removed", "analysis", "cues", "settings"]);
 
 /**
  * One database, opened once. Where IndexedDB is not there (or blocked), everything still works for

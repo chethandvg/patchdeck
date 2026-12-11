@@ -12,7 +12,7 @@ step "unit tests (Node; the real engine in WebAssembly)"; npm test --silent
 EK="$(command -v ek || echo ../.venv/Scripts/ek)"
 step "claims ledger (ek validate; the README's table is up to date)"; "$EK" validate claims.yaml && "$EK" readme-table --check claims.yaml README.md
 step "licences of every installed package"; node scripts/licences.mjs | tail -1
-step "licence texts of the crates built into the analysis (public/licenses/analysis.txt, against cargo)"; node scripts/notices.mjs --check
+step "licence texts of the crates built into the analysis and the engine (public/licenses/analysis.txt and engine.txt, against cargo)"; node scripts/notices.mjs --check
 step "pack the app (Vite)"; npx vite build
 step "browser tests (Chromium, Firefox, WebKit) on the packed app"; node tests/browser/run.mjs
 step "all checks passed"

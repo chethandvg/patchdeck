@@ -7,10 +7,12 @@
 //                                band after it) with a Cut key each; under them the curve of what passes
 //   <dj-filter module="filter:A"> Filter, one large control that is neutral in the middle (low-pass
 //                                below, high-pass above); the strip of the ramp, dark where it cuts; Edge
-//   <dj-channel module="ch:A">   Gain (up to +3 dB; its light is the sound after Gain), the Level fader,
-//                                the meter of what leaves the channel with its peak marks, its number
-//                                and its Clip sign (lit while the sound after Gain goes over full scale)
-// The channel's Cue key (headphones) comes with the headphone cue, at level 5.
+//   <dj-channel module="ch:A">   Gain (up to +3 dB; its light is the sound after Gain), from level 5 the
+//                                Cue (phones) key (hear this deck in the headphones: the sound after Gain, before
+//                                the Level fader; its lamp is that sound's light while it is cued), the
+//                                Level fader, the meter of what leaves the channel with its peak marks,
+//                                its number and its Clip sign (lit while the sound after Gain goes over
+//                                full scale)
 // <pd-pass> draws what a module lets through over the colour ramp: each slot is lit by what reaches
 // the module in its band times what passes there, and a line says what passes in decibels.
 
@@ -153,24 +155,35 @@ class DjFilter extends DjModule {
 
 class DjChannel extends DjModule {
   static label = "Channel";
-  static caption = "Gain sets how hot the track comes in: its light is the sound after Gain, and Clip lights while that goes over full scale. Level is how much goes on to the crossfader.";
+  static caption = "Gain sets how hot the track comes in: its light is the sound after Gain, and Clip lights while that goes over full scale. Level is how much goes on to the crossfader. From level 5, Cue (phones) lets you hear this deck in the headphones before everyone does, whatever its Level.";
   static ports = "in:top out:bottom";
   #said = -Infinity;
 
+  /** The Cue key comes with the headphones (spec.phones, level 5). */
+  get key() {
+    return this.state?.spec.phones ? "cue" : "";
+  }
+
   build() {
-    return `<div class="ch"><dj-knob name="gain" label="Gain" scale="gain" bands="all" detent></dj-knob>
+    const deck = this.state?.spec.deck ?? "";
+    // "Cue (phones)": the deck's own Cue key sets its cue point; this one sends the deck to the headphones
+    const cue = this.state?.spec.phones ? `<dj-button class="ch-cue" name="cue" label="Cue (phones)" aria="Cue (phones): deck ${deck}, hear it in the headphones" toggle lamp></dj-button>` : "";
+    return `<div class="ch"><dj-knob name="gain" label="Gain" scale="gain" bands="all" detent></dj-knob>${cue}
       <div class="ch-out"><dj-fader name="level" label="Level" scale="level" default="1"></dj-fader><dj-meter name="meter" label="${this.label} meter: low, mid and high band"></dj-meter></div>${this.caption}</div>`;
   }
 
   wire(p) {
     this.bind(p.gain, "gain", say.gain);
     this.bind(p.level, "level", say.level);
-    return [p.gain, [p.level, p.meter]];
+    if (p.cue) this.bind(p.cue, "cue");
+    return [p.gain, ...(p.cue ? [p.cue] : []), [p.level, p.meter]];
   }
 
   draw(dt) {
     const { state, parts: p } = this;
     p.gain.glow(state.pre ?? state.lit, this.gate(0));
+    // the Cue lamp: the light of what the headphones get from this channel (its sound after Gain), while cued
+    if (p.cue) p.cue.lamp(state.controls.cue && state.on ? levelOf(state.pre ?? state.lit) * this.gate(1) : 0);
     // The number is the engine's measured level of what leaves the channel; on the demo desk, the made-up one.
     const clips = !!state.clip && state.on;
     p.meter.show(state.lit, dt, clips, state.rms ?? levelOf(state.lit));

@@ -25,6 +25,8 @@
 
   /* the channel: Gain over the Level fader and the meter, side by side */
   .ch { display: grid; gap: var(--dj-gap); align-content: start; }
+  /* the Cue key (level 5): above the Level fader, as on a mixer */
+  .ch-cue { justify-self: stretch; min-block-size: var(--dj-target); }
   .ch-out { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: stretch; gap: 18px; }
   .ch-out dj-fader { --track: 172px; }
   .ch-out dj-meter { inline-size: 96px; }

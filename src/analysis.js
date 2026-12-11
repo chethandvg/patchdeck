@@ -251,8 +251,24 @@ export class Analyses extends EventTarget {
     if (!a || a.fileHash === fileHash) return a;
     this.#done.delete(id);
     this.#kept.delete(id);
-    await this.store.remove("analysis", [id]);
+    await Promise.all([this.store.remove("analysis", [id]), this.store.remove("cues", [id])]); // cue points set in another file
     return undefined;
+  }
+
+  /**
+   * A track's cue points, kept beside its analysis by its fingerprint (seconds into the track; null for
+   * an empty one); none kept gives [].
+   * @param {string} id
+   * @returns {Promise<(number | null)[]>}
+   */
+  async cues(id) {
+    const list = await this.store.get("cues", id);
+    return Array.isArray(list) ? list : [];
+  }
+
+  /** Keeps a track's cue points. @param {string} id @param {(number | null)[]} list */
+  keepCues(id, list) {
+    return this.store.put("cues", id, [...list]);
   }
 
   /**

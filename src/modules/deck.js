@@ -10,7 +10,10 @@
 //   1  title, time left, a plain whole-track bar (it is the slider for the place), Play, Cue, Unload
 //   4  adds the close-up waveform, the Tempo fader with its two nudge keys, tempo and key, Sync, the
 //      ring, the part that is playing and how far the next one is
-//   5  adds four cue points with a Clear key, Loop (in, out, half, double) and Keep key
+//   5  adds eight cue points with a Clear key; Loop: lengths of 1/4 to 16 beats from the beat grid, a loop
+//      by hand (In, Out), halve (÷2), double (×2) and Loop (leave it, or go back into it); and Keep key,
+//      its state said in words beside it. Every key works by keys, a mouse and a finger (the kit's keys
+//      and grid); a cue point is emptied with Clear then the point, or with Delete on it, never by a press.
 // The nudge keys (− and +) bend the speed while they are held (a pointer or Space/Enter held down) and
 // let go to the Tempo fader's speed exactly; a click that comes without a press (a screen reader)
 // bends it for NUDGE_TAP_MS from the last such click. Tempo and key come from the track's analysis: a
@@ -25,7 +28,7 @@
 
 import { BEATS_PER_BAR, DjModule, announce, follow, say } from "@chethandvg/design-system";
 import { AS_ANALYSED, KEY_CONFIDENCE_MIN, UNCERTAIN } from "../analysis.js";
-import { NUDGE_TAP_MS } from "../rig.js";
+import { CUE_POINTS, LOOP_BEATS, NUDGE_TAP_MS, beatOf, formOf } from "../rig.js";
 import "./deck.css";
 
 const NUDGES = /** @type {const} */ ({ slower: -1, faster: 1 });
@@ -34,7 +37,10 @@ const HOLD_KEYS = new Set([" ", "Enter"]);
 const READING_REST_MS = 400;
 const key = (name, label, more = "") => `<dj-button name="${name}" label="${label}" ${more}></dj-button>`;
 const barOf = (beat) => Math.floor(beat / BEATS_PER_BAR) + 1;
-const beats = (n) => (n === 1 ? "1 beat" : n < 1 ? `1/${1 / n} beat` : `${n} beats`);
+const beats = (n) => (n === 1 ? "1 beat" : n < 1 && Number.isInteger(1 / n) ? `1/${1 / n} beat` : `${+n.toFixed(2)} beats`);
+const FRACTIONS = { 0.25: "¼", 0.5: "½" };
+/** What a deck's Keep key says beside it. @param {boolean} on */
+export const keepSaid = (on) => (on ? "Key kept: the pitch stays as recorded at any tempo" : "Key moves with the tempo, as a record does");
 const esc = (/** @type {string} */ text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 class DjDeck extends DjModule {
@@ -44,11 +50,11 @@ class DjDeck extends DjModule {
   /** The form, and the track: a new track builds the deck again (its analysis does not: retrack). */
   get key() {
     const track = this.state.deck.track;
-    return `${this.state.spec.form ?? 5}|${track.id}|${track.loaded ? 1 : track.loading ? 2 : 0}`;
+    return `${formOf(this.state.spec)}|${track.id}|${track.loaded ? 1 : track.loading ? 2 : 0}`;
   }
 
   get form() {
-    return +(this.state.spec.form ?? 5);
+    return formOf(this.state.spec);
   }
 
   // A deck's sound leaves on its inner side, towards the mixer.
@@ -131,10 +137,10 @@ class DjDeck extends DjModule {
       <div class="dk-tempo"><dj-fader name="tempo" label="Tempo" scale="tempo" step="0.0125" fine="0.00125" big="0.0625" default="0.5" detent></dj-fader>${key("slower", "−", 'glyph aria="Nudge slower (hold)"')}${key("faster", "+", 'glyph aria="Nudge faster (hold)"')}</div>`;
     const clock = !full ? "" : '<dj-ring class="dk-ring" name="place" label="Place"></dj-ring>';
     const marks = form < 5 ? "" : `
-        <div class="dk-set dk-set-cues"><span class="dj-label" aria-hidden="true">Cue points</span><div class="dk-cuerow"><dj-grid class="dk-cues" name="cues" label="Cue points"></dj-grid>${key("clear", "Clear", 'toggle lamp aria="Clear a cue point"')}</div></div>
-        <div class="dk-set dk-set-loop"><span class="dj-label" aria-hidden="true">Loop</span><div class="dk-keys" role="group" aria-label="Loop">
-          ${key("in", "In", 'lamp aria="Loop in"')}${key("out", "Out", 'toggle lamp aria="Loop out"')}${key("half", "½", 'glyph aria="Halve the loop"')}${key("double", "×2", 'glyph aria="Double the loop"')}
-        </div></div>`;
+        <div class="dk-set dk-set-cues"><span class="dj-label" aria-hidden="true">Cue points</span><div class="dk-cuerow"><dj-grid class="dk-cues" name="cues" label="Cue points"></dj-grid>${key("clear", "Clear", 'toggle lamp aria="Clear a cue point: press Clear, then the point"')}</div></div>
+        <div class="dk-set dk-set-loop"><span class="dj-label" aria-hidden="true">Loop</span><div class="dk-keys dk-lens" role="group" aria-label="Loop length">${LOOP_BEATS.map((n, i) => key(`len${i}`, FRACTIONS[n] ?? String(n), `lamp aria="Loop ${beats(n)}"`)).join("")}</div>
+          <div class="dk-keys dk-hand" role="group" aria-label="Loop by hand">${key("in", "In", 'lamp aria="Loop in: its start here"')}${key("out", "Out", 'aria="Loop out: its end here"')}${key("half", "÷2", 'glyph aria="Halve the loop"')}${key("double", "×2", 'glyph aria="Double the loop"')}${key("loop", "Loop", 'toggle lamp aria="Loop on"')}</div>
+        </div>`;
     // the part playing and the next one only where the track has named parts (a real track has none)
     const parts = this.state.deck.track.sections ? '<dj-readout name="part" label="Part"></dj-readout><dj-readout name="next" label="Next part in"></dj-readout>' : "";
     const now = !full ? "" : `<div class="dk-now"><dj-readout name="bar" label="Bar"></dj-readout>${parts}</div>`;
@@ -147,7 +153,7 @@ class DjDeck extends DjModule {
         <dj-wave class="dk-over" name="over" mode="whole"${full ? "" : " plain slider"}></dj-wave>
         ${full ? "" : this.caption}
         <div class="dk-low">
-          <div class="dk-go">${key("play", "Play", 'size="xl" toggle lamp')}${key("cue", "Cue", 'size="l" lamp')}${full ? key("sync", "Sync", 'size="l" toggle lamp') : ""}${form >= 5 ? key("keep", "Keep key", "toggle lamp") : ""}</div>${clock}${marks}${now}${reading}${more}
+          <div class="dk-go">${key("play", "Play", 'size="xl" toggle lamp')}${key("cue", "Cue", 'size="l" lamp')}${full ? key("sync", "Sync", 'size="l" toggle lamp') : ""}${form >= 5 ? `${key("keep", "Keep key", "toggle lamp")}<p class="dk-keep-say" name="keepSay">${keepSaid(!!this.state.controls.keep)}</p>` : ""}</div>${clock}${marks}${now}${reading}${more}
         </div>
       </div>
     </div>`;
@@ -206,8 +212,8 @@ class DjDeck extends DjModule {
       }
     }
     if (p.cues) {
-      this.bind(p.keep, "keep");
-      p.cues.cells = state.cues.map((_, i) => ({ name: String(i + 1), label: `Cue point ${i + 1}` }));
+      p.keep.pressed = !!state.controls.keep;
+      p.cues.cells = Array.from({ length: CUE_POINTS }, (_, i) => ({ name: String(i + 1), label: `Cue point ${i + 1}` }));
       p.cues.addEventListener("dj-cell", (e) => e.detail.on && this.mark(e.detail.index));
       p.cues.addEventListener("keydown", (e) => (e.key === "Delete" || e.key === "Backspace") && this.clear(p.cues.at(e.target)));
     }
@@ -253,14 +259,41 @@ class DjDeck extends DjModule {
         }, NUDGE_TAP_MS);
       }
     } else if (name === "sync") state.sync(key.pressed).then((text) => tell(text));
-    else if (name === "in") tell(`: loop starts in bar ${barOf(state.loopIn().from)}`);
-    else if (name === "out") {
+    else if (name === "keep") {
+      // Keep key: within the number of decks this device keeps the key of at once (its settings table)
+      if (!state.keepKey(key.pressed)) {
+        key.pressed = false;
+        tell(`: Keep key stays off. This device keeps the key of ${this.rig.keepKeyDecks === 1 ? "one deck" : `${this.rig.keepKeyDecks} decks`} at once; switch it off on another deck first`);
+      } else tell(key.pressed ? ": Keep key on. The key stays as recorded at any tempo" : ": Keep key off. The pitch moves with the tempo");
+    } else if (name.startsWith("len")) {
+      const n = LOOP_BEATS[Number(name.slice(3))];
+      tell(state.loopBeats(n) ? `: loop of ${beats(n)} on` : ": loop lengths need a beat grid. Set a loop by hand with In and Out");
+    } else if (name === "in") {
+      tell(state.loopIn() ? `: loop starts ${this.#placeSaid(state.deck.beat)}. Press Out at its end` : " has no track. Load one from the track list.");
+    } else if (name === "out") {
       const loop = state.loopOut();
-      tell(`: loop ${loop ? `on, ${beats(loop.to - loop.from)}` : "off"}`);
+      tell(loop ? `: loop on, ${this.#lengthSaid(loop)}` : ": press In first, at the loop's start, then Out after it");
     } else if (name === "half" || name === "double") {
       const loop = state.loopScale(name === "half" ? 0.5 : 2);
-      tell(`: loop of ${beats(loop.to - loop.from)}`);
+      tell(loop ? `: loop of ${this.#lengthSaid(loop)}` : ": no loop yet. Choose a length, or set one with In and Out");
+    } else if (name === "loop") {
+      const loop = state.loopOn(key.pressed);
+      if (!loop) key.pressed = false;
+      tell(!loop ? ": no loop yet. Choose a length, or set one with In and Out" : loop.on ? `: loop on, ${this.#lengthSaid(loop)}` : ": loop off, the music plays on");
     }
+  }
+
+  /** A place in the deck's beats, said: in a bar where the track has a beat grid, else as a time. @param {number} beat */
+  #placeSaid(beat) {
+    const { deck } = this.state;
+    return deck.grid ? `in bar ${barOf(beat)}` : `at ${say.time(Math.max(0, beat))}`;
+  }
+
+  /** A loop's length, said: in beats where the track has a beat grid, else in seconds. @param {{ from: number, to: number }} loop */
+  #lengthSaid(loop) {
+    const { deck } = this.state;
+    const seconds = loop.to - loop.from;
+    return deck.grid ? beats((seconds * deck.track.bpm) / 60) : `${+seconds.toFixed(2)} seconds`;
   }
 
   /**
@@ -273,7 +306,12 @@ class DjDeck extends DjModule {
     if (p.clear.pressed && state.cues[i] != null) {
       p.clear.pressed = false;
       this.clear(i);
-    } else if (state.mark(i) === "set") announce(`${this.label}: cue point ${i + 1} set in bar ${barOf(state.cues[i])}`);
+      return;
+    }
+    const did = state.mark(i);
+    if (!did) announce(`${this.label} has no track. Load one from the track list.`);
+    else if (did === "set") announce(`${this.label}: cue point ${i + 1} set ${this.#placeSaid(beatOf(state.deck, state.cues[i]))}`);
+    else announce(`${this.label}: at cue point ${i + 1}`);
   }
 
   clear(i) {
@@ -307,7 +345,7 @@ class DjDeck extends DjModule {
     const shift = 12 * Math.log2(deck.rate); // without Keep key the pitch moves with the tempo
     const tone = track.keyInfo;
     p.tone.set(tone?.name ?? (loaded && track.analysed ? "–" : ""));
-    p.tone.note([tone && tone.confidence < KEY_CONFIDENCE_MIN ? UNCERTAIN : "", controls.keep || Math.abs(shift) < 0.05 ? "" : `${shift > 0 ? "+" : "−"}${Math.abs(shift).toFixed(1)} semitones`].filter(Boolean).join(", "));
+    p.tone.note([tone && tone.confidence < KEY_CONFIDENCE_MIN ? UNCERTAIN : "", controls.keep ? "kept" : Math.abs(shift) < 0.05 ? "" : `${shift > 0 ? "+" : "−"}${Math.abs(shift).toFixed(1)} semitones`].filter(Boolean).join(", "));
     const { part } = deck;
     if (part && p.part) {
       const left = Math.ceil((part.to - deck.beat) / BEATS_PER_BAR);
@@ -320,12 +358,18 @@ class DjDeck extends DjModule {
     p.bar.note(`of ${deck.track.bars}`);
     if (!p.cues) return;
 
-    cues.forEach((beat, i) => {
-      p.cues.light(i, beat == null ? 0 : 1);
-      p.cues.note(i, beat == null ? "empty" : `bar ${barOf(beat)}`);
+    cues.forEach((at, i) => {
+      p.cues.light(i, at == null ? 0 : 1);
+      p.cues.note(i, at == null ? "empty" : deck.grid ? `bar ${barOf(beatOf(deck, at))}` : say.time(at));
     });
-    p.in.lamp(loop ? 1 : 0);
-    if (p.out.pressed !== !!loop?.on) p.out.pressed = !!loop?.on;
+    // the length keys light the loop's length (one chosen from the grid); In is lit while a start waits for Out
+    const chosen = loop?.on ? loop.beats : null;
+    LOOP_BEATS.forEach((n, i) => p[`len${i}`].lamp(chosen === n ? 1 : 0));
+    p.in.lamp(loop && !loop.on && loop.to === loop.from ? 1 : 0);
+    if (p.loop.pressed !== !!loop?.on) p.loop.pressed = !!loop?.on;
+    const keep = !!controls.keep;
+    if (p.keep.pressed !== keep) p.keep.pressed = keep;
+    if (p.keepSay.said !== keep) p.keepSay.textContent = keepSaid((p.keepSay.said = keep));
   }
 }
 

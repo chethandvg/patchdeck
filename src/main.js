@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
 // The page: one rig (the single truth of the desk), its modules on one stage, the track list, and
-// the sound, which starts with one tap. Levels 1 to 4 of setups.js.
+// the sound, which starts with one tap. Levels 1 to 5 of setups.js (level 5: the headphone cue).
 //   ?demo   the desk runs on the made-up signal, with no sound (pictures, a machine without sound)
 //   ?all    what is off screen keeps drawing (pictures of the whole page)
 
@@ -14,12 +14,14 @@ import { Engine, PROCESSOR_URL, compileEngine } from "@chethandvg/web-audio-kit/
 import { decodeFile, soundFormat } from "@chethandvg/web-audio-kit/decode.js";
 import { mp4Header } from "@chethandvg/web-audio-kit/mp4.js";
 import { ANALYSIS_RATE, Analyses, factsOf, fitsAnalysis } from "./analysis.js";
-import { askLastingStorage, canAnalyse, canPlay, capabilities, decoderAt, deckRoom, deckShare, deviceSettings, engineLimits, fitsMemory, headerSound, playsType, screenAwake, soundOf, startFromTap, watchSound } from "./device.js";
+import { askLastingStorage, canAnalyse, canPlay, capabilities, connectRoute, decoderAt, deckRoom, deckShare, deviceSettings, engineLimits, fitsMemory, headerSound, keepPhones, keptRoute, keptSink, playsType, routesHere, screenAwake, soundOf, startFromTap, watchSound } from "./device.js";
 import { formOf, stacks, wholeHands } from "./forms.js";
 import { pageReader, workerReader } from "./reader.js";
 import "./modules/deck.js";
+import "./modules/fx.js";
 import "./modules/mixer.js";
 import "./modules/strip.js";
+import "./modules/players.js";
 import { Rig } from "./rig.js";
 import { setupOf } from "./setups.js";
 import { Sound, TrackDeck } from "./sound.js";
@@ -38,10 +40,11 @@ const status = $("status");
 const store = new Store();
 const row = deviceSettings();
 const caps = capabilities();
-const LEVELS = [1, 2, 3, 4];
+const LEVELS = [1, 2, 3, 4, 5, 6];
 
 // --- the rig: the single truth of the desk ------------------------------------------------------
 const rig = new Rig(undefined, demo ? {} : { makeDeck: (module, r) => new TrackDeck(module, r) });
+rig.keepKeyDecks = row.keepKeyDecks;
 drive(rig);
 rig.addEventListener("stop", () => release(rig));
 desk.rig = rig;
@@ -82,19 +85,37 @@ rig.addEventListener("transport", decksChanged);
 /** @param {number} level */
 const useLevel = (level) => useSetup(setupOf(level), level);
 
+/** "Deck A" or "Decks A and B", for deck module ids. @param {string[]} ids */
+const decksSaid = (ids) => {
+  const letters = ids.map((id) => rig.get(id)?.spec.deck ?? id);
+  return letters.length === 1 ? `Deck ${letters[0]}` : `Decks ${letters.join(" and ")}`;
+};
+
 /**
- * Puts a setup on the desk (a level's, or another one: the tests use it).
+ * Puts a setup on the desk (a level's, or another one: the tests use it). A deck that its strip had
+ * silenced and that would now be heard is paused, and a deck that goes below form 5 leaves its loop
+ * (Rig.load); returns that in words, or "".
  * @param {{ skill?: string, modules: any[] }} setup
  * @param {number} level The level whose layout the desk takes.
  */
 function useSetup(setup, level) {
-  rig.load(setup);
+  const { paused, left } = rig.load(setup);
   desk.dataset.level = String(level);
   desk.toggleAttribute("data-strips", setup.modules.some((m) => m.type === "channel")); // the mixer holds the channel strips
+  desk.toggleAttribute("data-players", setup.modules.some((m) => m.type === "pads" || m.type === "drums" || m.type === "synth"));
+  desk.toggleAttribute("data-fx", setup.modules.some((m) => m.type === "fx")); // and the effects unit, between the crossfader and the master
   $("skill").textContent = setup.skill ?? "";
   list.decks = decksOf();
   decksChanged();
   fit(); // the desk's form and arrangement follow what it holds
+  const said = [
+    !paused.length ? "" : `${decksSaid(paused)} paused: ${paused.length === 1 ? "its channel was" : "their channels were"} silent`,
+    !left.length ? "" : `${decksSaid(left)} left ${left.length === 1 ? "its loop" : "their loops"}: this level has no loop keys`,
+  ]
+    .filter(Boolean)
+    .join(". ");
+  if (said) status.textContent = said;
+  return said;
 }
 
 // --- the sound: one tap starts it ---------------------------------------------------------------
@@ -131,12 +152,13 @@ function startSound() {
     tell("Starting the sound…");
     await resumed;
     const [wasm] = await fetchEngine(ctx);
-    const engine = await Engine.create(ctx, wasm, { limits: engineLimits(row, ctx.sampleRate), readingsPerSecond: row.readingsPerSecond });
-    engine.node.connect(ctx.destination);
+    // four channels: the main output on 1 and 2, the headphones on 3 and 4 (connectRoute routes them)
+    const engine = await Engine.create(ctx, wasm, { limits: engineLimits(row, ctx.sampleRate), readingsPerSecond: row.readingsPerSecond, channels: 4 });
     await engine.ready;
     const s = new Sound({ ctx, engine, wasm, row });
-    await s.attach(rig);
     sound = s;
+    await route();
+    await s.attach(rig);
     watchSound(ctx, ({ needsTap, context }) => {
       app.toggleAttribute("data-stopped", needsTap);
       $("start").hidden = !needsTap;
@@ -159,6 +181,48 @@ function startSound() {
 $("start").addEventListener("click", () => {
   if (sound) startFromTap(sound.ctx).then((on) => on && tell("Sound on again."));
   else startSound().catch(() => {});
+});
+
+// --- the headphones: where they are heard (device.js), chosen on the master, kept for this device -----
+rig.routes = ctx ? routesHere(ctx) : ["master", "split"];
+/** @type {{ stop: () => void } | null} what the route in use added besides the main path (a second device) */
+let routed = null;
+/** The calls of route(), one after the other. */
+let routing = Promise.resolve();
+let wished = 0;
+/**
+ * Connects the engine's outputs for the master's route; a second device only once its output is chosen.
+ * Choices can come faster than a device opens (an arrow key moves a choice one key a step, each a
+ * change), so the calls queue: each waits for the one before, only the newest wish connects, and what a
+ * call that was overtaken made is stopped at once. So at most one second device plays at a time.
+ */
+function route() {
+  const n = ++wished;
+  routing = routing
+    .then(async () => {
+      const s = sound;
+      const m = rig.get("master");
+      if (n !== wished || !s || !m) return;
+      routed?.stop();
+      routed = null;
+      const want = m.controls.route;
+      const sinkId = m.controls.sink ?? "";
+      try {
+        const made = await connectRoute(s.ctx, s.engine.node, want === "device" && !sinkId ? "master" : want, { sinkId });
+        if (n === wished) routed = made;
+        else made.stop();
+      } catch (err) {
+        if (n === wished) tell(`The headphones could not go to that output (${err?.message ?? err}). Choose another one, or another way out.`);
+      }
+    })
+    .catch((err) => console.warn("Patchdeck: the headphone route:", err));
+  return routing;
+}
+rig.addEventListener("set", (/** @type {CustomEvent} */ e) => {
+  const { id, control, value } = e.detail;
+  if (id !== "master" || (control !== "route" && control !== "sink")) return;
+  keepPhones(control, value);
+  route();
 });
 
 // --- the track list, and each track's analysis (analysis.js) ----------------------------------------
@@ -202,6 +266,8 @@ analyses.addEventListener("change", async (/** @type {CustomEvent} */ e) => {
   }
   list.render();
 });
+// A deck's cue points changed: they are kept with the track's analysis, by its fingerprint.
+rig.addEventListener("cues", (/** @type {CustomEvent} */ e) => e.detail.track && analyses.keepCues(e.detail.track, e.detail.cues).catch((err) => console.warn("Patchdeck: the cue points were not kept:", err)));
 // A deck's Tempo reading: the person chose one of the readings its analysis offers.
 desk.addEventListener("pd-tempo", (/** @type {CustomEvent} */ e) => analyses.choose(e.detail.track, e.detail.index).catch((err) => console.warn("Patchdeck: the tempo was not kept:", err)));
 
@@ -259,6 +325,8 @@ list.addEventListener("pd-load", async (/** @type {CustomEvent} */ e) => {
     const analysis = (kept && (await analyses.check(id, hash))) || null;
     const coming = !analysis && analyses.can(id) && fitsAnalysis(decoded.channels[0].length / decoded.sampleRate, file.size, row);
     const { seconds } = await s.load(module, decoded, { id, title: entry.name.replace(/\.[^.]+$/, "") }, analysis, coming);
+    // the cue points of the track: those of a deck that already holds it (one list per track), else those kept
+    if (module.deck.track.id === id) module.setCues?.(module.twinCues?.() ?? (await analyses.cues(id)));
     // also when it came meanwhile; null: it will not come, and the engine measures the waveform from the file read again
     if (coming) analyses.want(id, file, true).then((a) => s.analysed(id, a, async () => decodeRead(s, await readFile(file, false)))).catch((err) => console.warn("Patchdeck: the waveform was not measured:", err));
     await tracks.setSeconds(id, seconds);
@@ -269,16 +337,40 @@ list.addEventListener("pd-load", async (/** @type {CustomEvent} */ e) => {
   }
 });
 
+// A sound of the person's own for a pad of the second bank: read and decoded as a track is, at the engine's rate.
+desk.addEventListener("pd-pad-sound", async (/** @type {CustomEvent} */ e) => {
+  const { id, n, file } = e.detail;
+  const module = /** @type {any} */ (rig.get(id));
+  const begun = startSound(); // first, while the tap still counts
+  begun.catch(() => {});
+  try {
+    const s = await begun;
+    if (!module) return;
+    if (!fitsMemory(file, row)) return tell(`“${file.name}” is ${Math.round(file.size / 1048576)} MB: more than this device reads at once. It was not loaded.`);
+    const read = await readFile(file, false);
+    const decoded = await decodeRead(s, read);
+    const { ok, seconds, cut } = await s.loadSound(module, n, decoded);
+    if (!ok) return tell(`“${file.name}” could not go onto pad ${n - 15}: the pad was busy. Try again.`);
+    module.sounds[n] = { name: file.name.replace(/\.[^.]+$/, ""), f: module.sounds[n].f, mine: true };
+    rig.changed("track", id); // the pads show its name
+    tell(`“${file.name}” is on pad ${n - 15} of bank 2${cut ? `: its first ${Math.round(seconds)} s` : ""}.`);
+  } catch (err) {
+    tell(outOfMemory(err) ? `“${file.name}” is too large for this device's memory.` : unreadable(file.name, null, { reason: /** @type {any} */ (err)?.reader ? /** @type {any} */ (err).message : undefined }));
+  }
+});
+
 // --- the four forms: phone, laptop, long, tall (forms.js), from the page's box and what the desk holds;
 // a laptop desk too narrow for its decks beside the mixer stacks them (data-stack) ------------------
 function fit() {
   const w = document.documentElement.clientWidth;
   const strips = desk.hasAttribute("data-strips");
-  const form = formOf(w, window.innerHeight, strips);
+  const full = desk.hasAttribute("data-fx") || desk.hasAttribute("data-players"); // level 5's modules or more
+  const form = formOf(w, window.innerHeight, strips, full);
   const stack = stacks(form, w, { decks: decksOf().length, strips });
-  if (app.dataset.form === form && app.hasAttribute("data-stack") === stack) return;
+  if (app.dataset.form === form && app.hasAttribute("data-stack") === stack && app.hasAttribute("data-full") === full) return;
   app.dataset.form = form;
   app.toggleAttribute("data-stack", stack);
+  app.toggleAttribute("data-full", full); // the long row of a full desk (forms.js, FULL_LONG)
   setTouch(wholeHands(form));
   desk.lay();
 }
@@ -329,10 +421,13 @@ const level = $("level");
 const first = LEVELS.includes(Number(ask.get("level"))) ? Number(ask.get("level")) : LEVELS.includes(prefs.level) ? prefs.level : 1;
 level.value = String(first);
 useLevel(first);
+// the headphone route and output this device keeps (the master stays the same module at every level)
+rig.set("master", "route", keptRoute(rig.routes));
+rig.set("master", "sink", keptSink());
 level.addEventListener("input", () => {
-  useLevel((prefs.level = Number(level.value)));
+  const paused = useLevel((prefs.level = Number(level.value)));
   keep();
-  announce(`Level ${prefs.level}: ${rig.setup?.name}`);
+  announce(`Level ${prefs.level}: ${rig.setup?.name}${paused ? `. ${paused}` : ""}`);
 });
 
 if (demo) {

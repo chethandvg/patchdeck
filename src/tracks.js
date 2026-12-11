@@ -261,7 +261,7 @@ export class Tracks extends EventTarget {
     // not bring the track back, so its fingerprint is remembered (without a kept folder nothing can).
     // Its analysis goes with it: added again, a track is analysed again.
     const remember = this.folders.length ? ids.filter((id) => this.list.has(id)) : [];
-    await Promise.all([this.store.remove("tracks", ids), this.store.remove("analysis", ids), remember.length && this.store.putAll("removed", remember.map((id) => [id, id]))]);
+    await Promise.all([this.store.remove("tracks", ids), this.store.remove("analysis", ids), this.store.remove("cues", ids), remember.length && this.store.putAll("removed", remember.map((id) => [id, id]))]);
     for (const id of ids) {
       this.list.delete(id);
       this.files.delete(id);
@@ -272,7 +272,7 @@ export class Tracks extends EventTarget {
 
   /** Takes every track off the list (and their analyses), and forgets the kept folders. Nothing is done to any file. */
   async clear() {
-    await Promise.all(["tracks", "folders", "removed", "analysis"].map((s) => this.store.clear(/** @type {any} */ (s))));
+    await Promise.all(["tracks", "folders", "removed", "analysis", "cues"].map((s) => this.store.clear(/** @type {any} */ (s))));
     this.list.clear();
     this.files.clear();
     this.folders = [];

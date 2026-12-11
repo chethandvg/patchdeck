@@ -22,6 +22,7 @@
 
 import { BANDS, BAND_NAMES, BEATS_PER_BAR, clamp, follow, gainOf, hzAt, levelOf } from "@chethandvg/design-system/core.js";
 import { TEMPO_RANGE } from "@chethandvg/design-system/units.js";
+import { DEFAULT_ROUTE } from "./device.js";
 import { widen } from "./levels.js";
 import { filterPass } from "./response.js";
 import { Deck, makeTrack } from "./signal.js";
@@ -42,18 +43,33 @@ import { Deck, makeTrack } from "./signal.js";
  * @property {Bands} wideIn The first of its two stages.
  * @property {number} level
  * @property {any} [deck]
+ * @property {{ from: number, to: number, on: boolean, beats: number | null } | null} [loop] A deck's loop (seconds into its track).
+ * @property {(number | null)[]} [cues] A deck's cue points (seconds into its track).
+ * @property {(list: (number | null)[]) => void} [setCues] A deck takes the cue points kept for its track.
+ * @property {() => (number | null)[] | null} [twinCues] The cue points of another deck with the same track, or null.
  * @typedef {object} KindRules
  * @property {Record<string, any>} controls
  * @property {(module: any, rig: Rig) => void} [setup]
  * @property {(module: any, input: Bands, seconds: number, rig: Rig) => void} [process]
+ * @property {(module: any) => boolean} [respec] A module that stays through a load has taken its new spec: it leaves
+ *   what the new spec has no keys for; true when it left something (Rig.load says which).
  * @property {boolean} through
  * @typedef {object} SoundHalf What the rig asks of a sound engine (sound.js has it).
  * @property {(seconds: number) => void} step Once a frame, before the modules read.
  * @property {(module: Module, seconds: number) => void} out Writes the module's `out` (and its other readings) from the engine.
- * @property {(module: Module) => void} push Sends the module's controls and power switch to the engine.
- * @property {(module: Module, frames: number) => void} seek Moves a deck to a place in its track, in track frames.
- * @property {(module: Module, frames: number) => void} shift Moves a deck's place by this many track frames.
+ * @property {(module: Module, at?: number) => void} push Sends the module's controls and power switch to the engine (with `at`, with a jump that lands on engine frame `at`).
+ * @property {(module: Module, frames: number, at?: number) => void} seek Moves a deck to a place in its track, in track frames (at engine frame `at`, or at once).
+ * @property {(module: Module, frames: number, at?: number) => void} shift Moves a deck's place by this many track frames (at engine frame `at`, or at once).
  * @property {(module: Module) => Promise<string>} sync Sync on: resolves with what to say after the deck's name.
+ * @property {() => number} now The engine frame now, as the page can tell.
+ * @property {{ sampleRate: number }} ctx The audio context.
+ * @property {(module: Module, n: number) => void} hit Pads: sound `n`, at once or on the desk's next snapped beat.
+ * @property {(deck: any, i: number, snap: number) => string} cueJump Pads in Cues mode: a deck's cue point, set or jumped to.
+ * @property {(deck: any, beats: number) => string} roll Pads in Loop roll mode: a deck repeats `beats` while held; what to say.
+ * @property {(deck: any) => void} unroll The roll's pad is let go.
+ * @property {Map<string, unknown>} rolls The loop rolls held, by deck.
+ * @property {(module: Module, hz: number, on: boolean) => void} note A synth note at `hz` starts or is let go.
+ * @property {(key: number) => number} noteHz A key's pitch in Hz (pitch-math).
  */
 
 /** @type {Map<string, KindRules>} */
@@ -82,10 +98,12 @@ export function send(module, input, gain = () => 1) {
  *   through   true for a kind that only changes sound: switched off, it still passes sound on
  *             (so the cable after it stays lit; see Rig.flows)
  * @param {string} type
- * @param {{ controls?: Record<string, any>, setup?: KindRules["setup"], process?: KindRules["process"], through?: boolean }} rules
+ *   respec    called when a module stays through a load and has taken its new spec: respec(module); it leaves
+ *             what the new spec has no keys for (a deck below form 5 leaves its loop) and returns true if it did
+ * @param {{ controls?: Record<string, any>, setup?: KindRules["setup"], process?: KindRules["process"], respec?: KindRules["respec"], through?: boolean }} rules
  */
-export function define(type, { controls = {}, setup, process, through = false }) {
-  KINDS.set(type, { controls, setup, process, through });
+export function define(type, { controls = {}, setup, process, respec, through = false }) {
+  KINDS.set(type, { controls, setup, process, respec, through });
 }
 
 /** The rules of a kind (undefined for a kind nobody has defined). @param {string} type */
@@ -99,8 +117,12 @@ export class Rig extends EventTarget {
   beat = 0;
   /** @type {SoundHalf | null} The sound engine that mirrors this rig, once the sound is started. */
   sound = null;
+  /** The most decks that keep their key at once on this device (the settings table's keepKeyDecks; the page sets it). */
+  keepKeyDecks = Infinity;
   /** @type {{ name?: string, modules: Spec[] } | undefined} */
   setup;
+  /** @type {string[]} The headphone routes this device offers (device.js, routesHere); the page sets them. */
+  routes = ["master", "split"];
 
   /**
    * @param {{ name?: string, modules: Spec[] }} [setup]
@@ -120,9 +142,20 @@ export class Rig extends EventTarget {
 
   /**
    * Replaces the setup. A module that stays (same id and kind) keeps its controls and its place in the music.
+   * A playing deck that stays but would be heard only because the modules that silenced it leave (its
+   * channel at Level 0 or switched off, or its EQ with all three cuts on, going down to a level without
+   * the strips) is paused first, with the engine's usual fade: the listeners never hear a track the DJ kept
+   * out of the mix (DESIGN.md section 11). A module that stays leaves what its new spec has no keys for (its
+   * kind's respec): a deck that goes below form 5 leaves its loop, and the music plays on from where it is.
+   * Returns the ids of the decks it paused (`paused`) and of the modules that left something (`left`); the
+   * "change" event carries both.
    * @param {{ name?: string, modules: Spec[] }} setup
+   * @returns {{ paused: string[], left: string[] }}
    */
   load(setup) {
+    const paused = silencedDecks(this, setup).map((m) => ((m.deck.playing = false), m.id));
+    /** @type {string[]} */
+    const left = [];
     const before = this.modules;
     this.modules = new Map();
     this.name = setup.name ?? "";
@@ -131,9 +164,11 @@ export class Rig extends EventTarget {
       const kept = before.get(spec.id);
       const module = kept?.type === spec.type ? kept : this.#make(spec);
       Object.assign(module, { spec, inputs: /** @type {string[]} */ ([]).concat(spec.in ?? []) });
+      if (module === kept && KINDS.get(spec.type)?.respec?.(module)) left.push(spec.id);
       this.modules.set(spec.id, module);
     }
-    this.changed("load");
+    this.changed("load", undefined, { paused, left });
+    return { paused, left };
   }
 
   /** @param {Spec} spec @returns {Module} */
@@ -162,9 +197,10 @@ export class Rig extends EventTarget {
    * another track). Modules and the stage rebind; the sound engine follows.
    * @param {string} what
    * @param {string} [id]
+   * @param {Record<string, any>} [more] More for the event's detail (a load: the decks it paused).
    */
-  changed(what, id) {
-    this.dispatchEvent(new CustomEvent("change", { detail: { what, id } }));
+  changed(what, id, more) {
+    this.dispatchEvent(new CustomEvent("change", { detail: { what, id, ...more } }));
   }
 
   /** @param {string} id */
@@ -297,6 +333,39 @@ export class Rig extends EventTarget {
   }
 }
 
+/** The kinds of a deck's channel strip, in the order the sound flows through them. */
+const STRIP = new Set(["eq", "filter", "channel"]);
+
+/**
+ * Whether a module of a strip lets nothing of its deck through: a channel at Level 0 or switched off, or
+ * an EQ that is on with all three cuts on. (A filter at an end still passes a little; a deck only quieter
+ * is not silenced.)
+ * @param {Module} m
+ */
+export const silences = (m) => (m.type === "channel" ? !m.on || m.controls.level <= 0 : m.type === "eq" && m.on && !!(m.controls.cutLow && m.controls.cutMid && m.controls.cutHigh));
+
+/**
+ * The playing decks of `rig` that stay in `setup` and that the modules of their strip silence now, while
+ * every module that silences them leaves in `setup`: once it has gone they would be heard.
+ * @param {Rig} rig
+ * @param {{ modules: Spec[] }} setup
+ * @returns {Module[]}
+ */
+export function silencedDecks(rig, setup) {
+  const next = new Map(setup.modules.map((s) => [s.id, s.type]));
+  const stays = (/** @type {Module} */ m) => next.get(m.id) === m.type;
+  const all = [...rig.modules.values()];
+  return all.filter((deck) => {
+    if (deck.type !== "deck" || !deck.deck?.playing || !stays(deck)) return false;
+    /** @type {Module[]} */
+    const quiet = [];
+    // down the strip from the deck: each module of a strip kind that takes the sound of the one before
+    const after = (/** @type {string} */ id) => all.find((x) => STRIP.has(x.type) && x.inputs.includes(id));
+    for (let m = after(deck.id); m; m = after(m.id)) if (silences(m)) quiet.push(m);
+    return quiet.length > 0 && quiet.every((m) => !stays(m));
+  });
+}
+
 // --- the kinds that carry the sound from deck to master ------------------------------------------
 
 /** The speed (1 is the track's own) at a place of the Tempo fader (0 to 1), and the other way round. */
@@ -356,6 +425,18 @@ export function phaseShift(own, other, times, start = -Infinity) {
 }
 
 /**
+ * What a crossfader lets through from each side (mixing-core's laws, as the engine applies them): smooth
+ * keeps the loudness even all the way across (cos² + sin² = 1); sharp keeps both sides full and cuts
+ * only at the very ends (1/16 of the travel). Switched off, both sides pass in full.
+ * @param {{ on: boolean, controls: Record<string, any> }} module
+ */
+export function sidesOf({ on, controls: { value, curve } }) {
+  if (!on) return { left: 1, right: 1 };
+  if (curve === "sharp") return { left: Math.min(1, (1 - value) / 0.0625), right: Math.min(1, value / 0.0625) };
+  return { left: Math.cos((value * Math.PI) / 2), right: Math.sin((value * Math.PI) / 2) };
+}
+
+/**
  * The deck that `module` follows on Sync: another deck that is on and holds a track with a beat grid;
  * one that plays and is not synced itself first.
  * @param {Rig} rig
@@ -367,23 +448,67 @@ export function leaderOf(rig, module) {
   return others.find((m) => m.deck.playing && !m.controls.sync) ?? others.find((m) => m.deck.playing) ?? others.find((m) => !m.controls.sync) ?? others[0] ?? null;
 }
 
+/** Cue points a deck keeps for a track (DESIGN.md section 8: level 5). */
+export const CUE_POINTS = 8;
+/** The deck form that has the cue points, the loop keys and Keep key (setups.js: form 5 from level 5). */
+export const LOOP_FORM = 5;
+/** A deck's form from its spec (setups.js); a deck a setup gives no form (a desk of one's own) is the full one. @param {Spec} spec */
+export const formOf = (spec) => +(spec.form ?? LOOP_FORM);
+/** The loop lengths a deck offers from its track's beat grid, in beats. */
+export const LOOP_BEATS = Object.freeze([0.25, 0.5, 1, 2, 4, 8, 16]);
+/** Halving and doubling keep a loop within these lengths, in beats (without a grid a "beat" is a second). */
+export const LOOP_RANGE = Object.freeze([1 / 16, 32]);
+
+/** The seconds into its track of a place in a deck's beats (a made-up track starts at its beat 0). @param {any} deck @param {number} beat */
+export const secondsOf = (deck, beat) => (deck.track.t0 ?? 0) + (beat * 60) / deck.track.bpm;
+/** The place in a deck's beats of a time in its track, in seconds. @param {any} deck @param {number} seconds */
+export const beatOf = (deck, seconds) => ((seconds - (deck.track.t0 ?? 0)) * deck.track.bpm) / 60;
+/**
+ * A place in a deck's beats after its loop: at or past the loop's end it goes back by whole loop
+ * lengths, as the engine does (the made-up deck, and a real deck between two readings).
+ * @param {any} deck @param {{ from: number, to: number }} loop seconds into the track @param {number} beat
+ */
+export const wrapLoop = (deck, loop, beat) => {
+  const [from, to] = [beatOf(deck, loop.from), beatOf(deck, loop.to)];
+  return beat >= to ? from + ((beat - to) % (to - from)) : beat;
+};
+/** The deck modules other than `module` that hold the same track (by its id: a real track's fingerprint, a made-up track's seed). @param {any} rig @param {any} module */
+const twinsOf = (rig, module) => {
+  const id = module.deck.track.id;
+  return id == null ? [] : [...rig.modules.values()].filter((m) => m !== module && m.type === "deck" && m.deck?.track.id === id);
+};
+
 // The deck. What an element may read and call on its state, besides `controls`, `out` and `lit`:
 //   deck          the deck: track, beat, bar, left, bpm, playing, cue, seek(beat). The app gives a deck
 //                 that plays a real track (sound.js, TrackDeck); the made-up one is signal.js's Deck
-//   cues          the four cue points, in beats; null is an empty one
-//   loop          null, or { from, to, on } in beats; while `on`, the music goes back to `from` at `to`
+//   cues          the CUE_POINTS cue points of the track, in seconds into it; null is an empty one. Places
+//                 are kept in seconds, so they stay where they are in the music when a beat grid arrives
+//   loop          null, or { from, to, on, beats } (seconds into the track; `beats` the length chosen from
+//                 the beat grid, null for a loop set by In and Out); while `on`, the music goes back to
+//                 `from` at `to`, exact to the sample, with no gap and no click (the engine's loop)
 //   play(on)      starts or stops the music (no argument: the other of the two); returns whether it plays
 //   cue()         while playing: back to the cue point, and wait there ("back"); while waiting
 //                 somewhere else: the cue point comes here ("set"); otherwise ""
-//   mark(i)       a cue pad: an empty one takes the place the music is at ("set"), a set one takes
-//                 the music there ("went")
+//   mark(i, at)   a cue pad: an empty one takes the place the music is at ("set"); a set one takes the
+//                 music there ("went"; a loop it lies outside is left first), at once or landing on engine
+//                 frame `at` (the pads' snapped jump: the loop is left with it); "" on a deck with no track
 //   clearMark(i)  empties a cue point; true if there was one
-//   loopIn(), loopOut(), loopScale(k)   the loop's start; its end and on (or off, if it was on);
-//                 its length times k. Each returns the loop (null when it was let go).
+//   setCues(list) the cue points kept for the track (the page reads them from the device)
+//   twinCues()    the cue points of another deck that holds the same track, or null (one list per track)
+//   loopBeats(n)  a loop of n beats (LOOP_BEATS) from the beat at or before the place (needs a beat grid)
+//   loopIn(), loopOut()   a loop set by hand: In takes its start, Out its end and turns it on
+//   loopScale(k)  its length times k (halve 0.5, double 2), within LOOP_RANGE
+//   loopOn(on, at)   leaves the loop, or goes back into the last one (with `at`: with a jump that lands on engine frame `at`)
+//                 Each loop call returns the loop, or null when there is none to act on.
+//   keepKey(on)   Keep key on or off; false when this device keeps the key of no more decks (rig.keepKeyDecks)
 //   bend, nudge(way)   a nudge: while way is 1 (or -1) the speed is NUDGE faster (or slower); 0 lets
 //                 go, and the speed is the Tempo fader's again, exactly (deckRate)
 //   sync(on)      Sync on or off; resolves with what to say after the deck's name
 // Marks are set on the beat where the deck has a beat grid (deck.grid), else at the exact place.
+// Below form 5 (a level without the loop keys) a deck leaves its loop as the level changes (respec); Keep key
+// stays as it is, as the tempo and Sync do below level 4 (a level change never changes what is heard).
+// A change of the cue points goes to every other deck that holds the same track (one list per track), then
+// to whoever listens as "cues" ({ id, track, cues }): the page keeps them.
 // controls.sync holds the deck's tempo for as long as it is on: a made-up deck at the desk's tempo
 // (rig.bpm); a deck with a real track at the tempo of the deck it follows (leaderOf; sound.js), with
 // its beats moved onto that deck's. Whoever moves the Tempo fader by hand sets it false first.
@@ -393,12 +518,29 @@ define("deck", {
     const { deck: letter = "A", seed = 1, bpm = 124, title = "Track", key, start = 0 } = module.spec;
     const deck = (module.deck = rig.makeDeck?.(module, rig) ?? new Deck(letter, makeTrack(seed, { bpm, title, key }), { beat: start, playing: module.spec.playing ?? true }));
     const here = () => (deck.grid ? Math.round(deck.beat) : deck.beat);
-    module.cues = [null, null, null, null];
+    const at = (/** @type {number} */ beat) => secondsOf(deck, beat);
+    /** @param {number} [frame] */
+    const tell = (frame) => rig.sound?.push(module, frame);
+    // One list per track: every deck that holds the same track takes the change, then the page keeps it
+    // (a real track's: a made-up track of the demo desk is not kept on the device).
+    const kept = () => {
+      for (const twin of twinsOf(rig, module)) twin.setCues(module.cues);
+      // a made-up track (the demo desk's, one with a seed) names no track, so the page keeps nothing for it
+      rig.dispatchEvent(new CustomEvent("cues", { detail: { id: module.id, track: deck.track.seed == null ? deck.track.id : null, cues: [...module.cues] } }));
+    };
+    // A jump to a place outside a loop that is on leaves the loop: the engine would bring the place back into it
+    // (or catch it again at the loop's end). With `frame` it is left with the jump that lands on that engine frame.
+    /** @param {number} seconds @param {number} [frame] */
+    const leaveLoopFor = (seconds, frame) => {
+      const loop = module.loop;
+      if (loop?.on && (seconds < loop.from || seconds >= loop.to)) module.loopOn(false, frame);
+    };
+    module.cues = Array(CUE_POINTS).fill(null);
     module.loop = null;
     module.bend = 0;
     module.nudge = (/** @type {number} */ way) => {
       module.bend = Math.sign(way) * NUDGE;
-      rig.sound?.push(module);
+      tell();
     };
     module.sync = async (on = !module.controls.sync) => {
       if (!on) {
@@ -412,6 +554,7 @@ define("deck", {
     module.play = (on = !deck.playing) => (deck.playing = !!on);
     module.cue = () => {
       if (deck.playing) {
+        leaveLoopFor(secondsOf(deck, deck.cue));
         deck.seek(deck.cue);
         deck.playing = false;
         return "back";
@@ -420,36 +563,81 @@ define("deck", {
       deck.seek((deck.cue = here()));
       return "set";
     };
-    module.mark = (/** @type {number} */ i) => {
-      if (module.cues[i] == null) {
-        module.cues[i] = here();
+    /** A deck with no track (a real deck before a load) has no place to mark or loop. */
+    const empty = () => deck.track.loaded === false;
+    /** @param {number} i @param {number} [frame] */
+    module.mark = (i, frame) => {
+      if (empty()) return "";
+      const cue = module.cues[i];
+      if (cue == null) {
+        module.cues[i] = at(here());
+        kept();
         return "set";
       }
-      deck.seek(module.cues[i]);
+      leaveLoopFor(cue, frame);
+      deck.seek(beatOf(deck, cue), frame);
       return "went";
     };
-    module.clearMark = (/** @type {number} */ i) => module.cues[i] != null && ((module.cues[i] = null), true);
-    module.loopIn = () => {
-      const [at, loop] = [here(), module.loop];
-      return (module.loop = { from: at, to: loop && loop.to > at ? loop.to : at + BEATS_PER_BAR, on: !!loop?.on });
+    module.clearMark = (/** @type {number} */ i) => {
+      if (module.cues[i] == null) return false;
+      module.cues[i] = null;
+      kept();
+      return true;
     };
+    module.setCues = (/** @type {(number | null)[]} */ list) => {
+      module.cues = Array.from({ length: CUE_POINTS }, (_, i) => (Number.isFinite(list?.[i]) ? list[i] : null));
+    };
+    /** The cue points of a deck that already holds this deck's track, or null when none does. */
+    module.twinCues = () => twinsOf(rig, module)[0]?.cues ?? null;
+    /** @param {any} loop @param {number} [frame] */
+    const loopTo = (loop, frame) => {
+      module.loop = loop;
+      tell(frame);
+      return loop;
+    };
+    module.loopBeats = (/** @type {number} */ n) => {
+      if (!deck.grid || empty()) return null;
+      const step = Math.min(1, n);
+      const from = Math.floor(deck.beat / step + 1e-9) * step;
+      return loopTo({ from: at(from), to: at(from + n), on: true, beats: n });
+    };
+    module.loopIn = () => (empty() ? null : loopTo({ from: at(deck.beat), to: at(deck.beat), on: false, beats: null }));
     module.loopOut = () => {
-      // With a start set, the loop ends here; with none, the last bar repeats. A second press lets go.
-      const [at, loop] = [here(), module.loop];
-      const from = loop && loop.from < at ? loop.from : Math.max(0, at - BEATS_PER_BAR);
-      return (module.loop = loop?.on ? null : { from, to: from + Math.max(1, at - from), on: true });
+      const loop = module.loop;
+      const to = at(deck.beat);
+      return loop && to > loop.from ? loopTo({ ...loop, to, on: true, beats: null }) : null;
     };
     module.loopScale = (/** @type {number} */ k) => {
-      const loop = (module.loop ??= { from: here(), to: here() + BEATS_PER_BAR });
-      return Object.assign(loop, { to: loop.from + clamp((loop.to - loop.from) * k, 0.25, 32), on: true });
+      const loop = module.loop;
+      if (!loop || loop.to <= loop.from) return null;
+      const per = 60 / deck.track.bpm;
+      const len = clamp(((loop.to - loop.from) / per) * k, LOOP_RANGE[0], LOOP_RANGE[1]);
+      return loopTo({ ...loop, to: loop.from + len * per, beats: loop.beats == null ? null : len });
     };
+    /** @param {boolean} on @param {number} [frame] */
+    module.loopOn = (on, frame) => (module.loop && module.loop.to > module.loop.from ? loopTo({ ...module.loop, on }, frame) : null);
+    module.keepKey = (/** @type {boolean} */ on) => {
+      const others = [...rig.modules.values()].filter((m) => m !== module && m.type === "deck" && m.controls.keep).length;
+      if (on && others >= rig.keepKeyDecks) return false;
+      rig.set(module.id, "keep", !!on);
+      return true;
+    };
+  },
+  // a deck that goes below form 5 has no loop keys there: it leaves its loop (the music plays on from where it is)
+  respec(module) {
+    if (formOf(module.spec) >= LOOP_FORM || !module.loop?.on) return false;
+    module.loop = { ...module.loop, on: false };
+    return true;
   },
   process(module, _input, seconds, rig) {
     const { deck, loop, controls } = module;
     if (controls.sync) controls.tempo = tempoOf(rig.bpm / deck.track.bpm);
     deck.rate = deckRate(module);
     deck.step(module.on ? seconds : 0);
-    if (loop?.on && loop.to > loop.from && deck.beat >= loop.to) deck.seek(loop.from + ((deck.beat - loop.to) % (loop.to - loop.from)));
+    if (loop?.on && loop.to > loop.from) {
+      const beat = wrapLoop(deck, loop, deck.beat);
+      if (beat !== deck.beat) deck.seek(beat);
+    }
     send(module, module.on && module.deck.playing ? module.deck.bands : SILENT);
   },
 });
@@ -494,14 +682,7 @@ define("crossfader", {
   through: true,
   controls: { value: 0.5, curve: "smooth" },
   process(module, _input, _seconds, rig) {
-    const { value, curve } = module.controls;
-    // Smooth keeps the loudness even all the way across (cos² + sin² = 1); sharp keeps both sides
-    // full and cuts only at the very ends. Switched off, both sides pass in full.
-    const sides = !module.on
-      ? { left: 1, right: 1 }
-      : curve === "sharp"
-        ? { left: Math.min(1, (1 - value) / 0.0625), right: Math.min(1, value / 0.0625) }
-        : { left: Math.cos((value * Math.PI) / 2), right: Math.sin((value * Math.PI) / 2) };
+    const sides = sidesOf(module);
     module.sides = sides;
     const left = rig.sum(module.spec.left, (module.fromLeft ??= bands()));
     const right = rig.sum(module.spec.right, (module.fromRight ??= bands()));
@@ -510,9 +691,11 @@ define("crossfader", {
 });
 
 // The master: Level (a gain control: 0.5 leaves the sound as it is), the Limiter switch (`limit`), and,
-// for later levels, the headphone controls. `limiting` is true while the limiter holds the sound down.
+// from level 5 (spec.phones), the headphones: Phones (their level, a gain control), the Cue to Master
+// blend (`cueMix`: 0 the cue only, 1 the master only), the route (`route`, device.js: the person's choice
+// for this device, which the page keeps) and, for the route to a second device, its output (`sink`). `limiting` is true while the limiter holds the sound down.
 define("master", {
-  controls: { level: 0.5, limit: true, phones: 0.5, cueMix: 0.5 },
+  controls: { level: 0.5, limit: true, phones: 0.5, cueMix: 0.5, route: DEFAULT_ROUTE, sink: "" },
   process(module, input) {
     const gain = module.on ? gainOf(module.controls.level) : 0;
     module.limiting = module.on && module.controls.limit && BAND_NAMES.some((band) => input[band] * gain > 1);

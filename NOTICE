@@ -24,3 +24,8 @@ which contains compiled code of other authors' crates, among them stratum-dsp 2.
 rustfft, twox-hash, serde, serde-wasm-bindgen, wasm-bindgen and js-sys. Each is used under the MIT
 licence; their licence texts, with their copyright lines, are in public/licenses/analysis.txt and
 are served with the app (scripts/notices.mjs writes that file).
+The app's sound engine is the WebAssembly build of web-audio-kit with mixing-core (Apache-2.0, by the
+same author), whose key keeping contains compiled code of other authors' crates: rustfft, realfft,
+num-complex, num-integer, num-traits, primal-check, strength_reduce and transpose. Each is used under
+the MIT licence; their licence texts, with their copyright lines, are in public/licenses/engine.txt
+and are served with the app (scripts/notices.mjs writes that file too).

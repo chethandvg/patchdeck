@@ -37,7 +37,7 @@ export async function overview(module, { sampleRate, channels }, { perSecond = O
   const n = ch.length;
   const frames = ch[0].length;
   const x = /** @type {any} */ ((await WebAssembly.instantiate(module, {})).exports);
-  if (!x.eng_init(sampleRate, 1, 0, 0, 0, 0, 0, 0, frames * n) || !x.eng_load(DECK, frames, n, sampleRate)) throw new Error("the engine cannot measure this track");
+  if (!x.eng_init(sampleRate, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, frames * n, 0) || !x.eng_load(DECK, frames, n, sampleRate)) throw new Error("the engine cannot measure this track");
   const per = Math.floor(CHUNK_SAMPLES / n);
   let t = now();
   const breathe = async () => {

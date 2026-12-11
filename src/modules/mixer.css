@@ -12,13 +12,38 @@
   .ms {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "level meter" "limit meter" "cap cap";
+    grid-template-areas: "level meter" "limit meter" "cap cap" "phones phones";
     align-items: start;
     gap: var(--dj-gap) 18px;
   }
-  .ms dj-knob { grid-area: level; }
-  .ms dj-meter { grid-area: meter; inline-size: 104px; block-size: 172px; }
-  .ms dj-button { grid-area: limit; align-self: end; min-block-size: var(--dj-target); }
-  .ms .dj-m-caption { grid-area: cap; }
-  [data-dj-touch] .ms dj-meter { inline-size: 128px; block-size: 220px; }
+  .ms > dj-knob { grid-area: level; }
+  .ms > dj-meter { grid-area: meter; inline-size: 104px; block-size: 172px; }
+  .ms > dj-button { grid-area: limit; align-self: end; min-block-size: var(--dj-target); }
+  .ms > .dj-m-caption { grid-area: cap; }
+  [data-dj-touch] .ms > dj-meter { inline-size: 128px; block-size: 220px; }
+  /* with the headphones under them, the meters keep the laptop's height on a touch desk too, so the long row stays within its box */
+  [data-dj-touch] .ms:has(.ms-phones) > dj-meter { block-size: 150px; }
+
+  /* the headphones (level 5): under a hairline, the Cue to Master blend, Phones, where they are heard and its words */
+  .ms-phones {
+    grid-area: phones;
+    display: grid;
+    gap: var(--dj-gap);
+    padding-block-start: var(--dj-gap);
+    border-block-start: var(--dj-stroke) solid var(--dj-line);
+  }
+  .ms-blend { display: grid; }
+  .ms-say { margin: 0; font-family: var(--dj-font-num); font-size: var(--dj-t-1); font-stretch: 87.5%; line-height: 1.45; color: var(--dj-ink-2); }
+  .ms-sink { display: grid; gap: var(--dj-gap); }
+  .ms-sink[hidden], .ms-sink dj-choice[hidden] { display: none; }
+  .ms-sink dj-button { justify-self: start; min-block-size: var(--dj-target); }
+  /* a master of room (the long and the tall form, a phone): the blend and Phones beside the route, so the section stays low */
+  @container dj-module (min-width: 330px) {
+    .ms-phones { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "blend route" "phones route" "say say" "sink sink"; align-items: start; column-gap: 18px; }
+    .ms-blend { grid-area: blend; }
+    .ms-phones > dj-knob { grid-area: phones; }
+    .ms-phones > dj-choice { grid-area: route; }
+    .ms-phones > .ms-say { grid-area: say; }
+    .ms-sink { grid-area: sink; }
+  }
 }

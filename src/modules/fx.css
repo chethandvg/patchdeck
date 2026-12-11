@@ -1,0 +1,37 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+   SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
+/* The effects unit. Every key and control reads its size from --dj-target. */
+@layer modules {
+  /* what the effect does: a well, its repeats, tail or comb over the beats or the ramp */
+  pd-fxview {
+    display: block;
+    position: relative;
+    block-size: 72px;
+    border-radius: var(--dj-r-1);
+    background: var(--dj-well);
+    box-shadow: inset 0 var(--dj-stroke-2) 0 var(--dj-pit), inset 0 0 0 var(--dj-stroke) var(--dj-line);
+  }
+  pd-fxview canvas { position: absolute; inset: 4px 6px; inline-size: calc(100% - 12px); block-size: calc(100% - 8px); }
+
+  /* the effect, what it does and its time in words, the time, then Amount beside On; in a wide module
+     what it does beside Amount and On, under the effect and the time (side by side where they fit) */
+  .fx { display: grid; gap: var(--dj-gap); align-content: start; grid-template-areas: "effect" "view" "say" "time" "run" "cap"; }
+  .fx > [name="effect"] { grid-area: effect; }
+  .fx > pd-fxview { grid-area: view; }
+  .fx > .fx-say { grid-area: say; }
+  .fx > [name="time"] { grid-area: time; }
+  .fx > .fx-run { grid-area: run; }
+  .fx > .dj-m-caption { grid-area: cap; }
+  @container dj-module (min-width: 460px) {
+    .fx { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "effect effect" "time time" "view run" "say run" "cap cap"; column-gap: 24px; }
+    .fx > .fx-run { align-self: end; }
+  }
+  @container dj-module (min-width: 640px) {
+    .fx { grid-template-areas: "effect time" "view run" "say run" "cap cap"; }
+  }
+  /* the five times in cells of one width, so a row that wraps keeps its keys alike */
+  .fx > [name="time"] .dj-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--dj-target), 1fr)); }
+  .fx-say { margin: 0; font-family: var(--dj-font-num); font-size: var(--dj-t-1); font-variant-numeric: tabular-nums; line-height: 1.3; color: var(--dj-ink-2); }
+  .fx-run { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; }
+  .fx-run dj-button { min-inline-size: 64px; min-block-size: var(--dj-target); }
+}

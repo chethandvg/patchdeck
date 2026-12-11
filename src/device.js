@@ -3,16 +3,17 @@
 //
 // The device module (DJ build plan, 8.6): everything that can differ between devices lives here and
 // nowhere else. The sound part (starting sound on a tap, the "playback" session, starting again,
-// the output delay, the memory per track, the loading chunks) is web-audio-kit's and is used as it
-// is; this file adds what the app needs besides: reading files and folders, keeping access to them,
-// lasting storage, keeping the screen awake, and the largest file a device reads.
+// the output delay, the memory per track, the loading chunks, the routes of the headphone cue) is
+// web-audio-kit's and is used as it is; this file adds what the app needs besides: reading files and
+// folders, keeping access to them, lasting storage, keeping the screen awake, the largest file a
+// device reads, and the headphone route the person chose for this device, with each route in words.
 // - A difference is found by checking what the browser can do, never by its name.
 // - Limits are values in one settings table (web-audio-kit's rows plus the app's columns): a result
 //   from a new device changes a value there, not code.
 
-import { SETTINGS, capabilities as soundCapabilities, deviceClass, engineLimits, samplesOf, settings as soundSettings } from "@chethandvg/web-audio-kit/device.js";
+import { DEFAULT_ROUTE, ROUTES, SETTINGS, outputDelay, capabilities as soundCapabilities, deviceClass, engineLimits, samplesOf, settings as soundSettings } from "@chethandvg/web-audio-kit/device.js";
 
-export { askPlayback, deviceClass, engineLimits, outputDelay, setOutputOffset, startFromTap, watchSound } from "@chethandvg/web-audio-kit/device.js";
+export { DEFAULT_ROUTE, ROUTES, askOutputs, askPlayback, audioOutputs, connectRoute, deviceClass, engineLimits, outputDelay, routesHere, setOutputOffset, startFromTap, watchSound } from "@chethandvg/web-audio-kit/device.js";
 
 /**
  * The app's columns of the settings table.
@@ -35,6 +36,13 @@ export { askPlayback, deviceClass, engineLimits, outputDelay, setOutputOffset, s
  *   time, which reads and decodes the file as well and comes on top: a load asks for its track's
  *   analysis only once the deck has the track, but an analysis already under way (the track was just
  *   added) runs on beside it.
+ * @property {number} keepKeyDecks The most decks that keep their key at once (Keep key, level 5): each
+ *   runs a key-keeping stage in the sound engine. Measured on the laptop (web-audio-kit's four-deck timing
+ *   run): four key-kept decks take well under a quarter of a block on average, also with all four starting
+ *   at once; the single worst block then reached 1.0 ms natively (38 % of a block at 48 kHz), and once 2.2 ms
+ *   with the tempo moved on every block, so a device half as fast could miss a block when four decks jump
+ *   at once. The standard row allows four. The small row's two is a guess for slower devices until one is
+ *   measured; no phone has been measured.
  * @property {number} analysisStallSeconds A worker that analyses a track and gives no sign (progress,
  *   a result, an error) for this long has failed: it is ended and the next track goes on. Progress
  *   comes every tenth of a track; the last step (the tempo and the key) gives none, so it is waited
@@ -46,8 +54,8 @@ export { askPlayback, deviceClass, engineLimits, outputDelay, setOutputOffset, s
 
 /** @type {Readonly<Record<"standard" | "small", Readonly<AppSettings>>>} */
 const APP_COLUMNS = Object.freeze({
-  standard: Object.freeze({ maxFileMB: 1024, analysisSeconds: 120, analysisMB: 1280, analysisStallSeconds: 60 }),
-  small: Object.freeze({ maxFileMB: 256, analysisSeconds: 60, analysisMB: 640, analysisStallSeconds: 120 }),
+  standard: Object.freeze({ maxFileMB: 1024, analysisSeconds: 120, analysisMB: 1280, analysisStallSeconds: 60, keepKeyDecks: 4 }),
+  small: Object.freeze({ maxFileMB: 256, analysisSeconds: 60, analysisMB: 640, analysisStallSeconds: 120, keepKeyDecks: 2 }),
 });
 
 /** The one settings table: one row per kind of device. @type {Readonly<Record<"standard" | "small", Readonly<Settings>>>} */
@@ -111,6 +119,53 @@ export const canAnalyse = (caps = capabilities()) => caps.offlineDecoder && caps
  * @returns {BaseAudioContext}
  */
 export const decoderAt = (rate, g = globalThis) => new g.OfflineAudioContext(2, 1, rate);
+
+/**
+ * When the sample at context time `at` (seconds) is heard at the speaker, in page time (ms, as
+ * performance.now() counts), from the browser's output timestamp (getOutputTimestamp: which context time is
+ * at the output at which page time), plus the person's output offset (the settings table's outputOffsetMs).
+ * Browsers fill that pair two ways (measured 11 Dec 2026, headless): Chromium's context time lags its clock
+ * (currentTime) by about the output delay it reports (61 to 64 ms against 58, the pair 2 to 9 ms old), so the
+ * pair says when a sample is heard; Firefox's pair is its clock moved back by its outputLatency on both sides
+ * (48.08 ms each), so it says when a sample is made, and the reported delay (baseLatency and outputLatency) is
+ * added. Which way is seen from the pair itself: how far its context time lags the clock beyond the pair's own
+ * age; under half the reported delay, the delay is added. The answer is then taken from the pair alone, not
+ * from the page's clock against currentTime, which a busy page reads at different moments. Without a
+ * timestamp: the context's clock and the reported delay. Only as good as the browser's figures: with Bluetooth
+ * on the owner's phone they were wrong (DJ build plan, section 17).
+ * @param {AudioContext} ctx
+ * @param {number} at
+ * @param {Settings} row
+ */
+export function heardAt(ctx, at, row) {
+  const { totalMs, offsetMs } = outputDelay(ctx, row);
+  const ts = typeof ctx.getOutputTimestamp === "function" ? ctx.getOutputTimestamp() : null;
+  const [when, playing] = [/** @type {number} */ (ts?.performanceTime), /** @type {number} */ (ts?.contextTime)];
+  if (!(when > 0)) return performance.now() + (at - ctx.currentTime) * 1000 + totalMs;
+  const reported = totalMs - offsetMs;
+  const lag = (ctx.currentTime - playing) * 1000 - (performance.now() - when);
+  return when + (at - playing) * 1000 + offsetMs + (lag < reported / 2 ? reported : 0);
+}
+
+/**
+ * A sound at another sample rate, converted to `rate` by the browser's offline context (its own
+ * resampler, the one decodeAudioData uses).
+ * @param {{ sampleRate: number, channels: Float32Array[] }} sound
+ * @param {number} rate
+ * @param {any} [g] The global object.
+ */
+export async function resample({ sampleRate, channels }, rate, g = globalThis) {
+  const frames = Math.max(1, Math.round((channels[0].length * rate) / sampleRate));
+  const off = new g.OfflineAudioContext(channels.length, frames, rate);
+  const buffer = off.createBuffer(channels.length, channels[0].length, sampleRate);
+  channels.forEach((c, i) => buffer.copyToChannel(c, i));
+  const source = off.createBufferSource();
+  source.buffer = buffer;
+  source.connect(off.destination);
+  source.start();
+  const out = await off.startRendering();
+  return { sampleRate: rate, channels: channels.map((_c, i) => out.getChannelData(i)) };
+}
 
 /**
  * Asks once for lasting storage, so the browser keeps the track list when space runs short.
@@ -274,3 +329,76 @@ export function isMusic(file) {
 
 /** The rows of the table, by name (for the tests and the settings page). */
 export { SETTINGS };
+
+// --- the headphone cue: where the headphones are heard (web-audio-kit's routes) ---------------------
+
+/** @typedef {keyof typeof ROUTES} Route */
+
+/**
+ * Each route in plain words: its name on the key, and what it does (said under the choice).
+ * @type {Readonly<Record<Route, { name: string, words: string }>>}
+ */
+export const ROUTE_WORDS = Object.freeze({
+  master: { name: "Master only", words: "No headphones: everyone hears the mix in stereo, and Cue does nothing." },
+  split: { name: "Split", words: "The mix left, your headphones right, in mono: a DJ split cable (speakers on its left plug), not a plain headphone splitter; or headphones, one ear each." },
+  four: { name: "Four channels", words: "A sound card with four outputs: the mix on 1 and 2, your headphones on 3 and 4. Only for a DJ sound card: on a TV, a receiver or surround speakers, channels 3 and 4 play in the room. Not tested yet: no such card was at hand." },
+  device: { name: "Second device", words: "Experimental: two devices keep two clocks, so over a long set the headphones can drift against the mix, and they come a little late. Find outputs: the browser asks once for the microphone, only to list the outputs, and it is stopped at once." },
+});
+
+/** Bluetooth's delay in words (DJ build plan, section 17: the owner's Android phone, Bluetooth minus its speaker, three runs). */
+export const BLUETOOTH_WORDS = "Bluetooth is too late for cueing (about 0.4 s on the phone we measured): use a cable.";
+/** Said under the headphones' routes where the browser cannot choose an output for its sound (no Second device). */
+export const NO_SECOND_OUTPUT = "This browser cannot send sound to a second output.";
+
+/** Where the headphone choices are kept on this device: they are about its outputs, not about the desk. */
+export const PHONES_KEYS = Object.freeze({ route: "patchdeck.route", sink: "patchdeck.sink" });
+
+/**
+ * The route the person chose on this device, if this device still offers it; else the default
+ * (Master only: the speakers stay as they were; Split is chosen on purpose).
+ * @param {readonly string[]} offered routesHere's list.
+ * @param {Storage | null} [store]
+ * @returns {Route}
+ */
+export function keptRoute(offered, store = localStore()) {
+  const kept = /** @type {Route} */ (store?.getItem(PHONES_KEYS.route) ?? "");
+  return offered.includes(kept) ? kept : DEFAULT_ROUTE;
+}
+
+/** The output the person chose for the headphones on a second device ("" for none yet). @param {Storage | null} [store] */
+export const keptSink = (store = localStore()) => store?.getItem(PHONES_KEYS.sink) ?? "";
+
+/**
+ * Keeps a headphone choice of this device: the route, or the second device's output.
+ * @param {keyof typeof PHONES_KEYS} name
+ * @param {string} value
+ * @param {Storage | null} [store]
+ */
+export function keepPhones(name, value, store = localStore()) {
+  try {
+    store?.setItem(PHONES_KEYS[name], value);
+  } catch {
+    // storage can be blocked: the choice holds for this visit
+  }
+}
+
+/**
+ * Whether this output is too late to cue by ear: its delay (the browser's figure plus the device's
+ * offset) over the settings table's cueLateMs. A browser can report Bluetooth wrongly (8 ms on the
+ * owner's phone), so BLUETOOTH_WORDS are shown as well.
+ * @param {{ baseLatency?: number, outputLatency?: number }} ctx
+ * @param {Settings} row
+ * @returns {number | null} The delay in ms when it is too late, else null.
+ */
+export function tooLateToCue(ctx, row) {
+  const { totalMs } = outputDelay(/** @type {any} */ (ctx), row);
+  return totalMs > row.cueLateMs ? Math.round(totalMs) : null;
+}
+
+function localStore() {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}

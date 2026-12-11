@@ -27,5 +27,7 @@ export function setTouch(on: boolean, scope?: Element): void;
 export function shade(f: number, level: number): string;
 /** A role token as a colour for canvas. */
 export function tone(name: string): string;
+/** One slot of a waveform: three nested pipes from `base` (both ways when `mirror`); `k` 0 an outline, above 0 lit by its bands, `on` how much light is there. */
+export function slot(ctx: CanvasRenderingContext2D, x: number, base: number, w: number, unit: number, lo: number, mi: number, hi: number, mirror: boolean, k?: number, on?: number): void;
 /** Keeps a canvas's pixels in step with its box and the screen; clear `key` to draw again. */
 export function surface(canvas: HTMLCanvasElement): { ctx: CanvasRenderingContext2D; w: number; h: number; k: number; key: string };

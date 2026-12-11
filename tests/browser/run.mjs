@@ -20,7 +20,7 @@
 // a double click (what the engine heard), the meter's number from the engine, levels 2 and 3 back
 // and forth while a track plays, pictures at every size, the keyboard walk; in Chromium also a
 // finger on the tall form. WebKit on Windows has no audio, so there only the page, its pictures, its
-// targets and its message are checked. Tracks are analysed in a worker as they are added (tempo, beat
+// targets, its keys (none over another, no word cut, nothing past its module's frame) and its message are checked. Tracks are analysed in a worker as they are added (tempo, beat
 // grid, key): the level 1 checks wait for the test track's analysis, so its place goes by beats.
 // Level 4, Match ("waves", Chromium and Firefox), on level 2's modules with form-4 decks: tracks are
 // analysed in the worker while the page keeps drawing (its longest pause measured), a track loaded
@@ -32,9 +32,31 @@
 // the Tempo fader ends Sync, a chosen tempo reading gives the deck its grid and is kept, the close-up
 // waveform follows the sound's own clock for 60 s without drifting, no light (the waveform's stripes
 // included) flashes, pictures at every size, and a reload uses the kept analyses.
+// Form 5, the deck of level 5 ("deck5", Chromium and Firefox), on a desk of two form-5 decks with the
+// level 4 strip and two analysed tracks: cue points set, jumped to and cleared by a mouse, by keys (and
+// in Chromium by a finger), kept with the track's analysis by its fingerprint across a reload; loops of
+// beats from the grid that hold the engine's place inside them, halved, doubled, left, and a loop by In
+// and Out; Keep key on and off, its state in words, and the device's limit of key-kept decks; at every
+// size no sideways scroll and no target under the least, measured with the analysed tracks on the decks.
+// Level 6, Play along ("beats", Chromium and Firefox), with analysed tracks of known tempo on both decks: the
+// players' blocks and the two gains that sum the master's inputs; a pad sounds at once with Snap off, and with
+// Snap on its hit begins on the first frame of a beat of the desk's clock, which follows the playing deck, so
+// the hit lands on the deck's own beat; the drum machine starts with Play and its play column moves; the
+// computer's keys play the synth, and the time from a key to its sound as the browser reports its output is
+// measured; a sound of one's own goes onto a pad of the second bank; levels 4 and 6 back and forth while both
+// decks play; no light flashes; pictures at every size; the keyboard walk reaches the players.
+// Level 5, the headphone cue ("cue", Chromium and Firefox): the routes the browser offers, the Cue keys,
+// the Cue to Master blend, Phones and the route by keys, a drag, the wheel and a double click (what the
+// engine heard), the route kept after a reload, fast changes of the headphones' output (one second output
+// plays, the newest), levels 4 and 5, a deck silenced by its strip paused going
+// down to level 2, pictures at every size with analysed tracks, the keyboard walk, no flashing; a finger
+// in Chromium. WebKit measures level 5's page at every size too.
 // Results: tests/results/browser.json; pictures: _shots/.
-// Usage: npm run build && node tests/browser/run.mjs [chromium] [firefox] [webkit] [audio] [finger] [update] [strip] [waves] [page]
-// (no browser named: all three; no part named: every part)
+// Usage: npm run build && node tests/browser/run.mjs [chromium] [firefox] [webkit] [audio] [finger] [update] [strip] [waves] [deck5] [beats] [cue] [fx] [levels] [page]
+// (no browser named: all three; no part named: every part). Level 5's effects unit is the part "fx" (Chromium
+// and Firefox): its block in the engine, Effect, Time, Amount and On by keys, a drag, the wheel, a double click
+// and (Chromium) a finger, the desk's one clock (the deck that leads), no flashing, pictures at every size
+// with analysed tracks on both decks, the keyboard walk; WebKit measures level 5's desk at every size too.
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -45,12 +67,13 @@ import { chromium, firefox, webkit } from 'playwright';
 import { gainOf } from '@chethandvg/design-system/core.js';
 import { LIGHT_FLOOR_DB } from '../../src/levels.js';
 import { NUDGE, NUDGE_TAP_MS } from '../../src/rig.js';
+import { setupOf } from '../../src/setups.js';
 import { serve } from '../../scripts/serve.mjs';
 import { MATCH, beatTrack, trueOffsetMs } from '../beat-track.mjs';
 import { judge, lightsOver } from './lights.mjs';
 
 const here = (p) => fileURLToPath(new URL(`../../${p}`, import.meta.url));
-const PORT = 8892;
+const PORT = Number(process.env.PATCHDECK_TEST_PORT ?? 8892); // another port lets a second worktree's run stand beside this one
 const URL_ = `http://127.0.0.1:${PORT}/`;
 const FILES = here('tests/results/files');
 const SHOTS = here('_shots');
@@ -59,7 +82,15 @@ const GENESIS = 'D:/Projects/Bussiness Projects/beginning of life/code/output/ge
 // decks beside the mixer would leave each deck a thin column (forms.js stacks them), and 2560 by 1000 and
 // 3000 by 1010 are long boxes too small for the long row with the channel strips (forms.js, LONG_STRIPS)
 const SIZES = [[320, 700], [390, 844], [601, 900], [768, 1024], [834, 1112], [1280, 800], [2560, 1000], [3000, 1010], [3440, 1080], [1080, 1920]];
-const PARTS = ['audio', 'finger', 'update', 'strip', 'waves', 'page'];
+/** A file name as long as a real library's (113 characters before its extension): a deck's title must not grow the desk. */
+const LONG_NAME = 'Somebody and Somebody Else - A Really Quite Long Track Title From A Real Library (Extended Club Mix, 2026 Remaster).wav';
+const PARTS = ['audio', 'finger', 'update', 'strip', 'waves', 'deck5', 'beats', 'cue', 'fx', 'levels', 'page'];
+/**
+ * Level 5's desk (setups.js): the form-5 decks, the strips, the effects unit between the crossfader and
+ * the master, and the headphone section.
+ */
+const LEVEL5 = setupOf(5);
+const level5 = (page) => page.evaluate((setup) => window.patchdeck.useSetup(setup, 5), LEVEL5);
 /** The longest the page may stop between two frames while tracks are analysed, in ms (measured: see the waves run's figures). */
 const MOST_PAUSE_MS = 250;
 const only = process.argv.slice(2);
@@ -117,6 +148,7 @@ function makeFiles() {
   writeFileSync(`${FILES}/folder/folder-a.wav`, wav(4, { mid: 500 }));
   writeFileSync(`${FILES}/folder/folder-b.wav`, wav(5, { mid: 1500 }));
   for (const m of MATCH) writeFileSync(`${FILES}/${m.name}`, wavOf(70, beatTrack(m.bpm, { first: m.first })));
+  cpSync(`${FILES}/${MATCH[0].name}`, `${FILES}/${LONG_NAME}`); // the levels run's deck A: the same track under a long name
   writeFileSync(`${FILES}/broken.mp3`, Buffer.from(Array.from({ length: 20000 }, (_, i) => (i * 7919) % 251)));
   writeFileSync(`${FILES}/notes.txt`, 'not music\n');
   // the sound of a video: 6 s of black picture (H.264) with the test track's sound (AAC), made by ffmpeg
@@ -160,7 +192,8 @@ const msg = (page) => page.locator('pd-tracks [name="msg"]').textContent();
 const told = async (page, re) => (await until(page, (src) => new RegExp(src).test(document.querySelector('pd-tracks [name="msg"]').textContent), re.source), msg(page));
 const names = (page) => page.$$eval('pd-tracks li .pd-tr-name', (els) => els.map((e) => e.textContent));
 const control = (page, id, name) => page.evaluate(([i, n]) => window.patchdeck.rig.get(i)?.controls[n], [id, name]);
-const engineValue = (page, id, k, name) => page.evaluate(([i, kk, n]) => { const s = window.patchdeck.sound; return s.blocks.value(s.made.get(i).blocks[kk], n); }, [id, k, name]);
+/** The value the engine holds for `name` of block k of module `id`; k "out" is the engine's output (block 0: the headphones). */
+const engineValue = (page, id, k, name) => page.evaluate(([i, kk, n]) => { const s = window.patchdeck.sound; return s.blocks.value(kk === 'out' ? 0 : s.made.get(i).blocks[kk], n); }, [id, k, name]);
 /** The readings of several modules' last blocks, from one message of the engine. */
 const readingsOf = (page, ids) => page.evaluate((list) => { const s = window.patchdeck.sound; return list.map((i) => s.engine.reading(s.made.get(i).blocks.at(-1))); }, ids);
 const reading = (page, id, k = -1) => page.evaluate(([i, kk]) => { const s = window.patchdeck.sound; const b = s.made.get(i).blocks; return s.engine.reading(b.at(kk)); }, [id, k]);
@@ -228,8 +261,8 @@ const record = (page) => page.evaluate(() => {
   }
   s.testSent = [];
 });
-/** The values sent to `name` of block k of module `id` since record(). */
-const sentTo = (page, id, k, name) => page.evaluate(([i, kk, n]) => { const s = window.patchdeck.sound; const b = s.made.get(i).blocks.at(kk); return s.testSent.filter((m) => m[0] === b && m[1] === n).map((m) => m[2]); }, [id, k, name]);
+/** The values sent to `name` of block k of module `id` since record(); k "out" is the engine's output (block 0). */
+const sentTo = (page, id, k, name) => page.evaluate(([i, kk, n]) => { const s = window.patchdeck.sound; const b = kk === 'out' ? 0 : s.made.get(i).blocks.at(kk); return s.testSent.filter((m) => m[0] === b && m[1] === n).map((m) => m[2]); }, [id, k, name]);
 
 /**
  * A double click near one end of a continuous control that goes back to its default: what the engine
@@ -280,12 +313,16 @@ const crowdedNumbers = (page, sel) => page.evaluate((s) => {
   return { shown: boxes.map((b) => b.n), close, least };
 }, sel);
 
-/** Every target under the size the form asks for (44 px, 56 px where whole hands work it): keys, the continuous controls, the settings summary, the list's boxes (their labels are their targets). */
-const smallTargets = (page) => page.evaluate(() => {
+/**
+ * Every target under the size the form asks for (44 px, 56 px where whole hands work it): keys, the continuous controls, the settings summary, the list's boxes (their labels are their targets).
+ * `within`: only those inside elements it matches (a lane's own modules).
+ */
+const smallTargets = (page, within = '') => page.evaluate((w) => {
   const min = document.documentElement.hasAttribute('data-dj-touch') ? 56 : 44;
   const small = [];
   let n = 0;
   for (const el of document.querySelectorAll('button:not(.dj-native), dj-knob, dj-fader, dj-place, summary, input[type=checkbox]')) {
+    if (w && !el.closest(w)) continue;
     const target = el.matches('input') ? (el.closest('label') ?? el) : el;
     if (!target.getClientRects().length || target.closest('[hidden], [inert]')) continue;
     n += 1;
@@ -293,7 +330,10 @@ const smallTargets = (page) => page.evaluate(() => {
     if (Math.min(r.width, r.height) < min - 0.5) small.push(`${el.getAttribute('aria-label') ?? target.localName}: ${Math.round(r.width)}x${Math.round(r.height)}`);
   }
   return { min, n, small };
-});
+}, within);
+
+/** Level 5's own modules in this lane: the channels (their Cue keys) and the master (its headphones). The decks of form 5 (cue points, loops) are measured where they are built. */
+const CUE_MODULES = 'dj-channel, dj-master';
 
 /**
  * Plays `rate` events a second on both decks, so that every cable carries it, and checks the flashing
@@ -308,6 +348,7 @@ async function flashCheck(page, name, rate, where) {
       await until(page, ([d, t]) => window.patchdeck.rig.get(d).deck.track.title === t && window.patchdeck.rig.get(d).deck.track.loaded, [deck, `beats-${rate}`]);
     }
     if (!(await deckOf(page, deck)).playing) await page.click(`dj-deck[module="${deck}"] dj-button[name="play"] button`);
+    await until(page, (d) => window.patchdeck.rig.get(d).deck.playing, deck);
   }
   // both from the start, so the 12 s tracks cannot end while the lights are read
   await page.evaluate(() => ['deck:A', 'deck:B'].forEach((d) => { const k = window.patchdeck.rig.get(d).deck; k.seek(k.track.from); }));
@@ -1273,21 +1314,23 @@ async function pageRun(name, type) {
     const text = await page.textContent('#status');
     check(name, 'no audio here: the page says so plainly and the list still works', !caps.audioWorklet || !caps.audioContext ? /cannot run the sound engine/.test(text) : true, `audioContext ${caps.audioContext}, audioWorklet ${caps.audioWorklet}: "${text}"`);
     // every level at every size, in every browser (the levels' desks differ: level 2 stacks under 860 px, 3 and 4 under 1240)
-    for (const level of [1, 2, 3, 4]) {
+    for (const level of [1, 2, 3, 4, 5, 6]) {
       if (level > 1) {
         await page.setViewportSize({ width: 1280, height: 800 });
         await page.goto(`${URL_}?level=${level}`);
         await ready(page);
       }
       const at = level === 1 ? '' : `level ${level}: `;
-      for (const [w, h] of SIZES) {
+      for (const [w, h] of [...SIZES, [3840, 1080]]) {
         await page.setViewportSize({ width: w, height: h });
         await sleep(400);
-        const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, sh: document.documentElement.scrollHeight, ch: document.documentElement.clientHeight, form: document.getElementById('app').dataset.form }));
+        const m = await layoutNow(page);
         await page.screenshot({ path: `${SHOTS}/${name}-${level === 1 ? '' : `level${level}-`}${w}x${h}.png`, fullPage: m.form !== 'long' });
-        check(name, `${at}no sideways scroll at ${w} by ${h} (${m.form} form)`, m.sw <= m.cw && (level === 1 || m.form !== 'long' || m.sh <= m.ch), `${m.sw} / ${m.cw}${m.form === 'long' ? `; height ${m.sh} / ${m.ch}` : ''}`);
-        const t = await smallTargets(page);
-        check(name, `${at}no target under ${t.min} px at ${w} by ${h}`, t.small.length === 0, t.small.join('; ') || `${t.n} targets`);
+        // the long row of levels 5 and 6 scrolls down where it is higher than the box (forms.js, FULL_LONG)
+        const still = level > 1 && level < 5 && m.form === 'long';
+        check(name, `${at}no sideways scroll at ${w} by ${h} (${m.form} form${still ? ', and nothing scrolls' : ''})`, m.sw <= m.cw && (!still || m.sh <= m.ch), `${m.sw} / ${m.cw}${m.form === 'long' ? `; height ${m.sh} / ${m.ch}` : ''}`);
+        check(name, `${at}no target under ${m.t.min} px at ${w} by ${h}`, m.t.small.length === 0, m.t.small.join('; ') || `${m.t.n} targets`);
+        check(name, `${at}no key over another, no word cut and nothing past its module's frame at ${w} by ${h}`, m.keys.out.length === 0, m.keys.out.join('; ') || `${m.keys.n} keys`);
       }
     }
   } catch (err) {
@@ -1540,6 +1583,403 @@ async function stripRun(name, type, launch) {
   await browser.close();
 }
 
+/** The players of level 6 (part "beats"). */
+async function beatsRun(name, type, launch) {
+  const browser = await type.launch(launch);
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const playerReading = (id) => reading(page, id, 0);
+  try {
+    await page.goto(`${URL_}?level=6`);
+    await ready(page);
+    const [m120, m124] = MATCH;
+    await page.setInputFiles('pd-tracks input[name="pick"]', [`${FILES}/${m120.name}`, `${FILES}/${m124.name}`, `${FILES}/beats-8.wav`]);
+    await page.click('#start button');
+    await until(page, () => !!window.patchdeck.sound && window.patchdeck.sound.made.has('synth') && window.patchdeck.sound.made.has('master~2') && !window.patchdeck.sound.pending);
+    await page.evaluate(() => window.patchdeck.sound.loading);
+    const kinds = await page.evaluate(() => { const s = window.patchdeck.sound; return Object.fromEntries(['pads', 'drums', 'synth', 'master~1', 'master~2'].map((id) => [id, s.made.get(id)?.blocks.map((b) => s.blocks.blocks[b].kind).join('+')])); });
+    check(name, 'level 6: the pads, the drum machine and the synth are blocks of the engine, and two gains sum the master\'s four inputs', JSON.stringify(kinds) === JSON.stringify({ pads: 'pads', drums: 'drums', synth: 'synth', 'master~1': 'gain', 'master~2': 'gain' }), JSON.stringify(kinds));
+    for (const [m, deck] of [[m120, 'deck:A'], [m124, 'deck:B']]) {
+      await analysed(page, m.name);
+      await rowOf(page, m.name).locator(`button[data-act="load"][data-deck="${deck}"]`).click();
+      // the title and the grid come before the sound is read: wait for the track to be loaded, or Play is refused
+      await until(page, ([d, t]) => window.patchdeck.rig.get(d).deck.track.title === t && window.patchdeck.rig.get(d).deck.track.grid && window.patchdeck.rig.get(d).deck.track.loaded, [deck, m.name.replace('.wav', '')]);
+    }
+
+    // --- a pad, Snap off: at once; its light (a module draws only while it is on screen) ---
+    await page.locator('dj-pads').scrollIntoViewIfNeeded();
+    await page.getByRole('radio', { name: 'Off' }).first().click();
+    const before = (await playerReading('pads')).position;
+    await page.locator('dj-pads dj-grid .dj-cell').nth(0).click();
+    await until(page, (b) => window.patchdeck.sound.engine.reading(window.patchdeck.sound.made.get('pads').blocks[0]).position > b, before, 5000);
+    await sleep(60);
+    const padLight = await page.evaluate(() => +getComputedStyle(document.querySelector('dj-pads dj-grid .dj-cell .dj-pipe')).getPropertyValue('--lv'));
+    check(name, 'a pad with Snap off sounds (the pads\' reading names when its hit began) and its light rises with its sound', padLight > 0, `light ${padLight.toFixed(3)}`);
+
+    // --- Snap a beat while deck A plays: the hit lands on the deck's own beat ---
+    await page.click('dj-deck[module="deck:A"] dj-button[name="play"] button');
+    await until(page, () => window.patchdeck.sound.leadName() === 'A' && performance.now() - window.patchdeck.sound.alignedAt > 400, null, 10000).catch(async (e) => {
+      // say why: two seconds of the desk's clock against deck A
+      const trace = await page.evaluate(async () => {
+        const s = window.patchdeck.sound;
+        const deck = window.patchdeck.rig.get('deck:A');
+        const rows = [];
+        for (let i = 0; i < 20; i += 1) {
+          const out = s.engine.reading(0);
+          const r = s.engine.reading(s.made.get('deck:A').blocks[0]);
+          rows.push({ lead: s.leadName(), bpm: s.deskBpm, age: Math.round(performance.now() - s.alignedAt), alignFrame: s.alignFrame, out: [out.frame, +out.position.toFixed(4)], deck: [r.frame, +deck.deck.beatAt(r.position).toFixed(4)], playing: deck.deck.playing, rate: deck.deck.track.bpm });
+          await new Promise((go) => setTimeout(go, 100));
+        }
+        return rows;
+      });
+      throw new Error(`${e.message.split('\n')[0]} | ${JSON.stringify(trace)}`);
+    });
+    await page.getByRole('radio', { name: '1 beat' }).first().click();
+    const hits = [];
+    for (let i = 0; i < 4; i += 1) {
+      const last = (await playerReading('pads')).position;
+      await page.locator('dj-pads dj-grid .dj-cell').nth(1 + i).click();
+      await until(page, (b) => window.patchdeck.sound.engine.reading(window.patchdeck.sound.made.get('pads').blocks[0]).position > b, last, 5000);
+      await sleep(80);
+      hits.push(await page.evaluate(() => {
+        const s = window.patchdeck.sound;
+        const at = s.engine.reading(s.made.get('pads').blocks[0]).position;
+        const out = s.engine.reading(0);
+        const r = s.engine.reading(s.made.get('deck:A').blocks[0]);
+        const d = window.patchdeck.rig.get('deck:A').deck;
+        const per = (60 * s.ctx.sampleRate) / s.deskBpm;
+        const desk = out.position + (at - out.frame) / per; // the desk's place on the hit's first frame
+        const speed = d.rate * (d.track.sampleRate / s.ctx.sampleRate);
+        const deck = d.beatAt(r.position + (at - r.frame) * speed); // the deck's own beat there
+        const first = Math.ceil(out.frame + (Math.round(desk) - out.position) * per - 1e-6);
+        return { at, first, desk, deck, apartMs: (Math.abs(deck - Math.round(deck)) * 60000) / (d.track.bpm * d.rate) };
+      }));
+    }
+    check(name, 'Snap 1 beat: each hit begins on the first frame of a beat of the desk\'s clock, and that is deck A\'s own beat (within 1 ms)', hits.every((h) => h.at === h.first && h.apartMs < 1), JSON.stringify(hits.map((h) => ({ at: h.at, desk: +h.desk.toFixed(6), deck: +h.deck.toFixed(6), ms: +h.apartMs.toFixed(3) }))));
+
+    // --- Loop roll by a bare click (a screen reader, a switch or the voice press a pad and lift it at once) ---
+    await page.getByRole('radio', { name: 'Loop roll' }).click();
+    const bare = (i) => page.evaluate((n) => document.querySelectorAll('dj-pads dj-grid .dj-cell')[n].click(), i);
+    await bare(1); // deck A, a quarter beat
+    await sleep(600);
+    const latched = await page.evaluate(() => ({ rolling: window.patchdeck.sound.rolls.has('deck:A'), count: window.patchdeck.sound.rolls.get('deck:A')?.count ?? 0, said: document.querySelector('.dj-sr[role="status"]')?.textContent ?? '' }));
+    await bare(1);
+    await sleep(300);
+    const unlatched = await page.evaluate(() => ({ rolling: window.patchdeck.sound.rolls.has('deck:A'), said: document.querySelector('.dj-sr[role="status"]')?.textContent ?? '' }));
+    check(name, 'Loop roll by a bare click (a screen reader or a switch): the roll holds until the pad is pressed again, and the page says so', latched.rolling && latched.count > 0 && /again/.test(latched.said) && !unlatched.rolling && /stopped/.test(unlatched.said), JSON.stringify({ latched, unlatched }));
+    await page.getByRole('radio', { name: 'Samples' }).click();
+
+    // --- the drum machine: Play; the play column; its steps on deck A's beats ---
+    await page.click('dj-drums dj-button[name="play"] button');
+    const cols = new Set();
+    let loudest = 0; // its sounds have silence between them: the loudest reading over the time
+    for (let i = 0; i < 40; i += 1) {
+      cols.add(await page.evaluate(() => [...document.querySelectorAll('dj-drums dj-grid .dj-cell')].findIndex((c) => c.hasAttribute('data-now'))));
+      loudest = Math.max(loudest, (await playerReading('drums')).rms);
+      await sleep(40);
+    }
+    check(name, 'the drum machine plays once Play is down: the play column crosses the grid and it sounds', cols.size >= 6 && loudest > 0, `columns seen ${[...cols].sort((a, b) => a - b).join(' ')}; loudest RMS ${loudest.toFixed(4)}`);
+    const steps = await page.evaluate(() => {
+      const s = window.patchdeck.sound;
+      const [out, dr] = [s.engine.reading(0), s.engine.reading(s.made.get('drums').blocks[0])];
+      return { step: dr.position, beat: out.position, same: out.frame === dr.frame };
+    });
+    check(name, 'the step the drum machine played last is the one the desk\'s place is in (sixteenths of deck A\'s bars)', steps.same && Math.floor(((steps.beat * 4) % 16 + 16) % 16) === steps.step || Math.floor(((steps.beat * 4) % 16 + 16) % 16) === (steps.step + 1) % 16, JSON.stringify(steps));
+    await page.click('dj-drums dj-button[name="play"] button');
+
+    // --- the synth: the computer's keys; the time from a key to its sound ---
+    await page.locator('dj-synth').scrollIntoViewIfNeeded();
+    await page.locator('dj-synth .dj-m-name').click(); // the page has the keys, no control has them
+    const delays = [];
+    for (const k of ['z', 'c', 'b', 'q', 'e']) {
+      await page.keyboard.down(k);
+      await sleep(250);
+      const lit = await page.evaluate(() => [...document.querySelectorAll('dj-synth dj-grid .dj-pipe')].some((p) => +getComputedStyle(p).getPropertyValue('--lv') > 0));
+      const m = await page.evaluate(() => { const sy = window.patchdeck.rig.get('synth'); return { rms: window.patchdeck.sound.engine.reading(window.patchdeck.sound.made.get('synth').blocks[0]).rms, delay: sy.delayMs, notes: [...sy.notes.values()].map((n) => +n.level.toFixed(3)), started: sy.started, pressedAt: sy.pressedAt }; });
+      delays.push({ key: k, lit, ...m });
+      await page.keyboard.up(k);
+      await sleep(100);
+    }
+    check(name, 'the computer\'s keys play the synth: each key sounds and lights its key on the keyboard', delays.every((d) => d.rms > 0 && d.lit), JSON.stringify(delays.map((d) => ({ key: d.key, rms: +d.rms.toFixed(4), lit: d.lit, notes: d.notes, started: d.started, pressedAt: d.pressedAt }))));
+    const ms = delays.map((d) => d.delay).filter((d) => typeof d === 'number');
+    const caps = await page.evaluate(() => ({ outputTimestamp: typeof AudioContext.prototype.getOutputTimestamp === 'function', baseLatency: window.patchdeck.sound.ctx.baseLatency, outputLatency: window.patchdeck.sound.ctx.outputLatency }));
+    // A sample cannot be heard before the output delay the browser reports. The page sees the context's clock
+    // move in steps (a whole output buffer at a time, not a block of 128 frames: in the stamped run of 11 Dec 2026
+    // Chromium gave 54.8 ms against its 58 ms), so 15 ms less is allowed.
+    const least = ((caps.baseLatency ?? 0) + (caps.outputLatency ?? 0)) * 1000 - 15;
+    check(name, 'the time from a key to its sound is measured from the browser\'s own report of its output (a number for every key, no more than 15 ms under the output delay it reports)', ms.length === delays.length && ms.every((d) => d >= least && d < 1000), `${ms.map((d) => d.toFixed(1)).join(', ')} ms; ${JSON.stringify(caps)}`);
+    const said = await page.textContent('dj-synth [name="delay"]');
+    const middle = Math.max(0, Math.round([...ms].sort((a, b) => a - b)[(ms.length - 1) >> 1]));
+    check(name, 'the synth says the time from a key to its sound: the middle value of the last five keys', new RegExp(`^Key to sound: ${middle} ms, the middle of the last ${ms.length} keys`).test(said ?? ''), `${said}; the five: ${ms.map((d) => d.toFixed(1)).join(', ')}`);
+    // a German keyboard: the key in Z's place gives "y"; by its place (the event's code) it plays the lowest key
+    const placeKey = (type) => page.evaluate((t) => document.dispatchEvent(new KeyboardEvent(t, { key: 'y', code: 'KeyZ', bubbles: true })), type);
+    await placeKey('keydown');
+    await sleep(150);
+    const placed = await page.evaluate(() => [...window.patchdeck.rig.get('synth').notes].filter(([, n]) => n.held).map(([k]) => k));
+    await placeKey('keyup');
+    check(name, "the computer's keys play by their place: on a German keyboard the key in Z's place (it types \"y\") plays the lowest key", JSON.stringify(placed) === '[0]', JSON.stringify(placed));
+    // a bare click on a key (a screen reader, a switch) holds its note for half a second
+    await sleep(400);
+    await page.evaluate(() => document.querySelectorAll('dj-synth dj-grid .dj-cell')[4].click());
+    await sleep(250);
+    const bareHeld = await page.evaluate(() => window.patchdeck.rig.get('synth').notes.get(4)?.held === true);
+    await sleep(600);
+    const bareLet = await page.evaluate(() => window.patchdeck.rig.get('synth').notes.get(4)?.held !== true);
+    check(name, 'a bare click on a synth key (a screen reader or a switch) holds its note for half a second, then lets it go', bareHeld && bareLet, JSON.stringify({ bareHeld, bareLet }));
+
+    // --- a sound of one's own on a pad of the second bank ---
+    await page.getByRole('radio', { name: 'Off' }).first().click();
+    await page.getByRole('radio', { name: 'Your sounds' }).click();
+    await page.locator('dj-pads dj-grid .dj-cell').nth(2).click();
+    await page.setInputFiles('dj-pads input[name="file"]', [`${FILES}/kept-one.wav`]);
+    await until(page, () => window.patchdeck.rig.get('pads').sounds[18].name === 'kept-one', null, 15000);
+    const ownBefore = (await playerReading('pads')).position;
+    await page.locator('dj-pads dj-grid .dj-cell').nth(2).click();
+    await until(page, (b) => window.patchdeck.sound.engine.reading(window.patchdeck.sound.made.get('pads').blocks[0]).position > b, ownBefore, 5000);
+    const cell = await page.locator('dj-pads dj-grid .dj-cell').nth(2).getAttribute('aria-label');
+    check(name, 'a sound of one\'s own goes onto pad 3 of the second bank, takes its name and plays', /kept-one/.test(cell ?? ''), cell);
+    await page.getByRole('radio', { name: 'Built-in' }).click();
+
+    // --- levels 4 and 6 while both decks play ---
+    await page.click('dj-deck[module="deck:B"] dj-button[name="play"] button');
+    await page.getByRole('radio', { name: '4 Match' }).click();
+    await until(page, () => !window.patchdeck.sound.made.has('pads') && !window.patchdeck.sound.made.has('master~1') && !window.patchdeck.sound.pending, null, 15000);
+    await page.getByRole('radio', { name: '6 Play along' }).click();
+    await until(page, () => window.patchdeck.sound.made.has('master~2') && !window.patchdeck.sound.pending, null, 15000);
+    const st = await page.evaluate(async () => ({ stats: await window.patchdeck.sound.engine.stats(), refused: window.patchdeck.sound.engine.refused, rejected: window.patchdeck.sound.engine.rejected, playing: ['deck:A', 'deck:B'].map((d) => window.patchdeck.rig.get(d).deck.playing) }));
+    check(name, 'levels 6 -> 4 -> 6 while both decks play: the players and the two gains go and come back, nothing refused, no late block', st.refused === 0 && st.rejected === 0 && st.stats.late === 0 && st.playing.every(Boolean), JSON.stringify({ refused: st.refused, rejected: st.rejected, late: st.stats.late, playing: st.playing }));
+
+    // --- no light flashes at level 6, with the drum machine running ---
+    await page.click('dj-drums dj-button[name="play"] button');
+    const m = await flashCheck(page, name, 8, 'level 6, the drum machine playing');
+    const mine = m.lights.filter((l) => /^(pads|drums|synth) /.test(l.name)).length;
+    check(name, 'level 6: the flashing measure read the lights of the pads, the drum machine and the synth', mine >= 16 + 64 + 4 + 24, `${mine} of their lights`);
+    await page.click('dj-drums dj-button[name="play"] button');
+
+    // --- pictures, targets, the keyboard walk (with analysed tracks on the decks) ---
+    for (const [w, h] of SIZES) {
+      await page.setViewportSize({ width: w, height: h });
+      await sleep(600);
+      const box = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, form: document.getElementById('app').dataset.form, players: ['dj-pads', 'dj-drums', 'dj-synth'].map((t) => Math.round(document.querySelector(t).getBoundingClientRect().width)) }));
+      await page.screenshot({ path: `${SHOTS}/${name}-level6-${w}x${h}.png`, fullPage: true });
+      check(name, `level 6: no sideways scroll at ${w} by ${h} (${box.form} form), the players shown`, box.sw <= box.cw && box.players.every((x) => x > 0), `${box.sw} / ${box.cw}; players ${box.players.join(', ')} px wide`);
+      // the players' targets (the level 5 deck's own, its cue points and loop keys, are the deck's lane's)
+      const t = await smallTargets(page, 'dj-pads, dj-drums, dj-synth');
+      check(name, `level 6: no target of the players under ${t.min} px at ${w} by ${h}`, t.small.length === 0, t.small.join('; ') || `${t.n} targets`);
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const stops = await keyboardWalk(page, 260);
+    const bad = stops.filter((s) => !s.ring || !s.shown).map((s) => s.id);
+    const reached = new Set(stops.map((s) => s.where));
+    check(name, 'level 6: keyboard walk: every stop shows its focus ring, and the pads, the drum machine and the synth are reached', bad.length === 0 && ['pads', 'drums', 'synth'].every((w) => reached.has(w)), bad.join('; ') || `${stops.length} stops; ${[...reached].join(', ')}`);
+  } catch (err) {
+    check(name, 'the beats run finished', false, err.stack?.split('\n').slice(0, 3).join(' | '));
+    await page.screenshot({ path: `${SHOTS}/${name}-beats-failure.png` }).catch(() => {});
+  }
+  check(name, 'no script errors (beats run)', errors.length === 0, errors.join(' | '));
+  await context.close();
+  await browser.close();
+}
+
+/**
+ * Level 5's effects unit ("fx", Chromium and Firefox): its engine block stands between the crossfader and
+ * the master and, added, changes nothing heard; Effect and Time by keys and clicks, Amount by keys, a drag,
+ * the wheel and a double click (what the engine heard), On by a click and by keys; the desk's one clock
+ * follows the deck that leads, not the crossfader, and the time is said at its tempo; engaged,
+ * the echo adds to what reaches it; no light flashes with fast music; pictures and targets at every size
+ * and on the long and tall forms, with analysed tracks on both decks; the keyboard walk reaches it. In
+ * Chromium also a finger on the tall form.
+ */
+async function fxRun(name, type, launch) {
+  const browser = await type.launch(launch);
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const key = async (sel, ...keys) => {
+    await page.focus(sel);
+    for (const k of keys) await page.keyboard.press(k);
+  };
+  const fxv = (c) => engineValue(page, 'fx:1', 0, c);
+  try {
+    await page.goto(URL_);
+    await ready(page);
+    await level5(page);
+    await page.setInputFiles('pd-tracks input[name="pick"]', [`${FILES}/${MATCH[0].name}`, `${FILES}/${MATCH[1].name}`, `${FILES}/beats-8.wav`]);
+    await until(page, () => window.patchdeck.tracks.list.size === 3);
+    await page.click('#start button');
+    await until(page, () => !!window.patchdeck.sound && window.patchdeck.sound.made.has('fx:1') && !window.patchdeck.sound.pending);
+    const wiring = await page.evaluate(() => {
+      const s = window.patchdeck.sound;
+      const [fx, cross, master] = ['fx:1', 'cross', 'master'].map((i) => s.made.get(i).blocks);
+      return { kind: s.blocks.blocks[fx[0]].kind, fxIn: s.blocks.inputs(fx[0])[0], cross: cross[0], masterIn: s.blocks.inputs(master[0])[0], fx: fx[0], engage: s.blocks.value(fx[0], 'engage') };
+    });
+    check(name, 'level 5: the effects unit is an fx block between the crossfader and the master, added out (engage 0)', wiring.kind === 'fx' && wiring.fxIn === wiring.cross && wiring.masterIn === wiring.fx && wiring.engage === 0, JSON.stringify(wiring));
+    // every analysis done first (none runs while the tempo and the lights are measured), then both decks
+    // loaded, then both started: the 70 s tracks must not end while a slow browser analyses the others
+    for (const n of [MATCH[0].name, MATCH[1].name, 'beats-8.wav']) await analysed(page, n);
+    for (const [i, deck] of [[0, 'deck:A'], [1, 'deck:B']]) {
+      await rowOf(page, MATCH[i].name).locator(`button[data-act="load"][data-deck="${deck}"]`).click();
+      await until(page, ([d, n]) => window.patchdeck.rig.get(d).deck.track.loaded && window.patchdeck.rig.get(d).deck.track.grid && window.patchdeck.rig.get(d).deck.track.title === n, [deck, MATCH[i].name.replace('.wav', '')]);
+    }
+    for (const deck of ['deck:A', 'deck:B']) {
+      await page.click(`dj-deck[module="${deck}"] dj-button[name="play"] button`);
+      await until(page, (d) => window.patchdeck.rig.get(d).deck.playing, deck, 10000).catch(async () => {
+        throw new Error(`${deck} did not start: ${JSON.stringify(await deckOf(page, deck))}`);
+      });
+    }
+    await sleep(800);
+    // Out, it passes what reaches it: one reading of both, the same peak.
+    const [out0, in0] = await readingsOf(page, ['fx:1', 'cross']);
+    check(name, 'the effects unit out (not engaged) passes what reaches it: the same peak and bands in one reading', out0.frame === in0.frame && out0.peak === in0.peak && ['low', 'mid', 'high'].every((b) => Math.abs(out0[b] - in0[b]) <= 1e-9 * Math.max(in0[b], 1e-12)), `${JSON.stringify(out0)} / ${JSON.stringify(in0)}`);
+
+    // --- the desk's tempo: the desk's one clock, which follows the deck that leads, not the crossfader ---
+    const tempo = async (x) => {
+      await key('dj-crossfader dj-fader[name="value"] input', x === 0 ? 'Home' : 'End');
+      // the rig takes the tempo on its next frame: a slow headless browser may draw only a few frames a second
+      await until(page, () => { const p = window.patchdeck; const lead = p.sound.leadName(); return lead !== '' && Math.abs(p.sound.deskBpm - p.rig.get(`deck:${lead}`).deck.bpm) < 1e-6 && document.querySelector('dj-fx .fx-say').textContent.includes(`${p.rig.bpm.toFixed(1)} BPM`); }, null, 5000).catch(() => {});
+      return page.evaluate(() => { const p = window.patchdeck; return { bpm: p.rig.bpm, desk: p.sound.deskBpm, lead: p.sound.leadName(), a: p.rig.get('deck:A').deck.bpm, b: p.rig.get('deck:B').deck.bpm, cross: p.rig.get('cross').controls.value, say: document.querySelector('dj-fx .fx-say').textContent }; });
+    };
+    const onA = await tempo(0);
+    const onB = await tempo(1);
+    check(name, "the effects keep time with the desk's one clock: it follows the deck that leads (A: it plays and is not synced), not the crossfader (at A, then at B), and the unit says the time at it", onA.lead === 'A' && onB.lead === 'A' && Math.abs(onA.desk - onA.a) < 1e-6 && Math.abs(onB.desk - onA.a) < 1e-6 && onA.bpm === onA.desk && Math.abs(onA.a - MATCH[0].bpm) < 2 && onB.say.includes(`${onB.desk.toFixed(1)} BPM`) && /^Echo every 1\/2 beat: \d+ ms/.test(onB.say), `${JSON.stringify(onA)} / ${JSON.stringify(onB)}`);
+    await key('dj-crossfader dj-fader[name="value"] input', 'Delete');
+
+    // --- Effect and Time: keys and clicks ---
+    const effectKey = 'dj-fx dj-choice[name="effect"] [role="radio"][aria-checked="true"]';
+    await key(effectKey, 'ArrowRight');
+    const e1 = await fxv('effect');
+    await page.keyboard.press('ArrowRight');
+    const e2 = await fxv('effect');
+    await page.keyboard.press('Home');
+    const e0 = await fxv('effect');
+    await page.getByRole('radio', { name: 'Reverb' }).click();
+    const eClick = [await fxv('effect'), await control(page, 'fx:1', 'effect')];
+    await page.getByRole('radio', { name: 'Echo' }).click();
+    check(name, 'Effect by keys (arrow, arrow, Home) and by a click: echo, reverb, flanger in the engine', e1 === 1 && e2 === 2 && e0 === 0 && eClick[0] === 1 && eClick[1] === 'reverb' && (await fxv('effect')) === 0, `${e1}, ${e2}, ${e0}, ${eClick}`);
+    const timeGroup = page.locator('dj-fx dj-choice[name="time"]');
+    await timeGroup.getByRole('radio', { name: '3/4' }).click();
+    const t34 = await fxv('beats');
+    await key('dj-fx dj-choice[name="time"] [role="radio"][aria-checked="true"]', 'ArrowRight');
+    const t1 = await fxv('beats');
+    await page.keyboard.press('End');
+    const t2 = await fxv('beats');
+    await page.keyboard.press('Home');
+    const tq = await fxv('beats');
+    await timeGroup.getByRole('radio', { name: '1/2' }).click();
+    check(name, 'Time in beats by a click (3/4) and keys (arrow to 1, End to 2, Home to 1/4): the engine follows', t34 === 0.75 && t1 === 1 && t2 === 2 && tq === 0.25 && (await fxv('beats')) === 0.5, `${t34}, ${t1}, ${t2}, ${tq}`);
+
+    // --- Amount: keys, a drag, the wheel, a double click ---
+    const amountSel = 'dj-fx dj-knob[name="amount"] input';
+    await key(amountSel, 'End');
+    const aTop = await fxv('amount');
+    await page.keyboard.press('Home');
+    const aOff = await fxv('amount');
+    await page.keyboard.press('Delete');
+    const aHome = await fxv('amount');
+    const amount = page.locator('dj-fx dj-knob[name="amount"] .dj-c-body');
+    await drag(page, amount, 40);
+    const aDragged = await control(page, 'fx:1', 'amount');
+    await wheelOn(page, amount, false);
+    const aWheeled = await control(page, 'fx:1', 'amount');
+    check(name, 'Amount by keys (End 100 %, Home 0 %, Delete back to 50 %), a drag to the right and a notch of the wheel down; the engine follows', aTop === 1 && aOff === 0 && aHome === 0.5 && aDragged > 0.5 && aWheeled < aDragged && (await fxv('amount')) === aWheeled && (await page.getAttribute(amountSel, 'aria-valuetext')) === `${Math.round(aWheeled * 100)} %`, `${aTop}, ${aOff}, ${aHome}, ${aDragged.toFixed(3)}, ${aWheeled.toFixed(3)}`);
+    const aClick = await doubleClickHeard(page, amount, ['fx:1', 'amount'], [0, 'amount'], 0.9);
+    check(name, 'a double click on Amount: back to 50 %, and the engine never hears the clicked place', aClick.home === 0.5 && aClick.double.every((v) => v === 0.5) && aClick.early.length === 0 && aClick.single.length === 1 && aClick.single[0] > 0.5, `double click sent ${JSON.stringify(aClick.double)}; one click sent ${JSON.stringify(aClick.single)}`);
+    await key(amountSel, 'End');
+
+    // --- On: a click, Space, Enter; engaged, the echo adds to what reaches it ---
+    await page.click('dj-fx dj-button[name="engaged"] button');
+    const on1 = await fxv('engage');
+    await sleep(1500);
+    const [out1, in1] = await readingsOf(page, ['fx:1', 'cross']);
+    await page.keyboard.press('Space');
+    const on2 = await fxv('engage');
+    await page.keyboard.press('Enter');
+    const on3 = await fxv('engage');
+    check(name, 'On by a click, Space and Enter: the engine follows (1, 0, 1)', on1 === 1 && on2 === 0 && on3 === 1, `${on1}, ${on2}, ${on3}`);
+    check(name, 'engaged at full amount, the echo adds to what reaches it: what leaves the unit is louder than what enters it', out1.rms > 1.05 * in1.rms, `out ${out1.rms.toFixed(4)}, in ${in1.rms.toFixed(4)}`);
+    const pressed = await page.getAttribute('dj-fx dj-button[name="engaged"] button', 'aria-pressed');
+    check(name, 'On says its state to a screen reader (aria-pressed) and has a name', pressed === 'true' && (await page.getAttribute('dj-fx dj-button[name="engaged"] button', 'aria-label')) === 'Effect on', `aria-pressed ${pressed}`);
+    await page.getByRole('radio', { name: 'Flanger' }).click();
+    await sleep(500);
+    const sweep = await page.evaluate(() => window.patchdeck.rig.get('fx:1').sweep);
+    check(name, "the flanger's comb comes from the engine's reading (where it is in its sweep)", sweep > 0 && sweep <= 1, `${sweep}`);
+    await page.getByRole('radio', { name: 'Echo' }).click();
+
+    // --- fast music with the echo engaged: no light flashes, in two forms ---
+    for (const [w, h] of [[1280, 800], [1080, 1920]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await sleep(500);
+      const m = await flashCheck(page, name, 8, `level 5, the echo engaged, ${w} by ${h}`);
+      check(name, `level 5 (${w} by ${h}): the flashing measure read the effects unit's view`, m.views === 1, `${m.views} views`);
+    }
+
+    // --- pictures, targets, the keyboard walk, with analysed tracks on both decks ---
+    for (const [w, h] of SIZES) {
+      await page.setViewportSize({ width: w, height: h });
+      await sleep(600);
+      const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, sh: document.documentElement.scrollHeight, ch: document.documentElement.clientHeight, form: document.getElementById('app').dataset.form, fx: document.querySelector('dj-fx').getBoundingClientRect().width }));
+      await page.screenshot({ path: `${SHOTS}/${name}-level5-${w}x${h}.png`, fullPage: m.form !== 'long' });
+      // the long row of levels 5 and 6 scrolls down where it is higher than the box (forms.js, FULL_LONG)
+      check(name, `level 5: no sideways scroll at ${w} by ${h} (${m.form} form), the effects unit shown`, m.sw <= m.cw && m.fx > 0, `${m.sw} / ${m.cw}${m.form === 'long' ? `; height ${m.sh} / ${m.ch}` : ''}; effects unit ${Math.round(m.fx)} px wide`);
+      const t = await smallTargets(page);
+      check(name, `level 5: no target under ${t.min} px at ${w} by ${h}`, t.small.length === 0, t.small.join('; ') || `${t.n} targets`);
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const stops = await keyboardWalk(page, 160);
+    const bad = stops.filter((s) => !s.ring || !s.shown).map((s) => s.id);
+    const atFx = stops.filter((s) => s.where === 'fx:1').map((s) => s.kind);
+    check(name, 'level 5: keyboard walk: every stop shows its focus ring, and the effects unit\'s power, Effect, Time, Amount and On are reached', bad.length === 0 && ['power switch', 'dj-choice', 'dj-knob', 'dj-button'].every((k) => atFx.includes(k)) && atFx.filter((k) => k === 'dj-choice').length === 2, bad.join('; ') || `${stops.length} stops; at the effects unit: ${atFx.join(', ')}`);
+  } catch (err) {
+    check(name, 'the fx run finished', false, err.stack?.split('\n').slice(0, 3).join(' | '));
+    await page.screenshot({ path: `${SHOTS}/${name}-fx-failure.png` }).catch(() => {});
+  }
+  check(name, 'no script errors (fx run)', errors.length === 0, errors.join(' | '));
+  await context.close();
+  if (name === 'chromium') await fxFinger(name, browser);
+  await browser.close();
+}
+
+/** A finger on level 5's effects unit, on the tall form (whole hands): a tap on On, on a Time and an Effect, a drag on Amount, a double tap. */
+async function fxFinger(name, browser) {
+  const context = await browser.newContext({ viewport: { width: 1080, height: 1920 }, hasTouch: true });
+  const page = await context.newPage();
+  const cdp = await context.newCDPSession(page);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const tap = async (locator, at) => {
+    const p = await pointOn(locator, at);
+    await page.touchscreen.tap(p.x, p.y);
+  };
+  try {
+    await page.goto(URL_);
+    await ready(page);
+    await level5(page);
+    await tap(page.locator('#start button'));
+    await until(page, () => !!window.patchdeck.sound && window.patchdeck.sound.made.has('fx:1') && !window.patchdeck.sound.pending);
+    await tap(page.locator('dj-fx dj-button[name="engaged"] button'));
+    await tap(page.locator('dj-fx dj-choice[name="time"]').getByRole('radio', { name: '2', exact: true }));
+    await tap(page.getByRole('radio', { name: 'Reverb' }));
+    check(name, 'a finger: taps on On, on Time 2 and on Reverb (tall form, whole hands)', (await engineValue(page, 'fx:1', 0, 'engage')) === 1 && (await engineValue(page, 'fx:1', 0, 'beats')) === 2 && (await engineValue(page, 'fx:1', 0, 'effect')) === 1);
+    const amount = page.locator('dj-fx dj-knob[name="amount"] .dj-c-body');
+    await fingerDrag(cdp, await pointOn(amount), -50);
+    const av = await control(page, 'fx:1', 'amount');
+    await record(page);
+    await tap(amount, 0.85);
+    await sleep(150);
+    await tap(amount, 0.85);
+    await sleep(500);
+    const sent = await sentTo(page, 'fx:1', 0, 'amount');
+    check(name, 'a finger drags Amount sideways, and a double tap puts it back to 50 %; the engine hears only that', av < 0.5 && (await control(page, 'fx:1', 'amount')) === 0.5 && sent.length === 1 && sent[0] === 0.5, `dragged to ${av.toFixed(3)}; the double tap sent ${JSON.stringify(sent)}`);
+  } catch (err) {
+    check(name, 'the fx finger run finished', false, err.stack?.split('\n').slice(0, 3).join(' | '));
+  }
+  check(name, 'no script errors (fx finger run)', errors.length === 0, errors.join(' | '));
+  await context.close();
+}
+
 /** A finger on level 3's strip, on the tall form (whole hands): a tap on Cut, a drag on an EQ band, a double tap on the filter. */
 async function stripFinger(name, browser) {
   const context = await browser.newContext({ viewport: { width: 1080, height: 1920 }, hasTouch: true });
@@ -1576,6 +2016,320 @@ async function stripFinger(name, browser) {
     check(name, 'the strip finger run finished', false, err.stack?.split('\n').slice(0, 3).join(' | '));
   }
   check(name, 'no script errors (strip finger run)', errors.length === 0, errors.join(' | '));
+  await context.close();
+}
+
+/** The mean RMS level of what leaves the master (the engine's output block) over `ms`, from its readings. */
+const mixLevel = (page, ms = 1000) => page.evaluate((t) => new Promise((resolve) => {
+  const s = window.patchdeck.sound;
+  let [sum, n] = [0, 0];
+  const off = s.engine.on('r', () => {
+    sum += s.engine.reading(0).rms ** 2;
+    n += 1;
+  });
+  setTimeout(() => (off(), resolve(Math.sqrt(sum / Math.max(1, n)))), t);
+}), ms);
+
+/**
+ * Level 5, the headphone cue: a fresh device on Master only, the engine's four channels and a destination
+ * of two; the routes offered follow what the browser can do; the channels' Cue keys (a click, Space, Enter), the
+ * Cue to Master blend and the Phones level (keys, a drag, the wheel, a double click: what the engine heard),
+ * the route choice with its words, kept after a reload; levels 4 and 5 back and forth; a deck its strip
+ * had silenced is paused going down to level 2, in words; pictures at every size with analysed tracks on
+ * both decks, targets, the keyboard walk, no flashing; in Chromium also a finger on the tall form.
+ */
+async function cueRun(name, type, launch) {
+  const browser = await type.launch(launch);
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const key = async (sel, ...keys) => {
+    await page.focus(`${sel} input`);
+    for (const k of keys) await page.keyboard.press(k);
+  };
+  const cueKey = (deck) => `dj-channel[module="ch:${deck}"] dj-button[name="cue"] button`;
+  const blendSel = 'dj-master dj-fader[name="cueMix"]';
+  const phonesSel = 'dj-master dj-knob[name="phones"]';
+  const words = () => page.textContent('dj-master [name="routeText"]');
+  try {
+    await page.goto(`${URL_}?level=5`);
+    await ready(page);
+    await page.setInputFiles('pd-tracks input[name="pick"]', [`${FILES}/test-track.wav`, `${FILES}/kept-one.wav`]);
+    await until(page, () => window.patchdeck.tracks.list.size === 2);
+    await page.click('#start button');
+    await until(page, () => !!window.patchdeck.sound && window.patchdeck.sound.made.has('ch:B') && !window.patchdeck.sound.pending);
+    for (const [file, deck] of [['test-track.wav', 'deck:A'], ['kept-one.wav', 'deck:B']]) {
+      await rowOf(page, file).locator(`button[data-act="load"][data-deck="${deck}"]`).click();
+      await until(page, (d) => window.patchdeck.rig.get(d).deck.track.loaded, deck);
+      await page.click(`dj-deck[module="${deck}"] dj-button[name="play"] button`);
+    }
+    await sleep(400);
+
+    // --- the outputs and the routes this browser offers, by what it can do ---
+    const out = await page.evaluate(() => {
+      const s = window.patchdeck.sound;
+      const d = s.ctx.destination;
+      const able = { four: d.maxChannelCount >= 4, device: 'setSinkId' in AudioContext.prototype && typeof navigator.mediaDevices?.enumerateDevices === 'function' };
+      return { dest: [d.channelCount, d.channelInterpretation, d.channelCountMode], max: d.maxChannelCount, able, routes: window.patchdeck.rig.routes, keys: [...document.querySelectorAll('dj-master dj-choice[name="route"] [role="radio"]')].map((k) => k.textContent.trim()), route: s.blocks.value(0, 'route'), chosen: window.patchdeck.rig.get('master').controls.route };
+    });
+    const offered = ['master', 'split', ...(out.able.four ? ['four'] : []), ...(out.able.device ? ['device'] : [])];
+    check(name, 'level 5 on a fresh device: Master only is the route (the speakers as at level 4, in stereo) and the engine has it; the destination gets two channels', out.dest.join() === '2,discrete,explicit' && out.chosen === 'master' && out.route === 0, JSON.stringify(out));
+    check(name, 'the routes offered follow what the browser can do (four channels only with four outputs, a second device only where a context can choose its output)', JSON.stringify(out.routes) === JSON.stringify(offered) && out.keys.length === offered.length, `${out.routes.join(', ')}; keys ${out.keys.join(', ')}; maxChannelCount ${out.max}`);
+    check(name, 'the headphone section says the route in words, and that Bluetooth is too late for cueing', /Cue does nothing/.test(await words()) && /Bluetooth is too late for cueing \(about 0\.4 s/.test(await page.textContent('dj-master [name="late"]')));
+    const labels = await page.evaluate(() => ({ channel: [...document.querySelectorAll('dj-channel dj-button[name="cue"] button')].map((b) => b.textContent.trim()), deck: [...document.querySelectorAll('dj-deck dj-button[name="cue"] button')].map((b) => b.textContent.trim()) }));
+    check(name, 'the channels\' Cue keys say "Cue (phones)", apart from the decks\' Cue keys (the cue point)', labels.channel.length === 2 && labels.channel.every((t) => /^Cue \(phones\)$/i.test(t)) && labels.deck.every((t) => /^Cue$/i.test(t)), JSON.stringify(labels));
+
+    // --- the Cue keys: a click, Space, Enter; the engine's cue send follows, after Gain and before Level ---
+    await page.click(cueKey('B'));
+    const on = [await engineValue(page, 'ch:B', 0, 'cue'), await control(page, 'ch:B', 'cue')];
+    await key('dj-channel[module="ch:B"] dj-fader[name="level"]', 'Home');
+    await sleep(700);
+    const lamp = await page.evaluate(() => +getComputedStyle(document.querySelector('dj-channel[module="ch:B"] dj-button[name="cue"] .dj-lit')).getPropertyValue('--lv'));
+    check(name, 'Cue B by a click: the engine sends channel B after Gain to the headphones, and its lamp is lit with Level at the bottom', on[0] === 1 && on[1] === true && lamp > 0, `cue ${on.join(', ')}; lamp ${lamp.toFixed(3)}`);
+    await page.focus(cueKey('B'));
+    await page.keyboard.press('Space');
+    const off = await engineValue(page, 'ch:B', 0, 'cue');
+    await page.keyboard.press('Enter');
+    check(name, 'Cue B by keys: Space lets go, Enter cues again', off === 0 && (await engineValue(page, 'ch:B', 0, 'cue')) === 1);
+    await key('dj-channel[module="ch:B"] dj-fader[name="level"]', 'End');
+
+    // --- the Cue to Master blend: keys, a drag, the wheel, a double click ---
+    await key(blendSel, 'End');
+    const top = [await engineValue(page, 'master', 'out', 'blend'), await page.getAttribute(`${blendSel} input`, 'aria-valuetext')];
+    await key(blendSel, 'Home');
+    const bottom = [await engineValue(page, 'master', 'out', 'blend'), await page.getAttribute(`${blendSel} input`, 'aria-valuetext')];
+    await key(blendSel, 'Delete');
+    const middle = [await engineValue(page, 'master', 'out', 'blend'), await page.getAttribute(`${blendSel} input`, 'aria-valuetext')];
+    check(name, 'Cue to Master by keys: End is the master only, Home the cue only, Delete the middle; said in words; the engine follows', top[0] === 1 && bottom[0] === 0 && middle[0] === 0.5 && top[1] === 'Master only' && bottom[1] === 'Cue only' && middle[1] === 'Middle', JSON.stringify([top, bottom, middle]));
+    const blend = page.locator(`${blendSel} .dj-c-body`);
+    await drag(page, blend, -50);
+    const dragged = await control(page, 'master', 'cueMix');
+    await wheelOn(page, blend);
+    const wheeled = await control(page, 'master', 'cueMix');
+    check(name, 'Cue to Master: a drag toward Cue lowers it, a notch of the wheel raises it a step; the engine follows', dragged < 0.5 && Math.abs(wheeled - dragged - 0.01) < 1e-9 && (await engineValue(page, 'master', 'out', 'blend')) === wheeled, `${dragged.toFixed(3)} -> ${wheeled.toFixed(3)}`);
+    const bClick = await doubleClickHeard(page, blend, ['master', 'cueMix'], ['out', 'blend'], 0.85);
+    check(name, 'a double click on Cue to Master: back to the middle, and the engine never hears the clicked place', bClick.home === 0.5 && bClick.double.length === 1 && bClick.double[0] === 0.5 && bClick.early.length === 0 && bClick.single.length === 1 && bClick.single[0] > 0.5, `double click sent ${JSON.stringify(bClick.double)}; one click sent ${JSON.stringify(bClick.single)}`);
+
+    // --- Phones: keys, a drag, a double click ---
+    await key(phonesSel, 'End');
+    const loud = await engineValue(page, 'master', 'out', 'phones');
+    await key(phonesSel, 'Delete');
+    const zero = await engineValue(page, 'master', 'out', 'phones');
+    const phones = page.locator(`${phonesSel} .dj-c-body`);
+    await drag(page, phones, -40);
+    const pv = await control(page, 'master', 'phones');
+    check(name, 'Phones by keys (End +3 dB, Delete 0 dB) and a drag; the engine follows', loud === gainOf(1) && zero === 1 && pv < 0.5 && (await engineValue(page, 'master', 'out', 'phones')) === gainOf(pv), `${loud}, ${zero}, ${pv.toFixed(3)}`);
+    const pClick = await doubleClickHeard(page, phones, ['master', 'phones'], ['out', 'phones'], 0.85);
+    check(name, 'a double click on Phones: back to 0 dB, and the engine never hears the clicked place', pClick.home === 0.5 && pClick.double.length === 1 && pClick.double[0] === 1 && pClick.early.length === 0 && pClick.single.length === 1 && pClick.single[0] > 1, `double click sent ${JSON.stringify(pClick.double)}; one click sent ${JSON.stringify(pClick.single)}`);
+
+    // --- the route: a click, the arrow keys; its words; kept on the device after a reload ---
+    await page.getByRole('radio', { name: 'Split' }).click();
+    await sleep(200); // the words follow on the next frame
+    const splitWords = await words();
+    await page.getByRole('radio', { name: 'Master only' }).click();
+    await sleep(200);
+    const master = [await engineValue(page, 'master', 'out', 'route'), await words()];
+    await page.keyboard.press('ArrowRight');
+    const split = [await control(page, 'master', 'route'), await engineValue(page, 'master', 'out', 'route')];
+    check(name, 'the route by a click (Master only: the master in stereo, said in words) and by an arrow key (Split)', master[0] === 0 && /Cue does nothing/.test(master[1]) && split[0] === 'split' && split[1] === 1, JSON.stringify([master, split]));
+    check(name, 'Split names the cable it needs, a DJ split cable, and says a plain headphone splitter will not do', /DJ split cable \(speakers on its left plug\), not a plain headphone splitter/.test(splitWords), splitWords);
+    if (out.able.device) {
+      await page.getByRole('radio', { name: 'Second device' }).click();
+      await sleep(300);
+      const dev = await page.evaluate(() => ({ text: document.querySelector('dj-master [name="routeText"]').textContent, row: !document.querySelector('dj-master [name="sinkRow"]').hidden }));
+      await page.click('dj-master dj-button[name="find"] button');
+      await sleep(800);
+      check(name, 'Second device (where a context can choose its output): marked experimental with the drift said, the microphone question of Find outputs said in sight, the main output stays the master in stereo, Find outputs answers', /Experimental/.test(dev.text) && /drift/.test(dev.text) && /Find outputs: the browser asks once for the microphone/.test(dev.text) && dev.row && (await engineValue(page, 'master', 'out', 'route')) === 0, `${dev.text.slice(0, 60)}…`);
+    }
+    await page.getByRole('radio', { name: 'Split' }).click();
+    await page.reload();
+    await ready(page);
+    const kept = await control(page, 'master', 'route');
+    await page.locator('dj-master dj-choice[name="route"]').scrollIntoViewIfNeeded();
+    await sleep(300); // a module follows the rig while it is on screen
+    const shown = await page.getAttribute('dj-master dj-choice[name="route"] [role="radio"][aria-checked="true"]', 'aria-label').catch(() => null) ?? (await page.textContent('dj-master dj-choice[name="route"] [role="radio"][aria-checked="true"]'))?.trim();
+    await page.setInputFiles('pd-tracks input[name="pick"]', [`${FILES}/test-track.wav`, `${FILES}/kept-one.wav`]); // a plain input's files hold for one visit
+    await until(page, () => [...window.patchdeck.tracks.files.keys()].length === 2);
+    await page.getByRole('radio', { name: 'Split' }).click();
+    check(name, 'the route chosen is kept on this device: after a reload it is still Split, and the choice shows it', kept === 'split' && /Split/.test(shown ?? ''), `${kept}, shown "${shown}"`);
+
+    // --- the sound again after the reload; levels 4 and 5 back and forth ---
+    await page.click('#start button');
+    await until(page, () => !!window.patchdeck.sound && window.patchdeck.sound.made.has('ch:B') && !window.patchdeck.sound.pending);
+    for (const [file, deck] of [['test-track.wav', 'deck:A'], ['kept-one.wav', 'deck:B']]) {
+      await rowOf(page, file).locator(`button[data-act="load"][data-deck="${deck}"]`).click();
+      await until(page, (d) => window.patchdeck.rig.get(d).deck.track.loaded, deck);
+      await page.click(`dj-deck[module="${deck}"] dj-button[name="play"] button`);
+    }
+    await page.click(cueKey('B'));
+    await page.getByRole('radio', { name: '4 Match' }).click();
+    await until(page, () => !window.patchdeck.sound.pending, null, 10000);
+    await page.evaluate(() => window.patchdeck.sound.follow()); // the level's modules leave over a few glides (the effects unit too)
+    const at4 = await page.evaluate(() => ({ keys: document.querySelectorAll('dj-channel dj-button[name="cue"]').length, section: document.querySelectorAll('dj-master .ms-phones').length }));
+    const engine4 = [await engineValue(page, 'ch:B', 0, 'cue'), await engineValue(page, 'master', 'out', 'route')];
+    await page.getByRole('radio', { name: '5 Mark and repeat' }).click();
+    await until(page, () => !window.patchdeck.sound.pending, null, 10000);
+    await page.evaluate(() => window.patchdeck.sound.follow());
+    const at5 = await page.evaluate(() => ({ keys: document.querySelectorAll('dj-channel dj-button[name="cue"]').length, section: document.querySelectorAll('dj-master .ms-phones').length }));
+    const engine5 = [await engineValue(page, 'ch:B', 0, 'cue'), await engineValue(page, 'master', 'out', 'route')];
+    const stats = await page.evaluate(() => window.patchdeck.sound.engine.stats());
+    const refused = await page.evaluate(() => [window.patchdeck.sound.engine.refused, window.patchdeck.sound.engine.rejected]);
+    check(name, 'level 4 has no Cue keys and no headphones (the master in stereo); back at level 5 they return as they were (B cued); nothing refused, no late block', at4.keys === 0 && at4.section === 0 && engine4.join() === '0,0' && at5.keys === 2 && at5.section === 1 && engine5.join() === '1,1' && stats.late === 0 && refused.join() === '0,0', `${JSON.stringify([at4, engine4, at5, engine5])}; late ${stats.late}; refused ${refused}`);
+
+    // --- pictures at every size with analysed tracks on both decks, targets, the keyboard walk ---
+    await analysed(page, 'test-track.wav');
+    await analysed(page, 'kept-one.wav');
+    await until(page, () => ['deck:A', 'deck:B'].every((d) => window.patchdeck.rig.get(d).deck.track.analysed), null, 60000);
+    for (const [w, h] of SIZES) {
+      await page.setViewportSize({ width: w, height: h });
+      await sleep(600);
+      const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, sh: document.documentElement.scrollHeight, ch: document.documentElement.clientHeight, form: document.getElementById('app').dataset.form, mix: Math.round(document.querySelector('dj-master').getBoundingClientRect().bottom + scrollY) }));
+      await page.screenshot({ path: `${SHOTS}/${name}-level5-${w}x${h}.png`, fullPage: m.form !== 'long' });
+      // on the long form the crossfader and the master (with the headphones) must end within the box; the page's own height is the decks' (form 5)
+      check(name, `level 5 (analysed tracks on both decks): no sideways scroll at ${w} by ${h} (${m.form} form)${m.form === 'long' ? '; the mixer column ends within the box' : ''}`, m.sw <= m.cw && (m.form !== 'long' || m.mix <= m.ch), `${m.sw} / ${m.cw}${m.form === 'long' ? `; the master ends at ${m.mix} of ${m.ch}; the page is ${m.sh} high` : ''}`);
+      const t = await smallTargets(page, CUE_MODULES);
+      check(name, `level 5: no target of the channels and the master under ${t.min} px at ${w} by ${h}`, t.small.length === 0, t.small.join('; ') || `${t.n} targets`);
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const stops = await keyboardWalk(page, 200);
+    const bad = stops.filter((s) => !s.ring || !s.shown).map((s) => s.id);
+    const ids = stops.map((s) => s.id).join('\n');
+    const want = ['ch:A|dj-button|cue', 'ch:B|dj-button|cue', 'master|dj-fader|cueMix', 'master|dj-knob|phones', 'master|dj-choice|route'];
+    check(name, 'level 5: keyboard walk: every stop shows its focus ring; both Cue keys and every headphone control are reached', bad.length === 0 && want.every((w) => ids.includes(w)), bad.join('; ') || `${stops.length} stops`);
+
+    // --- fast music with B cued: no light flashes (the Phones control and the Cue lamps included). In Chromium
+    // only: headless Firefox drew 9 to 10 frames a second here, below the 10 to 30 the wide lights were checked
+    // for, and deck B's EQ Low slot and cables then moved 0.10 to 0.115 at level 4 as well, without this
+    // part's modules (measured 11 Dec 2026; level 3's Firefox measures are the strip part's) ---
+    if (name === 'chromium') {
+      await page.setInputFiles('pd-tracks input[name="pick"]', [`${FILES}/beats-8.wav`]);
+      await until(page, () => [...window.patchdeck.tracks.list.values()].some((e) => e.name === 'beats-8.wav'));
+      await flashCheck(page, name, 8, 'level 5, deck B cued, 1280 by 800');
+    }
+
+    // --- going down to level 2 with deck B silenced by its strip: it is paused, in words, and the mix does not rise ---
+    // (both decks from their start and playing: a short track may have ended by now)
+    await page.evaluate(() => ['deck:A', 'deck:B'].forEach((d) => { const k = window.patchdeck.rig.get(d).deck; k.seek(k.track.from); k.playing = true; }));
+    await key('dj-channel[module="ch:B"] dj-fader[name="level"]', 'Home');
+    await sleep(300);
+    const before = await mixLevel(page);
+    await page.getByRole('radio', { name: '2 Blend' }).click();
+    await until(page, () => !window.patchdeck.sound.made.has('ch:B') && !window.patchdeck.sound.pending, null, 10000);
+    await sleep(300);
+    const after = await mixLevel(page);
+    const said = await page.textContent('#status');
+    const [a, b] = [await deckOf(page, 'deck:A'), await deckOf(page, 'deck:B')];
+    const rise = 20 * Math.log10(after / before);
+    check(name, 'level 5 to 2 with deck B\'s Level at 0: deck B is paused and the page says so; deck A plays; the mix does not rise', !b.playing && a.playing && /Deck B paused: its channel was silent/.test(said) && Math.abs(rise) < 0.5, `"${said}"; the mix ${(20 * Math.log10(before)).toFixed(2)} -> ${(20 * Math.log10(after)).toFixed(2)} dBFS (${rise.toFixed(2)} dB)`);
+  } catch (err) {
+    check(name, 'the cue run finished', false, err.stack?.split('\n').slice(0, 3).join(' | '));
+    await page.screenshot({ path: `${SHOTS}/${name}-cue-failure.png` }).catch(() => {});
+  }
+  check(name, 'no script errors (cue run)', errors.length === 0, errors.join(' | '));
+  await context.close();
+  await cueRace(name, browser);
+  if (name === 'chromium') await cueFinger(name, browser);
+  await browser.close();
+}
+
+/**
+ * Fast changes of the headphones' output, quicker than a device opens: a stand-in browser that lists two outputs and
+ * whose setSinkId takes 600 ms. The arrow keys move the output choice one key a step, each a change; then Split; then
+ * Second device and Split 100 ms apart. At most one second device may play at any end, and only the newest choice's
+ * (the review found the Speakers' still playing beside the headphones', until a reload).
+ */
+async function cueRace(name, browser) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await context.addInitScript(() => {
+    const made = (window.__made = /** @type {any[]} */ ([]));
+    const AC = window.AudioContext;
+    window.AudioContext = class extends AC {
+      constructor(/** @type {any[]} */ ...a) {
+        super(...a);
+        made.push(this);
+      }
+    };
+    /** @this {any} */
+    window.AudioContext.prototype.setSinkId = function (/** @type {string} */ id) {
+      return new Promise((r) => setTimeout(() => ((this.__sink = id), r(undefined)), 600));
+    };
+    navigator.mediaDevices.enumerateDevices = async () => /** @type {any} */ ([{ kind: 'audiooutput', deviceId: 'default', label: 'Default' }, { kind: 'audiooutput', deviceId: 'spk', label: 'Speakers' }, { kind: 'audiooutput', deviceId: 'hp', label: 'USB headphones' }]);
+    navigator.mediaDevices.getUserMedia = async () => /** @type {any} */ ({ getTracks: () => [] });
+  });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  // the second devices that play: every audio context after the page's own that is not closed, by its output
+  const playing = () => page.evaluate(() => /** @type {any} */ (window).__made.slice(1).filter((/** @type {any} */ c) => c.state !== 'closed').map((/** @type {any} */ c) => c.__sink ?? 'opening'));
+  try {
+    await page.goto(`${URL_}?level=5`);
+    await ready(page);
+    await page.click('#start button');
+    await until(page, () => !!window.patchdeck.sound && !window.patchdeck.sound.pending);
+    await page.getByRole('radio', { name: 'Second device' }).click();
+    await page.click('dj-master dj-button[name="find"] button');
+    await until(page, () => document.querySelectorAll('dj-master dj-choice[name="sink"] [role="radio"]').length === 2);
+    await page.getByRole('radio', { name: 'USB headphones' }).click();
+    await sleep(1000);
+    const chosen = await playing();
+    await page.getByRole('radio', { name: 'USB headphones' }).focus();
+    await page.keyboard.press('ArrowLeft'); // Speakers
+    await sleep(150);
+    await page.keyboard.press('ArrowRight'); // back to USB headphones while Speakers still opens
+    await sleep(2000);
+    const arrows = await playing();
+    await page.getByRole('radio', { name: 'Split' }).click();
+    await sleep(1000);
+    const split = await playing();
+    await page.getByRole('radio', { name: 'Second device' }).click();
+    await sleep(100);
+    await page.getByRole('radio', { name: 'Split' }).click();
+    await sleep(1500);
+    const quick = [await playing(), await engineValue(page, 'master', 'out', 'route')];
+    check(name, 'fast changes of the headphones\' output (a device opening for 600 ms): one second device plays, the newest choice\'s; none once Split is chosen, also right after Second device', chosen.join() === 'hp' && arrows.join() === 'hp' && split.length === 0 && quick[0].length === 0 && quick[1] === 1, JSON.stringify({ chosen, arrows, split, quick }));
+  } catch (err) {
+    check(name, 'the cue race run finished', false, err.stack?.split('\n').slice(0, 3).join(' | '));
+  }
+  check(name, 'no script errors (cue race run)', errors.length === 0, errors.join(' | '));
+  await context.close();
+}
+
+/** A finger on level 5's headphones, on the tall form (whole hands): a tap on a Cue key, a drag on the blend, a tap on a route. */
+async function cueFinger(name, browser) {
+  const context = await browser.newContext({ viewport: { width: 1080, height: 1920 }, hasTouch: true });
+  const page = await context.newPage();
+  const cdp = await context.newCDPSession(page);
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const tap = async (locator, at) => {
+    const p = await pointOn(locator, at);
+    await page.touchscreen.tap(p.x, p.y);
+  };
+  try {
+    await page.goto(`${URL_}?level=5`);
+    await ready(page);
+    await tap(page.locator('#start button'));
+    await until(page, () => !!window.patchdeck.sound && window.patchdeck.sound.made.has('ch:B') && !window.patchdeck.sound.pending);
+    await tap(page.locator('dj-channel[module="ch:A"] dj-button[name="cue"] button'));
+    check(name, 'a finger: a tap on Cue A (tall form, whole hands)', (await engineValue(page, 'ch:A', 0, 'cue')) === 1);
+    await page.getByRole('radio', { name: 'Split' }).scrollIntoViewIfNeeded();
+    await sleep(300); // the page settles before the tap
+    const key = page.getByRole('radio', { name: 'Split' });
+    const at = await pointOn(key);
+    const hit = await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('[role="radio"]')?.textContent.trim() ?? document.elementFromPoint(x, y)?.outerHTML.slice(0, 80), [at.x, at.y]);
+    await page.touchscreen.tap(at.x, at.y);
+    await sleep(150);
+    const got = [await control(page, 'master', 'route'), await engineValue(page, 'master', 'out', 'route')];
+    check(name, 'a finger taps the route Split', got[0] === 'split' && got[1] === 1, `under the finger: ${hit}; route ${got.join(', ')}`);
+    const blend = page.locator('dj-master dj-fader[name="cueMix"] .dj-c-body');
+    await fingerDrag(cdp, await pointOn(blend), -60);
+    const bv = await control(page, 'master', 'cueMix');
+    check(name, 'a finger drags Cue to Master toward Cue; the engine follows', bv < 0.5 && (await engineValue(page, 'master', 'out', 'blend')) === bv, `${bv.toFixed(3)}`);
+  } catch (err) {
+    check(name, 'the cue finger run finished', false, err.stack?.split('\n').slice(0, 3).join(' | '));
+  }
+  check(name, 'no script errors (cue finger run)', errors.length === 0, errors.join(' | '));
   await context.close();
 }
 
@@ -1665,6 +2419,397 @@ async function updateRun(name, type, launch, server) {
   rmSync(v2, { recursive: true, force: true });
 }
 
+async function deck5Run(name, type, launch) {
+  const browser = await type.launch(launch);
+  /** A check of this run, its detail written out. */
+  const say = (what, ok, detail = '') => check(name, what, ok, typeof detail === 'string' ? detail : JSON.stringify(detail));
+  say('browser (form 5: cue points, loops, Keep key)', true, `${name} ${browser.version()}, Playwright, muted`);
+  const touch = name === 'chromium';
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: touch });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const [A, B] = MATCH;
+  const said = () => page.evaluate(() => document.querySelector('[role="status"].dj-sr')?.textContent ?? '');
+  const at = (d) => `dj-deck[module="deck:${d}"]`;
+  const key = (n, d = 'A') => page.locator(`${at(d)} dj-button[name="${n}"] button`);
+  const pad = (i) => page.locator(`${at('A')} dj-grid[name="cues"] .dj-cell`).nth(i);
+  const cues = () => page.evaluate(() => window.patchdeck.rig.get('deck:A').cues);
+  const loopOf = () => page.evaluate(() => window.patchdeck.rig.get('deck:A').loop);
+  /** The engine's place of deck A, in seconds of its track. */
+  const place = () => page.evaluate(() => { const s = window.patchdeck.sound; const d = window.patchdeck.rig.get('deck:A').deck; return s.engine.reading(s.made.get('deck:A').blocks[0]).position / d.track.sampleRate; });
+  /** The lowest and highest engine place of deck A over `ms`. */
+  const span = (ms) => page.evaluate((t) => new Promise((done) => {
+    const s = window.patchdeck.sound;
+    const d = window.patchdeck.rig.get('deck:A').deck;
+    const block = s.made.get('deck:A').blocks[0];
+    let [lo, hi] = [Infinity, -Infinity];
+    const off = s.engine.on('r', () => {
+      const p = s.engine.reading(block).position / d.track.sampleRate;
+      [lo, hi] = [Math.min(lo, p), Math.max(hi, p)];
+    });
+    setTimeout(() => (off(), done({ lo, hi })), t);
+  }), ms);
+  // Level 4's desk with form-5 decks (the level lists are the join run's; this desk is the test's own).
+  const form5 = () => page.evaluate(() => { const p = window.patchdeck; p.useSetup({ ...p.rig.setup, modules: p.rig.setup.modules.map((m) => (m.type === 'deck' ? { ...m, form: 5 } : m)) }, 4); });
+  const loadBoth = async () => {
+    await page.setInputFiles('pd-tracks input[name="pick"]', [`${FILES}/${A.name}`, `${FILES}/${B.name}`]);
+    for (const n of [A.name, B.name]) await analysed(page, n);
+    await rowOf(page, A.name).locator('button[data-act="load"][data-deck="deck:A"]').click();
+    await rowOf(page, B.name).locator('button[data-act="load"][data-deck="deck:B"]').click();
+    await until(page, () => ['deck:A', 'deck:B'].every((d) => window.patchdeck.rig.get(d).deck.track.grid));
+  };
+  try {
+    await page.goto(`${URL_}?level=4`);
+    await ready(page);
+    await form5();
+    const parts = await page.evaluate(() => ['deck:A', 'deck:B'].every((d) => [...Array(7).keys()].every((i) => document.querySelector(`dj-deck[module="${d}"] [name="len${i}"]`)) && ['cues', 'clear', 'in', 'out', 'half', 'double', 'loop', 'keep', 'keepSay'].every((n) => document.querySelector(`dj-deck[module="${d}"] [name="${n}"]`)) && document.querySelectorAll(`dj-deck[module="${d}"] dj-grid[name="cues"] .dj-cell`).length === 8));
+    say('form-5 decks: eight cue points with Clear; loop lengths of 1/4 to 16 beats, In, Out, halve, double and Loop; Keep key with its words', parts);
+    await page.click('#start button');
+    await until(page, () => !!window.patchdeck.sound);
+    await loadBoth();
+    await key('play').click();
+    await sleep(1200);
+
+    // --- Keep key: on, in words, sent to the engine; the device's limit of key-kept decks ---
+    await key('keep').click();
+    await sleep(200);
+    const kept = { engine: await engineValue(page, 'deck:A', 0, 'keep'), words: await page.locator(`${at('A')} [name="keepSay"]`).textContent(), said: await said() };
+    say('Keep key on: the engine keeps the key, and the deck and the voice say so in words', kept.engine === 1 && /Key kept/.test(kept.words) && /Keep key on/.test(kept.said), kept);
+    await page.evaluate(() => (window.patchdeck.rig.keepKeyDecks = 1));
+    await key('keep', 'B').click();
+    await sleep(200);
+    const refused = { pressed: await key('keep', 'B').getAttribute('aria-pressed'), engine: await engineValue(page, 'deck:B', 0, 'keep'), said: await said() };
+    say("Keep key past the device's limit stays off on that deck and says why", refused.pressed === 'false' && refused.engine === 0 && /keeps the key of one deck/.test(refused.said), refused);
+    await page.evaluate((n) => (window.patchdeck.rig.keepKeyDecks = n), await page.evaluate(() => window.patchdeck.row.keepKeyDecks));
+
+    // --- cue points by a mouse: set on the beat, jump there (heard at once), clear with Clear ---
+    await pad(0).click();
+    await sleep(150);
+    const [c0] = await cues();
+    const note0 = await pad(0).locator('small').textContent();
+    say('a cue pad pressed takes the place, on the beat, and says its bar', c0 != null && /^bar \d+$/.test(note0) && /cue point 1 set in bar/.test(await said()), { cue: c0, note: note0 });
+    await sleep(1500);
+    const before = await place();
+    await pad(0).click();
+    await until(page, (c) => { const s = window.patchdeck.sound; const d = window.patchdeck.rig.get('deck:A').deck; const p = s.engine.reading(s.made.get('deck:A').blocks[0]).position / d.track.sampleRate; return p >= c && p < c + 0.3; }, c0, 3000).catch(() => {});
+    const after = await place();
+    say('a set cue pad takes the music there', before > c0 + 1 && after >= c0 && after < c0 + 0.3, { cue: c0, before, after });
+    await key('clear').click();
+    await pad(0).click();
+    await sleep(200); // the pad's note is written as the deck draws
+    say('Clear, then a cue pad, empties it', (await cues())[0] === null && (await pad(0).locator('small').textContent()) === 'empty');
+
+    // --- by keys: Space sets a point, an arrow moves, Enter sets another, Delete empties one ---
+    await pad(1).focus();
+    await page.keyboard.press('Space');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await sleep(100);
+    const byKeys = await cues();
+    await pad(1).focus();
+    await page.keyboard.press('Delete');
+    const deleted = await cues();
+    say('by keys: Space and Enter set cue points, Delete empties the one in focus', byKeys[1] != null && byKeys[2] != null && deleted[1] === null && deleted[2] != null, { byKeys, deleted });
+
+    // --- a loop of 4 beats from the grid: the engine's place stays in it; halved, doubled, left ---
+    await key('len4').click();
+    await sleep(150);
+    const loop4 = await loopOf();
+    const sent = { loop: await engineValue(page, 'deck:A', 0, 'loop'), from: await engineValue(page, 'deck:A', 0, 'loop_in'), to: await engineValue(page, 'deck:A', 0, 'loop_out') };
+    const rate = await page.evaluate(() => window.patchdeck.rig.get('deck:A').deck.track.sampleRate);
+    const beat = 60 / A.bpm;
+    say('a loop of 4 beats: from the beat at or before the place, exact in frames in the engine', loop4?.on && Math.abs(loop4.to - loop4.from - 4 * beat) < 1e-9 && sent.loop === 1 && sent.from === loop4.from * rate && sent.to === loop4.to * rate, { loop4, sent });
+    const held = await span(4500);
+    say("for 4.5 s the engine's place stays inside the 4-beat loop (2 s long), with Keep key on", held.lo >= loop4.from - 0.01 && held.hi < loop4.to, held);
+    await key('half').click();
+    await sleep(150);
+    const halved = await engineValue(page, 'deck:A', 0, 'loop_out');
+    await key('double').click();
+    await sleep(150);
+    const doubled = await engineValue(page, 'deck:A', 0, 'loop_out');
+    say('halve and double change the loop\'s end in the engine, from the same start', Math.abs(halved - (loop4.from + 2 * beat) * rate) < 1e-6 && Math.abs(doubled - loop4.to * rate) < 1e-6, { halved, doubled });
+    await key('loop').click();
+    await sleep(150);
+    const left = { engine: await engineValue(page, 'deck:A', 0, 'loop'), said: await said() };
+    const past = await span(2500);
+    say('Loop pressed while it loops leaves the loop: the music plays on past its end', left.engine === 0 && /loop off/.test(left.said) && past.hi > loop4.to, { left, past });
+
+    // --- a loop by hand: In, then Out 1.3 s later; by keys: Enter on a length key ---
+    await key('in').click();
+    await sleep(1300);
+    await key('out').click();
+    await sleep(150);
+    const hand = await loopOf();
+    say('a loop by hand: In takes its start, Out its end, and it loops', hand?.on && hand.beats === null && Math.abs(hand.to - hand.from - 1.3) < 0.25 && (await engineValue(page, 'deck:A', 0, 'loop')) === 1, hand);
+    await key('len2').focus();
+    await page.keyboard.press('Enter');
+    await sleep(150);
+    say('by keys: Enter on a length key sets a loop of that length', (await loopOf())?.beats === 1);
+    if (touch) {
+      // --- a finger: a tap on a cue pad sets it; on a length key, a loop; on Loop, it is left ---
+      const tap = async (loc) => {
+        await loc.scrollIntoViewIfNeeded();
+        const b = await loc.boundingBox();
+        await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+        await sleep(200);
+      };
+      await tap(pad(5));
+      await tap(key('len3'));
+      const byFinger = { cue: (await cues())[5], loop: await loopOf() };
+      await tap(key('loop'));
+      say('a finger: a tap sets a cue point, sets a loop of 2 beats, and leaves it', byFinger.cue != null && byFinger.loop?.beats === 2 && byFinger.loop.on && !(await loopOf()).on, byFinger);
+    }
+    await key('keep').click();
+    await sleep(150);
+    say('Keep key off: the engine plays the plain speed change, and the words say the pitch moves', (await engineValue(page, 'deck:A', 0, 'keep')) === 0 && /moves with the tempo/.test(await page.locator(`${at('A')} [name="keepSay"]`).textContent()));
+
+    // --- the sizes, with the analysed tracks on the decks ---
+    const sizes = [];
+    for (const [w, h] of [[320, 700], [390, 844], [1280, 800], [1080, 1920], [3440, 1080]]) {
+      await page.setViewportSize({ width: w, height: h });
+      await sleep(400);
+      const m = await page.evaluate(() => ({ form: document.getElementById('app').dataset.form, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, sh: document.documentElement.scrollHeight, ch: innerHeight }));
+      const t = await smallTargets(page);
+      sizes.push({ size: `${w}x${h}`, ...m, small: t.small.length });
+      await page.screenshot({ path: `${SHOTS}/${name}-deck5-${w}x${h}.png`, fullPage: w < 3000 });
+    }
+    say('form-5 desk with analysed tracks: no sideways scroll and no target under the least at 320, 390, 1280, tall and long', sizes.every((z) => z.sw === z.cw && z.small === 0), sizes);
+    await page.setViewportSize({ width: 1280, height: 800 });
+
+    // --- kept by fingerprint: after a reload the same file brings its cue points back ---
+    const keptCues = await cues();
+    await page.reload();
+    await ready(page);
+    await form5();
+    await page.click('#start button');
+    await until(page, () => !!window.patchdeck.sound);
+    await loadBoth();
+    await sleep(200);
+    const back = await cues();
+    say("after a reload the track's cue points come back with it (IndexedDB, by fingerprint)", JSON.stringify(back) === JSON.stringify(keptCues) && back.some((c) => c != null), { kept: keptCues, back });
+
+    // --- one list per track: A's track on both decks; a point set on each deck is on both, and kept ---
+    const bothCues = () => page.evaluate(() => ['deck:A', 'deck:B'].map((d) => window.patchdeck.rig.get(d).cues));
+    const sameOnBoth = async () => {
+      await rowOf(page, A.name).locator('button[data-act="load"][data-deck="deck:B"]').click();
+      await until(page, () => { const [a, b] = ['deck:A', 'deck:B'].map((d) => window.patchdeck.rig.get(d).deck.track); return a.id && b.id === a.id && b.grid; });
+      await sleep(200);
+    };
+    await sameOnBoth();
+    const padOf = (d, i) => page.locator(`${at(d)} dj-grid[name="cues"] .dj-cell`).nth(i);
+    for (const [d, i] of [['A', 6], ['B', 7]]) {
+      if ((await bothCues())[0][i] != null) await key('clear', d).click().then(() => padOf(d, i).click());
+      await padOf(d, i).click();
+      await sleep(150);
+    }
+    const shared = await bothCues();
+    say('the same track on both decks: a cue point set on each deck shows on both', JSON.stringify(shared[0]) === JSON.stringify(shared[1]) && shared[0][6] != null && shared[0][7] != null, shared);
+    await page.reload();
+    await ready(page);
+    await form5();
+    await page.click('#start button');
+    await until(page, () => !!window.patchdeck.sound);
+    await page.setInputFiles('pd-tracks input[name="pick"]', [`${FILES}/${A.name}`]);
+    await analysed(page, A.name);
+    await rowOf(page, A.name).locator('button[data-act="load"][data-deck="deck:A"]').click();
+    await until(page, () => window.patchdeck.rig.get('deck:A').deck.track.grid);
+    await sameOnBoth();
+    const again = await bothCues();
+    say('after a reload both points are kept for the track and both decks show them', JSON.stringify(again[0]) === JSON.stringify(shared[0]) && JSON.stringify(again[1]) === JSON.stringify(shared[0]), { shared: shared[0], again });
+  } catch (err) {
+    say('the form-5 run finished', false, err.stack?.split('\n').slice(0, 3).join(' | '));
+  }
+  say('no script errors (form-5 run)', errors.length === 0, errors.join(' | '));
+  await browser.close();
+}
+
+/**
+ * The page at one size: sideways scroll, page height, the form, the targets under the least, every key (and
+ * grid cell) of a module that lies over another or has its word cut, and any part of a module (a control, a
+ * key, a value's words) that ends past the module's frame (a cable's port sits on the frame by design).
+ * @param {import('playwright').Page} page
+ */
+const layoutNow = async (page) => {
+  const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, sh: document.documentElement.scrollHeight, ch: document.documentElement.clientHeight, form: document.getElementById('app').dataset.form }));
+  const t = await smallTargets(page);
+  const keys = await page.evaluate(() => {
+    const out = [];
+    let n = 0;
+    for (const mod of document.querySelectorAll('.pd-desk [module]')) {
+      const boxes = [...mod.querySelectorAll('dj-button, .dj-cell')].filter((k) => k.getClientRects().length).map((k) => ({ name: k.getAttribute('aria') ?? k.getAttribute('label') ?? k.getAttribute('aria-label') ?? k.textContent.trim(), r: k.getBoundingClientRect(), cap: k.querySelector('.dj-cap') }));
+      n += boxes.length;
+      boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => {
+        const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+        const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+        if (w > 1 && h > 1) out.push(`${mod.getAttribute('module')}: ${a.name} over ${b.name}`);
+      }));
+      for (const k of boxes) if (k.cap && k.cap.scrollWidth > k.cap.clientWidth + 1) out.push(`${mod.getAttribute('module')}: ${k.name}'s word is cut`);
+      const frame = mod.getBoundingClientRect();
+      for (const el of mod.querySelectorAll('*')) {
+        if (!el.getClientRects().length || el.closest('.dj-port')) continue;
+        const r = el.getBoundingClientRect();
+        const past = Math.max(r.right - frame.right, frame.left - r.left);
+        if (r.width > 0 && past > 1) {
+          out.push(`${mod.getAttribute('module')}: <${el.localName}${el.getAttribute('name') ? ` ${el.getAttribute('name')}` : ''}${el.className && typeof el.className === 'string' ? ` .${el.className.split(' ')[0]}` : ''}> ends ${Math.round(past)} px past its frame`);
+          break;
+        }
+      }
+    }
+    return { out, n };
+  });
+  return { ...m, t, keys };
+};
+
+/**
+ * Levels 1 to 6 together (the part "levels", Chromium and Firefox; wave 4's join). With two analysed tracks of
+ * known tempo on the decks (one at level 1; deck A's file has a 113-character name), every level at every size and
+ * at 3840 by 1080: no sideways scroll, nothing scrolls on the long form below level 5, no target under the least
+ * (44 px, 56 px where whole hands work it), no key over another, no word cut and nothing past its module's frame.
+ * Then, with both decks playing, the level choice walks 6 down to 1 and back up to 6 (each level's modules
+ * made, nothing refused, no late block; a deck its strip silenced is paused on the way down), and level 6's whole
+ * path: Keep key on both decks, a loop on deck A, deck B cued to the headphones on Split, the echo on, the drum
+ * machine playing and a synth key held, all in the engine at once, the desk on deck A's beat; from there down to
+ * level 4 deck A leaves its loop (the page says so) and keeps its key.
+ */
+async function levelsRun(name, type, launch) {
+  const browser = await type.launch(launch);
+  const say = (what, ok, detail = '') => check(name, what, ok, typeof detail === 'string' ? detail : JSON.stringify(detail));
+  say('browser (levels 1 to 6 together)', true, `${name} ${browser.version()}, Playwright, muted`);
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const A = { name: LONG_NAME };
+  const B = MATCH[1];
+  const level = async (n) => {
+    await page.getByRole('radio', { name: `${n} ${setupOf(n).name}` }).click();
+    await until(page, (l) => window.patchdeck.rig.setup.level === l && !window.patchdeck.sound.pending, n, 15000);
+    await page.evaluate(() => window.patchdeck.sound.follow());
+  };
+  const playBoth = async () => {
+    for (const d of ['deck:A', 'deck:B']) {
+      if (!(await page.evaluate((m) => window.patchdeck.rig.get(m)?.deck.playing, d))) await page.click(`dj-deck[module="${d}"] dj-button[name="play"] button`);
+    }
+  };
+  try {
+    await page.goto(`${URL_}?level=2`);
+    await ready(page);
+    await page.click('#start button');
+    await until(page, () => !!window.patchdeck.sound && !window.patchdeck.sound.pending);
+    await page.setInputFiles('pd-tracks input[name="pick"]', [`${FILES}/${A.name}`, `${FILES}/${B.name}`]);
+    for (const n of [A.name, B.name]) await analysed(page, n);
+    await rowOf(page, A.name).locator('button[data-act="load"][data-deck="deck:A"]').click();
+    await rowOf(page, B.name).locator('button[data-act="load"][data-deck="deck:B"]').click();
+    await until(page, () => ['deck:A', 'deck:B'].every((d) => window.patchdeck.rig.get(d).deck.track.grid));
+    mkdirSync(SHOTS, { recursive: true });
+    // --- every level at every size, with the analysed tracks on the decks (level 1 last: it has deck A only) ---
+    for (const n of [2, 3, 4, 5, 6, 1]) {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await level(n);
+      for (const [w, h] of [...SIZES, [3840, 1080]]) {
+        await page.setViewportSize({ width: w, height: h });
+        await sleep(600);
+        const m = await layoutNow(page);
+        await page.screenshot({ path: `${SHOTS}/${name}-levels-${n}-${w}x${h}.png`, fullPage: m.form !== 'long' });
+        // the long row of levels 5 and 6 may scroll down where it is higher than the box (forms.js, FULL_LONG)
+        const still = m.form === 'long' && n < 5;
+        say(`level ${n} (analysed tracks): no sideways scroll at ${w} by ${h} (${m.form} form${still ? ', and nothing scrolls' : ''})`, m.sw <= m.cw && (!still || m.sh <= m.ch), `${m.sw} / ${m.cw}; height ${m.sh} / ${m.ch}`);
+        say(`level ${n}: no target under ${m.t.min} px at ${w} by ${h}`, m.t.small.length === 0, m.t.small.join('; ') || `${m.t.n} targets`);
+        say(`level ${n}: no key over another, no word cut and nothing past its module's frame at ${w} by ${h}`, m.keys.out.length === 0, m.keys.out.join('; ') || `${m.keys.n} keys`);
+      }
+    }
+    // --- the level choice from 6 down to 1 and back while the decks play; B's strip silenced on the way down ---
+    // (deck B leaves the desk at level 1, so it is loaded again on the way up; the late blocks are counted over
+    // the walk alone, not over the loading and the pictures before it)
+    const loadB = async () => {
+      await rowOf(page, B.name).locator('button[data-act="load"][data-deck="deck:B"]').click();
+      await until(page, () => window.patchdeck.rig.get('deck:B')?.deck.track.grid, null, 15000);
+    };
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await level(2);
+    await loadB();
+    await level(6);
+    await playBoth();
+    await sleep(1500);
+    const lateBefore = (await page.evaluate(() => window.patchdeck.sound.engine.stats())).late; // reading the stats starts them again
+    const walk = [];
+    for (const n of [5, 4, 3, 2, 1, 2, 3, 4, 5, 6]) {
+      await level(n);
+      walk.push(n);
+      if (n === 2 && walk.includes(1)) await loadB();
+      if (n > 1) await playBoth();
+      await sleep(300);
+    }
+    const made6 = await page.evaluate((ids) => ids.filter((id) => !window.patchdeck.sound.made.has(id)), setupOf(6).modules.map((m) => m.id));
+    const st = await page.evaluate(async () => ({ stats: await window.patchdeck.sound.engine.stats(), refused: window.patchdeck.sound.engine.refused, rejected: window.patchdeck.sound.engine.rejected }));
+    say('the level choice walks 6, 5, 4, 3, 2, 1 and back to 6 while both decks play: every module of level 6 made again, nothing refused, no late block over the walk', st.stats.late === 0 && st.refused === 0 && st.rejected === 0 && made6.length === 0, { walk, lateBefore, ...st, missing: made6 });
+    // B silenced by its channel's Level at level 6, then down to 2: B is paused and the page says so
+    await page.evaluate(() => window.patchdeck.rig.set('ch:B', 'level', 0));
+    await sleep(300);
+    await level(2);
+    const paused = await page.evaluate(() => ({ a: window.patchdeck.rig.get('deck:A').deck.playing, b: window.patchdeck.rig.get('deck:B').deck.playing, said: document.querySelector('#status')?.textContent ?? '' }));
+    say('from level 6 down to 2, a deck its strip had silenced is paused, the other plays on, and the page says so', paused.a && !paused.b && /Deck B paused: its channel was silent/.test(paused.said), paused);
+    // --- level 6's whole path ---
+    await level(6);
+    await page.evaluate(() => window.patchdeck.rig.set('ch:B', 'level', 1));
+    await playBoth();
+    for (const d of ['A', 'B']) await page.click(`dj-deck[module="deck:${d}"] dj-button[name="keep"] button`);
+    await page.click('dj-deck[module="deck:A"] [name="len4"] button');
+    await page.click('dj-channel[module="ch:B"] dj-button[name="cue"] button');
+    await page.getByRole('radio', { name: 'Split' }).click();
+    await page.click('dj-fx dj-button[name="engaged"] button');
+    await page.click('dj-drums dj-button[name="play"] button');
+    await page.locator('body').click({ position: { x: 2, y: 2 } });
+    await page.keyboard.down('KeyZ');
+    await sleep(1500);
+    const path = await page.evaluate(async () => {
+      const p = window.patchdeck;
+      const s = p.sound;
+      const v = (id, c, k = 0) => s.blocks.value(k === 'out' ? 0 : s.made.get(id).blocks[k], c);
+      const r = (id) => s.engine.reading(s.made.get(id).blocks.at(-1));
+      // the drum machine's short sounds leave silence between its steps, so one reading may fall between two hits:
+      // take its loudest reading over a second (two beats at 120 BPM)
+      let drumsOut = 0;
+      for (let i = 0; i < 50; i += 1) {
+        drumsOut = Math.max(drumsOut, r('drums').rms);
+        await new Promise((go) => setTimeout(go, 20));
+      }
+      return {
+        keep: [v('deck:A', 'keep'), v('deck:B', 'keep')],
+        loop: v('deck:A', 'loop'),
+        playing: ['deck:A', 'deck:B'].map((d) => p.rig.get(d).deck.playing),
+        cue: v('ch:B', 'cue'),
+        route: v('master', 'route', 'out'),
+        engage: v('fx:1', 'engage'),
+        drums: v('drums', 'on'),
+        notes: [...p.rig.get('synth').notes.values()].filter((n) => n.held).length,
+        lead: s.leadName(),
+        out: s.engine.reading(0).rms,
+        synth: r('synth').rms,
+        drumsOut,
+        stats: await s.engine.stats(),
+        refused: s.engine.refused,
+      };
+    });
+    await page.keyboard.up('KeyZ');
+    say("level 6's whole path at once: Keep key on both decks, a loop on A, B cued on Split, the echo on, the drum machine and a synth key sounding, the desk on deck A; nothing refused, no late block", path.keep.join() === '1,1' && path.loop === 1 && path.playing.every(Boolean) && path.cue === 1 && path.route === 1 && path.engage === 1 && path.drums === 1 && path.notes === 1 && path.lead === 'A' && path.out > 0.001 && path.synth > 0 && path.drumsOut > 0 && path.stats.late === 0 && path.refused === 0, path);
+    // down to level 4, whose decks have no loop keys: deck A leaves its loop and plays on, Keep key stays, and the page says so
+    await level(4);
+    await sleep(300);
+    const down = await page.evaluate(() => {
+      const p = window.patchdeck;
+      const v = (id, c) => p.sound.blocks.value(p.sound.made.get(id).blocks[0], c);
+      return { loop: v('deck:A', 'loop'), on: p.rig.get('deck:A').loop?.on, keep: [v('deck:A', 'keep'), v('deck:B', 'keep')], playing: p.rig.get('deck:A').deck.playing, said: document.querySelector('#status')?.textContent ?? '' };
+    });
+    say('from level 6 down to 4, deck A leaves its loop and plays on, both decks keep their key, and the page says so', down.loop === 0 && down.on === false && down.keep.join() === '1,1' && down.playing && /Deck A left its loop/.test(down.said), down);
+  } catch (err) {
+    say('the levels run finished', false, err.stack?.split('\n').slice(0, 3).join(' | '));
+    await page.screenshot({ path: `${SHOTS}/${name}-levels-failure.png` }).catch(() => {});
+  }
+  say('levels: no script errors', errors.length === 0, errors.join(' | '));
+  await browser.close();
+}
+
 if (!existsSync(here('dist/index.html'))) throw new Error('build the app first: npm run build');
 makeFiles();
 const server = await serve(PORT, undefined, 'max-age=600'); // as GitHub Pages sends
@@ -1678,12 +2823,22 @@ try {
     if (part('update')) await updateRun('chromium', chromium, quiet.chromium, server);
     if (part('strip')) await stripRun('chromium', chromium, quiet.chromium);
     if (part('waves')) await wavesRun('chromium', chromium, quiet.chromium);
+    if (part('deck5')) await deck5Run('chromium', chromium, quiet.chromium);
+    if (part('beats')) await beatsRun('chromium', chromium, quiet.chromium);
+    if (part('cue')) await cueRun('chromium', chromium, quiet.chromium);
+    if (part('fx')) await fxRun('chromium', chromium, quiet.chromium);
+    if (part('levels')) await levelsRun('chromium', chromium, quiet.chromium);
   }
   if (want('firefox')) {
     if (part('audio')) await audioRun('firefox', firefox, quiet.firefox);
     if (part('update')) await updateRun('firefox', firefox, quiet.firefox, server);
     if (part('strip')) await stripRun('firefox', firefox, quiet.firefox);
     if (part('waves')) await wavesRun('firefox', firefox, quiet.firefox);
+    if (part('deck5')) await deck5Run('firefox', firefox, quiet.firefox);
+    if (part('beats')) await beatsRun('firefox', firefox, quiet.firefox);
+    if (part('cue')) await cueRun('firefox', firefox, quiet.firefox);
+    if (part('fx')) await fxRun('firefox', firefox, quiet.firefox);
+    if (part('levels')) await levelsRun('firefox', firefox, quiet.firefox);
   }
   if (want('webkit') && part('page')) await pageRun('webkit', webkit);
 } finally {

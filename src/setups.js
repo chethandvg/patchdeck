@@ -9,6 +9,7 @@
 //   type   its kind, as rig.js or the module's own file defines it
 //   in     the modules whose sound it takes (a crossfader has `left` and `right` instead)
 //   form   for a deck: 1 play and time; 4 adds tempo, sync and waveforms; 5 adds cue points and loops
+//   phones for a channel: its Cue key (the headphones); for the master: its headphone section. From level 5
 
 const TRACKS = {
   A: { seed: 7, bpm: 124, title: "Night bus", key: "A minor", start: 130 },
@@ -19,16 +20,18 @@ const TRACKS = {
 
 const deck = (letter, form, more) => ({ id: `deck:${letter}`, type: "deck", deck: letter, form, ...TRACKS[letter], ...more });
 
-/** A deck with its channel strip: EQ, filter, then gain and level. `more` goes to the deck. */
+/** A deck with its channel strip: EQ, filter, then gain and level (and from form 5 the Cue key). `more` goes to the deck. */
 const strip = (letter, form, more) => [
   deck(letter, form, more),
   { id: `eq:${letter}`, type: "eq", deck: letter, in: `deck:${letter}` },
   { id: `filter:${letter}`, type: "filter", deck: letter, in: `eq:${letter}` },
-  { id: `ch:${letter}`, type: "channel", deck: letter, in: `filter:${letter}` },
+  { id: `ch:${letter}`, type: "channel", deck: letter, in: `filter:${letter}`, ...(form >= 5 && { phones: true }) },
 ];
 
 const cross = (left, right) => ({ id: "cross", type: "crossfader", left, right, in: [...left, ...right] });
 const master = (...from) => ({ id: "master", type: "master", in: from });
+/** The master with its headphone section (level 5 and up). */
+const masterPhones = (...from) => ({ ...master(...from), phones: true });
 const players = [
   { id: "pads", type: "pads" },
   { id: "drums", type: "drums" },
@@ -71,7 +74,7 @@ export const LEVELS = [
       ...strip("B", 5),
       cross(["ch:A"], ["ch:B"]),
       { id: "fx:1", type: "fx", in: "cross" },
-      master("fx:1"),
+      masterPhones("fx:1"),
     ],
   },
   {
@@ -85,7 +88,7 @@ export const LEVELS = [
       cross(["ch:A"], ["ch:B"]),
       { id: "fx:1", type: "fx", in: "cross" },
       ...players,
-      master("fx:1", "pads", "drums", "synth"),
+      masterPhones("fx:1", "pads", "drums", "synth"),
     ],
   },
   {
@@ -103,7 +106,7 @@ export const LEVELS = [
       ...players,
       { id: "looper", type: "looper", in: ["pads", "drums", "synth"] },
       { id: "fx:2", type: "fx", in: ["pads", "drums", "synth", "looper"] },
-      master("fx:1", "fx:2"),
+      masterPhones("fx:1", "fx:2"),
       { id: "recorder", type: "recorder", in: "master" },
       { id: "visuals", type: "visuals", in: "master" },
       { id: "controller", type: "controller" },

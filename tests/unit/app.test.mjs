@@ -7,14 +7,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Tracks, fingerprint } from '../../src/tracks.js';
 import { STORES, Store } from '../../src/store.js';
-import { TABLE, capabilities, deckRoom, deckShare, deviceSettings, engineLimits, fitsDeck, fitsMemory, headerSound, isMusic, playsType, soundOf } from '../../src/device.js';
+import { BLUETOOTH_WORDS, DEFAULT_ROUTE, PHONES_KEYS, ROUTES, ROUTE_WORDS, TABLE, capabilities, deckRoom, deckShare, deviceSettings, engineLimits, fitsDeck, fitsMemory, headerSound, isMusic, keepPhones, keptRoute, keptSink, playsType, soundOf, tooLateToCue } from '../../src/device.js';
 import { formOf, stacks, wholeHands } from '../../src/forms.js';
 import { LIGHT_FLOOR_DB, LIGHT_TOP_DB, lightOfLevel, widen } from '../../src/levels.js';
 import { follow } from '@chethandvg/design-system/core.js';
 import { overview } from '../../src/overview.js';
 import { CHUNK_SAMPLES, READING_STRIDE } from '@chethandvg/web-audio-kit/table.js';
 import { Peaks } from '@chethandvg/web-audio-kit/host.js';
-import { Rig } from '../../src/rig.js';
+import { Rig, silencedDecks, silences } from '../../src/rig.js';
 import { LEVELS, setupOf } from '../../src/setups.js';
 import { outOfMemory, tooLong, unreadable } from '../../src/unreadable.js';
 import { soundFormat } from '@chethandvg/web-audio-kit/decode.js';
@@ -310,6 +310,8 @@ test('the four forms at the sizes the tests take pictures at', () => {
   // a desk with the channel strips takes the long form only where its five modules fit (LONG_STRIPS)
   assert.deepEqual([[3440, 1080], [3840, 1200], [3439, 1080], [3440, 1079], [3000, 1010], [2560, 1000]].map(([w, h]) => formOf(w, h, true)), ['long', 'long', 'laptop', 'laptop', 'laptop', 'laptop']);
   assert.deepEqual([[2560, 1000], [3440, 1000]].map(([w, h]) => formOf(w, h)), ['long', 'long']);
+  // a desk with level 5's modules or more keeps the long row where a desk with strips takes it (it scrolls down there)
+  assert.deepEqual([[3440, 1080], [3840, 1200], [3000, 1010], [1080, 1920]].map(([w, h]) => formOf(w, h, true, true)), ['long', 'long', 'laptop', 'tall']);
   // a laptop too narrow for its two decks beside the mixer stacks them (BESIDE); one deck never stacks
   const two = { decks: 2, strips: false };
   const strips = { decks: 2, strips: true };
@@ -467,4 +469,54 @@ test("what the EQ and the filter let through: as the engine's blocks do, drawn",
   assert.ok(Math.abs(20 * Math.log10(lp(cutoffOf(0.25))) + 3.01) < 0.01);
   assert.ok(Math.abs(20 * Math.log10(lp(4 * cutoffOf(0.25))) + 24.1) < 0.2);
   assert.ok(filterPass({ filter: 0.75, edge: 0 })(BANDS.low.from) < 0.01 && axis(cutoffOf(0.75)) === 0.5);
+});
+
+test('the headphones: every route has words, the choice is kept for the device and falls back to Master only where it is not offered; a late output is said', () => {
+  assert.deepEqual(Object.keys(ROUTE_WORDS), Object.keys(ROUTES));
+  assert.ok(Object.values(ROUTE_WORDS).every((w) => w.name && w.words.length > 20));
+  assert.match(ROUTE_WORDS.four.words, /Not tested/);
+  assert.match(ROUTE_WORDS.device.words, /Experimental.*drift/s);
+  assert.match(ROUTE_WORDS.device.words, /Find outputs: the browser asks once for the microphone, only to list the outputs/, 'the microphone question is said where everyone sees it');
+  assert.match(ROUTE_WORDS.split.words, /DJ split cable.*not a plain headphone splitter/s, 'the cable Split needs, and the one that will not work');
+  assert.match(BLUETOOTH_WORDS, /0\.4 s/);
+  const m = new Map();
+  const store = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) };
+  assert.equal(DEFAULT_ROUTE, 'master', 'a device starts with the speakers as they are');
+  assert.equal(keptRoute(['master', 'split'], store), 'master');
+  assert.equal(new Rig(setupOf(5)).get('master').controls.route, 'master', 'level 5 starts with Master only');
+  keepPhones('route', 'four', store);
+  keepPhones('sink', 'b2', store);
+  assert.deepEqual([m.get(PHONES_KEYS.route), keptSink(store)], ['four', 'b2']);
+  assert.equal(keptRoute(['master', 'split', 'four'], store), 'four');
+  assert.equal(keptRoute(['master', 'split'], store), 'master', 'a route this device no longer offers (a card unplugged) falls back to the speakers as they are, not to Split');
+  const row = TABLE.standard;
+  assert.equal(tooLateToCue({ baseLatency: 0.004, outputLatency: 0.024 }, row), null);
+  assert.equal(tooLateToCue({ baseLatency: 0.004, outputLatency: 0.28 }, row), 284);
+});
+
+test('a silenced deck: its channel at Level 0 or off, or its EQ on with all three cuts, silences it; it counts only while it plays and only when what silences it leaves', () => {
+  const rig = new Rig(setupOf(3));
+  const ch = rig.get('ch:B');
+  const eq = rig.get('eq:B');
+  assert.equal(silences(ch), false);
+  rig.set('ch:B', 'level', 0);
+  assert.equal(silences(ch), true);
+  rig.set('ch:B', 'level', 1);
+  rig.power('ch:B', false);
+  assert.equal(silences(ch), true);
+  rig.power('ch:B', true);
+  for (const c of ['cutLow', 'cutMid', 'cutHigh']) rig.set('eq:B', c, true);
+  assert.equal(silences(eq), true);
+  rig.power('eq:B', false);
+  assert.equal(silences(eq), false, 'an EQ switched off passes the sound');
+  rig.power('eq:B', true);
+  rig.get('deck:B').play(true);
+  assert.deepEqual(silencedDecks(rig, setupOf(2)).map((m) => m.id), ['deck:B']);
+  assert.deepEqual(silencedDecks(rig, setupOf(4)), [], 'the strips stay at level 4');
+  assert.deepEqual(silencedDecks(rig, setupOf(1)), [], 'deck B leaves at level 1 (it fades out as it goes)');
+  rig.get('deck:B').play(false);
+  assert.deepEqual(silencedDecks(rig, setupOf(2)), [], 'a deck that does not play');
+  rig.get('deck:B').play(true);
+  assert.deepEqual(rig.load(setupOf(2)), { paused: ['deck:B'], left: [] });
+  assert.equal(rig.get('deck:B').deck.playing, false);
 });
