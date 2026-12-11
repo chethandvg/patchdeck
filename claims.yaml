@@ -5,14 +5,14 @@ repo: patchdeck
 prefix: patchdeck
 claims:
   - id: patchdeck:RIG-MIRROR
-    version: 1.0.0
+    version: 1.1.0
     level: T
-    statement: "The engine follows the rig: on the real engine (web-audio-kit's WebAssembly, in Node), level 1 is a deck into the master's gain and limiter to the output; changing to level 2 and back adds and removes deck B and the crossfader and rewires the master, and the engine refuses nothing; the master level, its power switch, the crossfader's place and curve and the limiter switch all reach the engine. In Chromium and Firefox the same holds through the page's controls."
+    statement: "The engine follows the rig: on the real engine (web-audio-kit's WebAssembly, in Node), level 1 is a deck into the master's gain and limiter to the output; changing to level 2 and back adds and removes deck B and the crossfader and rewires the master; changing to level 3 and back puts each deck's strip (a split, a filter, two gains) between the deck and the crossfader and takes it out again, and the engine refuses nothing; the master level, its power switch, the crossfader's place and curve, the limiter switch, the EQ's bands and cuts, the filter and Edge, the channel's Gain, Level and power all reach the engine. In Chromium and Firefox the same holds through the page's controls."
     tests: [tests/unit/sound.test.mjs, tests/browser/run.mjs]
   - id: patchdeck:NO-CLICK-LEVELS
-    version: 1.0.0
+    version: 2.0.0
     level: T
-    statement: "Changing from level 1 to level 2 and back while a deck plays a 440 Hz tone at 0.5 makes no click: the largest step between neighbouring output samples around each change was 1.001 times the tone's own largest step, under the bound of that step plus peak/240."
+    statement: "Changing the level while tracks play makes no click and is never louder on the way than before and after: on the real engine in Node, with deck A playing a 443 Hz tone at 0.4 and deck B a 2999.7 Hz tone at 0.3, the crossfader at A only (deck B playing but not heard) or in the middle, 22 changes between levels 1, 2, 3 and 4 on six paths (each ending at level 1, where deck B goes; two of them with a channel's Gain at +3 dB and its Level at 0.4) had a largest step between neighbouring output samples of at most 0.966 of the bound of web-audio-kit's no-click test (the sound's own largest step before and after the change plus 2 · its peak / 240), and no sample on the way was louder than the louder of before and after by more than 0.032 of that bound (+0.02 dB), in two runs on 11 Dec 2026 (0.960 and 0.966 in step; the test asks for at most 1 in both). With the order of the lanes (a crossfader removed before deck B), going from level 2 to 1 with the crossfader at A only gave 5.286 times the bound and +4.85 dB: deck B was heard at full. Changing from level 1 to level 2 and back with one deck playing a 440 Hz tone at 0.5, the largest step was 1.001 times the tone's own largest step, under the bound of that step plus peak/240; from level 2 to level 3 and back, the tone's own, 0.874 of that bound."
     tests: [tests/unit/sound.test.mjs]
   - id: patchdeck:CROSSFADER-ENDS
     version: 1.0.0
@@ -50,22 +50,93 @@ claims:
     statement: "Kept folders are told apart by the browser (isSameEntry), not by their names, and a track whose file is gone asks for it. In Node with stand-in folder handles: two different folders both named Music were both kept and each track was read from its own; the same folder picked again was kept once; a track whose file had left its folder was 'missing' once the folder was read, and readable again after its file was picked, no longer tied to that folder (kept by its own handle on a later visit where one was given); a kept file handle whose file had gone made its track 'missing', and a pick dropped the dead handle; a kept folder that could not be read (a drive taken out) let the visit open, its track 'missing'; a no to the browser's question for a kept folder made its tracks 'refused', not 'missing', and a yes on the next try read them. In Chromium with folders of the browser's private file store: the same folder picked again was kept once, a second folder of the same name was kept beside it, and after a file left its folder the track's row said so after a reload, Pick file read it again, and the focus stayed on the row's new first key."
     tests: [tests/unit/app.test.mjs, tests/browser/run.mjs]
   - id: patchdeck:CUE-EXACT
-    version: 1.0.0
+    version: 2.0.0
     level: T
-    statement: "Cue keeps the exact place on a real track (no beat grid yet): in Chromium and Firefox, through the engine, Cue pressed while the deck was paused set the cue point where the deck had stopped (within a microsecond) and the engine stood there (within 1 ms); Cue pressed while playing took the deck back to the cue point and paused it there (the engine within 50 ms)."
-    tests: [tests/browser/run.mjs]
+    statement: "Cue lands exactly: on a track with a beat grid, on the beat nearest to where the deck stopped; on one without, at the exact place. In Chromium and Firefox, through the engine, on the analysed test track, Cue pressed while the deck was paused set the cue point on the nearest beat and the engine stood there (within 1 ms); Cue pressed while playing took the deck back to the cue point and paused it there (the engine within 50 ms). In Node, a deck with no grid set its cue point at 3.37 s exactly, and a deck with a grid at beat 10 from beat 10.3."
+    tests: [tests/browser/run.mjs, tests/unit/waves.test.mjs]
   - id: patchdeck:HOME-HEARD
-    version: 1.0.0
+    version: 1.1.0
     level: T
-    statement: "A double click on the master level or the crossfader, and in Chromium a finger's double tap on either, sends the engine only the default (0 dB, the middle), never the place under the first click; a single click there is sent once, after the double-click window of 350 ms. Checked in Chromium and Firefox by recording every message to the engine."
+    statement: "A double click on the master level, the crossfader, the EQ's Mid, the filter or the channel's Level, and in Chromium a finger's double tap on the master level, the crossfader or the filter, sends the engine only the default (0 dB, the middle, the top), never the place under the first click; a single click there is sent once, after the double-click window of 350 ms. Checked in Chromium and Firefox by recording every message to the engine."
     tests: [tests/browser/run.mjs]
   - id: patchdeck:NO-FLASH
+    version: 1.3.0
+    level: T
+    statement: "With music of 4 and 8 events a second on both decks, read frame by frame in Chromium and Firefox at 1280 by 800 (a light and a dark body colour) and with 4 events a second at 3440 by 1080 and 1080 by 1920: no light longer than 80 px moved its relative luminance by 0.1 or more, and the lights and meter pixels that flashed more than three times a second covered less than 21,824 square px (a quarter of 341 by 256 px). With form-4 decks playing two tracks of 120 and 124 bpm, the same held with each close-up waveform read in stripes 96 px wide (each stripe's mean luminance a light): no stripe moved by more than 0.014 in Chromium, and no light longer than 80 px by more than 0.062 in Firefox (the runs of 10 Dec 2026). In Node, a cable's light moved by less than 0.04 with 3, 4 and 8 kicks a second. At level 3, with 8 events a second on both decks and every meter (the two channels' and the master's) and the four pass strips of the EQs and filters read (each pass strip as its three band groups), at 1280 by 800 in a light and a dark body colour and at 3440 by 1080 and 1080 by 1920: no light longer than 80 px moved by more than 0.009 in Chromium on 11 Dec 2026, and by at most 0.035 in Firefox at 1280 by 800 in three sessions of the check's own read (19 to 20 frames a second; before the wide lights read the mean of the readings, 0.069 to 0.107 there). At level 4 (form-4 decks through the strips) with the two tracks of 120 and 124 bpm, no light longer than 80 px moved by 0.05 or more in any run of 11 Dec 2026, in Chromium or in Firefox: the strip's sliders read the calm light of a cable (with the fast light the EQ's High slot had moved by 0.131), and a wide light reads each band's level over every reading since the last frame and rises on a frame by at most a 60 Hz frame's time (on Firefox's slow frames a reading held for the whole frame had moved one by 0.107). In Node, with the host's own holder, hats 2, 4 and 8 times a second moved a wide light 0.020, 0.008 and 0.004 at 60 frames a second and at most 0.008 more at 30, 17 and 10 (fed only the reading of the frame's moment, 0.026 at 17 with 8 hats a second). Chromium drew about 60 frames a second in these reads; Firefox ran headless and drew far fewer (about 10 at the largest sizes and at level 4, under 30 at 1280 by 800), so its reads are the weaker evidence: a flash shorter than one of its frames can fall between two readings."
+    tests: [tests/unit/app.test.mjs, tests/browser/run.mjs]
+  - id: patchdeck:TEMPO-EXACT
     version: 1.0.0
     level: T
-    statement: "With music of 4 and 8 events a second on both decks, read frame by frame in Chromium and Firefox at 1280 by 800 (a light and a dark body colour) and with 4 events a second at 3440 by 1080 and 1080 by 1920: no light longer than 80 px moved its relative luminance by 0.1 or more, and the lights and meter pixels that flashed more than three times a second covered less than 21,824 square px (a quarter of 341 by 256 px). In Node, a cable's light moved by less than 0.04 with 3, 4 and 8 kicks a second."
-    tests: [tests/unit/app.test.mjs, tests/browser/run.mjs]
+    statement: "The Tempo fader sets the deck's speed in the engine exactly: on the real engine at 48 kHz, a tempo of +8, +3.7, 0, -2.5 and -8 % played a 48 kHz and a 44.1 kHz track that much faster, measured from the engine's places 96 000 frames apart, within 6.7e-16 (the bound tested is 1e-9)."
+    tests: [tests/unit/waves.test.mjs]
+  - id: patchdeck:NUDGE-EXACT
+    version: 1.0.0
+    level: T
+    statement: "A nudge bends the speed by 4 % while it is held and comes back to the exact speed: on the real engine, at +2.5 % a nudge played 1.066 and 0.984 times as fast (within 1e-9) and, let go, the speed sent to the engine and the deck's own were the Tempo fader's bit for bit; in Chromium and Firefox the same held with the + key held by a pointer and the − key held by the Space key, whose click added no nudge, and Sync stayed on. The + key held by the Space key while the deck's analysis arrived kept the focus (the deck is not built again for its analysis) and, let go, the speed was the fader's exactly. Two clicks with no press (a screen reader's taps) 150 ms apart bent the speed until a quarter of a second after the second: 330 ms after the first it was still bent, then exact again."
+    tests: [tests/unit/waves.test.mjs, tests/browser/run.mjs]
+  - id: patchdeck:SYNC
+    version: 1.0.0
+    level: T
+    statement: "Sync brings two analysed tracks of different tempos to one tempo with their beats together: two rendered tracks of 120 and 124 bpm (first beats at 0.137 and 0.311 s), analysed by track-analysis, playing 35 to 229 ms apart; Sync on the 124 bpm deck gave both the same tempo (no difference in Node; within 1e-9 in Chromium and Firefox) and left their true beats 3.78 ms apart, the error of the two analysed first beats (2.0 and 1.7 ms), while by the two grids they were within 2e-12 ms; in Node they were still 3.78 ms apart 30 s later. The move is one exact shift of the place, counted by the engine from where the deck is when it lands (webaudio:SHIFT). Load, Sync, then Play: a deck that stands at the start of its track, whose short way onto the other's beats was back past that start (the tests wait for 0.3 to 0.45 of a beat), moves one beat on instead (the engine stops a move at the start), and its beats were again 3.78 ms from the true ones in Node, Chromium and Firefox (within 2e-12 ms by the grids)."
+    tests: [tests/unit/waves.test.mjs, tests/browser/run.mjs]
+  - id: patchdeck:ANALYSED-ONCE
+    version: 1.1.0
+    level: T
+    statement: "Tracks are analysed once, in a worker, without holding up the page: in Chromium and Firefox, Genesis (5 min 8 s) and two tracks of 70 s were analysed one after the other in a worker as they were added, with two decks loading and playing meanwhile (one of them loaded before its analysis); the worker was ended afterwards; with the sound started before, the longest gap between two frames of the page stayed under 250 ms (83 and 67 ms in two Chromium runs, whose longest tasks were 50 and 55 ms, and 126 and 111 ms in two Firefox runs, on 10 Dec 2026). The longest gaps measured before (117 to 173 ms) came mostly from the deck's own overview of a track loaded before its analysis; such a track now has none made (its analysis draws the bar), and the overview puts a track into the engine in slices (Node: it pauses after each piece). The first start of the sound is left out of the stretch: in Firefox it pauses the page by itself, as in Patchdeck 0.1 (191, 94 and 186 ms with nothing else going on; 265, 252 and 108 ms while a track was being added; 10 Dec 2026). After a reload all three analyses came from IndexedDB and none was made again. In Node, two asks for one track made one analysis, a later visit read the kept one, a sound that cannot be decoded was said to have failed, a worker that gave no sign for the device's analysisStallSeconds was ended (its track failed) and the next track went on in a new worker, and a file whose whole-file hash differed from the one its kept analysis was made from (another file with the same fingerprint) was analysed again. In Node, a track removed while its analysis ran and added again was analysed again and kept (the first run ended unkept), and a worker whose last step (the tempo and the key, after the peaks' last progress) was silent for 0.5 s with a stall time of 0.2 s was waited for: that step is given the stall time plus one second for each second analysed."
+    tests: [tests/unit/waves.test.mjs, tests/browser/run.mjs, tests/unit/app.test.mjs]
+  - id: patchdeck:ANALYSIS-FITS
+    version: 1.0.0
+    level: T
+    statement: "A track is analysed only once its length is known (from its header, or once it is decoded), when it is no longer than a deck holds and when its analysis fits the device's analysis memory (analysisMB of the settings table, counted by analysisBytes: every copy as if none were freed, and the worker). In Node: an unknown length waits; a 10-minute 16-bit WAV fits a standard device (1173.5 MiB of 1280); on a small device a 10-minute track is too long, a 6-minute MP3 at 192 kbit/s (558.5 MiB) and a 5-minute WAV (634.7 MiB) fit its 640 MiB, a 6-minute WAV (715.5 MiB) does not. Only the one-channel mix is handed to the worker (the decoded channels stay on the page and are let go): it is bit for bit track-analysis's own mono_mix, and gave the same peaks, tempo and key as both channels."
+    tests: [tests/unit/waves.test.mjs]
+  - id: patchdeck:TEMPO-READINGS
+    version: 1.1.0
+    level: T
+    statement: "A tempo is the analysis's reading, said 'as analysed', until the person chooses one of the readings the analysis offers on the deck: its own and half, double, 2/3, 3/2, 3/4 and 4/3 of it from 40 to 240 bpm, each with its own grid. A choice gives every deck that holds the track that tempo and grid where it is in the music, is kept with the analysis, and the track list says it. In Chromium and Firefox the 124 bpm test track offered 62.0, 82.7, 93.0, 124.0, 165.3 and 186.0; choosing 62.0 and then 124.0 gave deck B each tempo with its grid, the list said '124.0 BPM, key Am', the focus stayed on the choice, and after a reload the choice was still kept. In Node, a deck took the reading of twice the tempo and stayed at 7.25 s of its track; the list's words were '128.0 BPM (as analysed), key Gm (uncertain)' for a key under the confidence the deck calls uncertain. A choice is taken once it has rested 0.4 s: in Chromium on 11 Dec 2026, two presses of the left arrow key from 124.0 took one reading only (82.7), so a playing synced deck moved once."
+    tests: [tests/unit/waves.test.mjs, tests/browser/run.mjs]
+  - id: patchdeck:WAVE-CLOCK
+    version: 1.0.0
+    level: T
+    statement: "The close-up waveform keeps step with the sound's own clock: over 60 s of play, the place the deck drew was compared with the engine's place carried on by the audio context's clock. Between the first 10 s and the last 10 s its mean distance moved by 0.91 to 3.07 ms in seven Chromium runs (no frame more than 17.6 ms from its mean) and by 0.07 to 1.54 ms in eight Firefox runs (headless, 18 to 20 frames a second; no frame more than 14.3 ms from its mean), on 10 Dec 2026; the bound tested is 10 ms, which a speed error of 0.02 % would pass. The waveform drew the deck's place in every frame. The beat and bar marks lie on the beat grid: a grid's first bar start falls on a bar mark of the waveform's columns (Node)."
+    tests: [tests/unit/waves.test.mjs, tests/browser/run.mjs]
   - id: patchdeck:UPDATE-WAITS
     version: 1.1.0
     level: T
     statement: "A new version waits for the person, and its offline copy is the new version: in Chromium and Firefox, served with Cache-Control max-age=600 (as GitHub Pages sends), with two pages open and a new version whose hashed files all have new names, Start sound worked in the open page while the new version waited; Update reloaded that page into the new version and removed the old files; the new version's offline copy held the new files byte for byte (SHA-256) although the browser's own cache still held the old ones; the other page was told and still started its sound. In Chromium, with the browser's cache then emptied, the app opened offline."
+    tests: [tests/browser/run.mjs]
+  - id: patchdeck:EQ-CUT
+    version: 1.0.0
+    level: T
+    statement: "A Cut takes its band out of what leaves the EQ: on the real engine in Node, with a tone in the band's middle at about -9 dBFS, Cut Low took a 60 Hz tone from -9.43 to -59.04 dBFS and Cut High an 8 kHz tone from -9.09 to -52.65 dBFS, both under the light floor of -50 dBFS, so their light goes out; Cut Mid took an 800 Hz tone from -9.20 to -43.45 dBFS (34.3 dB): the split's crossovers fall 24 dB an octave, and the mid band (250 Hz to 2.5 kHz) is too narrow for more at its middle. In Chromium and Firefox, Cut Low (a click, then Space to let it go) took the low band of the test track down by more than 30 dB, as its mean power over 1.5 s."
+    tests: [tests/unit/sound.test.mjs, tests/browser/run.mjs]
+  - id: patchdeck:FILTER-MIDDLE
+    version: 1.0.0
+    level: T
+    statement: "In the middle the filter passes the sound unchanged: on the real engine in Node, with Edge at its top, what left the filter read as what reached it number for number (every band and the peak; bound 0); turned to a low-pass at 317 Hz it took a 5 kHz tone from -9.5 to -58.0 dBFS; switched off it passed the sound again. In Chromium and Firefox, back in the middle after a low-pass, it gave the same peak as what reached it and band levels within 1e-9 (each block's meter still remembers the low-pass in its last digits)."
+    tests: [tests/unit/sound.test.mjs, tests/browser/run.mjs]
+  - id: patchdeck:GAIN-3DB
+    version: 1.0.0
+    level: T
+    statement: "The channel's Gain at its top is exactly +3 dB: the engine's gain is 10^(3/20) to the last bit (in Node, and in Chromium and Firefox from the End key), and on the real engine in Node what left the Gain was 3.000000000 dB over what reached it. A 0.9 tone at +3 dB lit Clip (its peak after Gain 1.27); at 0 dB it did not."
+    tests: [tests/unit/sound.test.mjs, tests/browser/run.mjs]
+  - id: patchdeck:DEVICE-LEVELS
+    version: 1.0.0
+    level: T
+    statement: "Every row of the device table holds the engine blocks of every level whose decks it holds, counted from each kind's blocks: the standard row (4 decks) levels 1 to 7, the small row (2 decks, for a device that reports 4 GB of memory or less) levels 1 to 6. On the real engine in Node, with each row's limits, levels 1 to 5 were built one after the other, every module with all its blocks, nothing refused. With the small row's earlier 4 gains, level 3 could not be built: channel B got one of its two gains."
+    tests: [tests/unit/sound.test.mjs]
+    notes: "Levels 6 and 7 mix more than two sources into one block, which this version's sound half does not build yet; their blocks are counted. Each limit is a value in web-audio-kit's settings table; the small row's values are a guess until such a device is measured."
+  - id: patchdeck:METER-CLIP
+    version: 1.0.0
+    level: T
+    statement: "The channel's meter says the level of what leaves the channel, and its Clip sign misses no short clip: on the real engine in Node a tone of 0.5 through the channel at 250 Hz, 2.5 kHz and 1 kHz read within 0.02 dB of its RMS (from the three bands' powers alone it read 2.9 dB low at 250 Hz, where two bands overlap). A clip of 1 ms (a tone at 0.95, +3 dB of Gain) 1600 frames before the page's next frame lit Clip although the latest reading held none, and the frame after did not."
+    tests: [tests/unit/sound.test.mjs]
+  - id: patchdeck:MASTER-LR
+    version: 1.0.0
+    level: T
+    statement: "The master's left and right meters each show their own channel: on the real engine in Node, a stereo track with a 443 Hz tone at 0.6 on the left and a 1 kHz tone at 0.15 on the right lit the left meter 0.967 and the right 0.693, each within 0.01 of the light of its channel's RMS (0.424 and 0.106). In Chromium and Firefox at level 4, with two analysed tracks playing in sync, both meters were lit (both at 0.827 in Chromium on 11 Dec 2026, the tracks being alike on both sides)."
+    tests: [tests/unit/sound.test.mjs, tests/browser/run.mjs]
+  - id: patchdeck:LEVEL-4-PATH
+    version: 1.0.0
+    level: T
+    statement: "At level 4 the whole path works with analysed tracks: in Chromium and Firefox, with two rendered tracks of 120 and 124 bpm analysed and deck B synced to deck A, each deck went through its EQ (a split), filter and channel (two gains) to the crossfader, then the master's gain and limiter to the output, as the engine's wiring showed, and Cut Low on deck A's EQ took the low band of what left its channel down by more than 10 dB (its mean power over 1.5 s; about 12 dB in Chromium and Firefox on 11 Dec 2026) while the decks stayed in sync: the tracks' clap and chord leave sound near the 250 Hz crossover, which the meter's low band still reads. A track whose analysis could not come (the browser said it cannot analyse, or its analysis failed this visit) still got its waveform, measured by the engine, and so did a track loaded while its analysis ran once that analysis failed (a worker that fell silent) or the track left the list: each had none before."
     tests: [tests/browser/run.mjs]

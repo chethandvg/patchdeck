@@ -23,3 +23,9 @@ export function setTheme(name: string): void;
 export function setControls(name: string, scope?: Element): void;
 export function setMotion(reduced: boolean): void;
 export function setTouch(on: boolean, scope?: Element): void;
+/** The light formula for canvas, in sixteen steps of level (level 0: the unlit lamp). */
+export function shade(f: number, level: number): string;
+/** A role token as a colour for canvas. */
+export function tone(name: string): string;
+/** Keeps a canvas's pixels in step with its box and the screen; clear `key` to draw again. */
+export function surface(canvas: HTMLCanvasElement): { ctx: CanvasRenderingContext2D; w: number; h: number; k: number; key: string };

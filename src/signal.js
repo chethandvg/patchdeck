@@ -10,7 +10,7 @@
 // The helpers every module shares (clamp, follow, the bands, say, the clock) live in the design
 // system and are imported from there; this file holds only what is made up.
 
-import { BANDS, BAND_NAMES, BEATS_PER_BAR, axis, bandOf, clamp, levelOf } from "@chethandvg/design-system/core.js";
+import { BAND_NAMES, BEATS_PER_BAR, axis, bandOf, clamp, levelOf } from "@chethandvg/design-system/core.js";
 
 export const COLUMNS_PER_BEAT = 24;
 
@@ -206,16 +206,4 @@ export class Shots {
       this.bands[sound.band] = Math.min(1, this.bands[sound.band] + sound.level);
     }
   }
-}
-
-/**
- * What a DJ filter knob lets through, per band. At 0.5 everything passes. Turned down it is a
- * low-pass (the high colours go first); turned up it is a high-pass (the low colours go first).
- * @param {number} v
- * @returns {Record<string, number>}
- */
-export function filterOf(v) {
-  const edge = v < 0.5 ? v * 2 : (v - 0.5) * 2; // low-pass: the cut-off, 0 to 1; high-pass: how far it has risen
-  const through = (/** @type {number} */ f) => (v < 0.5 ? clamp(0.5 + (edge - f) / 0.3) : clamp(0.5 + (f - edge) / 0.3));
-  return v === 0.5 ? { low: 1, mid: 1, high: 1 } : { low: through(BANDS.low.f), mid: through(BANDS.mid.f), high: through(BANDS.high.f) };
 }

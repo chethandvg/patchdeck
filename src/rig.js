@@ -20,10 +20,11 @@
 // A kind of module is taught to the rig with define(): its starting controls and what it does to
 // the made-up signal. Its sound half is in sound.js; its face is its element (modules/).
 
-import { BAND_NAMES, BEATS_PER_BAR, clamp, follow, gainOf, levelOf } from "@chethandvg/design-system/core.js";
+import { BANDS, BAND_NAMES, BEATS_PER_BAR, clamp, follow, gainOf, hzAt, levelOf } from "@chethandvg/design-system/core.js";
 import { TEMPO_RANGE } from "@chethandvg/design-system/units.js";
 import { widen } from "./levels.js";
-import { Deck, filterOf, makeTrack } from "./signal.js";
+import { filterPass } from "./response.js";
+import { Deck, makeTrack } from "./signal.js";
 
 /**
  * @typedef {{ low: number, mid: number, high: number }} Bands
@@ -48,9 +49,11 @@ import { Deck, filterOf, makeTrack } from "./signal.js";
  * @property {boolean} through
  * @typedef {object} SoundHalf What the rig asks of a sound engine (sound.js has it).
  * @property {(seconds: number) => void} step Once a frame, before the modules read.
- * @property {(module: Module) => void} out Writes the module's `out` from the engine.
+ * @property {(module: Module, seconds: number) => void} out Writes the module's `out` (and its other readings) from the engine.
  * @property {(module: Module) => void} push Sends the module's controls and power switch to the engine.
  * @property {(module: Module, frames: number) => void} seek Moves a deck to a place in its track, in track frames.
+ * @property {(module: Module, frames: number) => void} shift Moves a deck's place by this many track frames.
+ * @property {(module: Module) => Promise<string>} sync Sync on: resolves with what to say after the deck's name.
  */
 
 /** @type {Map<string, KindRules>} */
@@ -279,7 +282,7 @@ export class Rig extends EventTarget {
     this.beat += (seconds * this.bpm) / 60;
     this.sound?.step(seconds);
     for (const module of this.modules.values()) {
-      if (this.sound) this.sound.out(module);
+      if (this.sound) this.sound.out(module, seconds);
       else if (this.makeDeck) Object.assign(module.out, SILENT); // real decks, the sound not started yet: silence
       else {
         const input = this.sum(module.inputs, this.#input);
@@ -300,6 +303,70 @@ export class Rig extends EventTarget {
 export const rateOf = (/** @type {number} */ tempo) => 1 + (tempo - 0.5) * 2 * TEMPO_RANGE;
 export const tempoOf = (/** @type {number} */ rate) => clamp(0.5 + (rate - 1) / (2 * TEMPO_RANGE));
 
+/** How much a nudge bends a deck's speed while it is held: 4 %, half the Tempo fader's reach. */
+export const NUDGE = 0.04;
+/** How long a nudge key bends the speed when it is pressed without being held (a click from the keyboard or a screen reader), in ms. */
+export const NUDGE_TAP_MS = 250;
+
+/**
+ * A deck's speed: the Tempo fader's, bent by a nudge while one is held. With no nudge it is the
+ * fader's speed exactly (times 1 + 0), so a nudge comes back to the very same speed.
+ * @param {{ controls: Record<string, any>, bend?: number }} module
+ */
+export const deckRate = (module) => rateOf(module.controls.tempo) * (1 + (module.bend ?? 0));
+
+/**
+ * The tempo a deck plays at by its Tempo fader (a nudge left out), from its track's beat grid.
+ * @param {{ controls: Record<string, any>, deck?: any }} module
+ */
+export const tempoBpm = (module) => module.deck.track.bpm * rateOf(module.controls.tempo);
+
+/**
+ * How a deck whose track runs at `own` bpm follows another that plays at `other` bpm: its speed, and
+ * how many of its beats fall in one of the other's. Half and twice the other's tempo are taken too, so
+ * a track read at double tempo still lines up. Null when the Tempo fader cannot reach it.
+ * @param {number} own
+ * @param {number} other
+ * @returns {{ rate: number, times: number } | null}
+ */
+export function matchRate(own, other) {
+  for (const times of [1, 2, 0.5]) {
+    const rate = (other * times) / own;
+    if (Math.abs(rate - 1) <= TEMPO_RANGE) return { rate, times };
+  }
+  return null;
+}
+
+/**
+ * How far a deck must move, in its own beats, so that its beats fall on the other deck's: the short way
+ * (-0.5 to 0.5), unless that would go before `start`, the beat at which its track starts (a deck just
+ * loaded stands there): then one beat later, which lines up as well, since the beats repeat. The engine
+ * stops a move at the start of the track, so the short way back from there would leave the beats apart.
+ * `own` and `other` are the two places in beats of their grids, at the same moment, and `times` is how
+ * many of its beats fall in one of the other's (matchRate).
+ * @param {number} own
+ * @param {number} other
+ * @param {number} times
+ * @param {number} [start]
+ */
+export function phaseShift(own, other, times, start = -Infinity) {
+  const d = other * times - own;
+  const short = d - Math.round(d);
+  return own + short < start ? short + 1 : short;
+}
+
+/**
+ * The deck that `module` follows on Sync: another deck that is on and holds a track with a beat grid;
+ * one that plays and is not synced itself first.
+ * @param {Rig} rig
+ * @param {Module} module
+ * @returns {Module | null}
+ */
+export function leaderOf(rig, module) {
+  const others = [...rig.modules.values()].filter((m) => m !== module && m.type === "deck" && m.on && m.deck?.track.loaded && m.deck.track.grid);
+  return others.find((m) => m.deck.playing && !m.controls.sync) ?? others.find((m) => m.deck.playing) ?? others.find((m) => !m.controls.sync) ?? others[0] ?? null;
+}
+
 // The deck. What an element may read and call on its state, besides `controls`, `out` and `lit`:
 //   deck          the deck: track, beat, bar, left, bpm, playing, cue, seek(beat). The app gives a deck
 //                 that plays a real track (sound.js, TrackDeck); the made-up one is signal.js's Deck
@@ -313,9 +380,13 @@ export const tempoOf = (/** @type {number} */ rate) => clamp(0.5 + (rate - 1) / 
 //   clearMark(i)  empties a cue point; true if there was one
 //   loopIn(), loopOut(), loopScale(k)   the loop's start; its end and on (or off, if it was on);
 //                 its length times k. Each returns the loop (null when it was let go).
+//   bend, nudge(way)   a nudge: while way is 1 (or -1) the speed is NUDGE faster (or slower); 0 lets
+//                 go, and the speed is the Tempo fader's again, exactly (deckRate)
+//   sync(on)      Sync on or off; resolves with what to say after the deck's name
 // Marks are set on the beat where the deck has a beat grid (deck.grid), else at the exact place.
-// controls.sync holds the deck at the desk's tempo (rig.bpm) for as long as it is on; whoever moves
-// the Tempo fader by hand sets it false first.
+// controls.sync holds the deck's tempo for as long as it is on: a made-up deck at the desk's tempo
+// (rig.bpm); a deck with a real track at the tempo of the deck it follows (leaderOf; sound.js), with
+// its beats moved onto that deck's. Whoever moves the Tempo fader by hand sets it false first.
 define("deck", {
   controls: { tempo: 0.5, sync: false, keep: false },
   setup(module, rig) {
@@ -324,6 +395,20 @@ define("deck", {
     const here = () => (deck.grid ? Math.round(deck.beat) : deck.beat);
     module.cues = [null, null, null, null];
     module.loop = null;
+    module.bend = 0;
+    module.nudge = (/** @type {number} */ way) => {
+      module.bend = Math.sign(way) * NUDGE;
+      rig.sound?.push(module);
+    };
+    module.sync = async (on = !module.controls.sync) => {
+      if (!on) {
+        rig.set(module.id, "sync", false);
+        return ": Sync off";
+      }
+      if (rig.sound) return rig.sound.sync(module);
+      rig.set(module.id, "sync", true);
+      return ": Sync on";
+    };
     module.play = (on = !deck.playing) => (deck.playing = !!on);
     module.cue = () => {
       if (deck.playing) {
@@ -362,7 +447,7 @@ define("deck", {
   process(module, _input, seconds, rig) {
     const { deck, loop, controls } = module;
     if (controls.sync) controls.tempo = tempoOf(rig.bpm / deck.track.bpm);
-    deck.rate = rateOf(controls.tempo);
+    deck.rate = deckRate(module);
     deck.step(module.on ? seconds : 0);
     if (loop?.on && loop.to > loop.from && deck.beat >= loop.to) deck.seek(loop.from + ((deck.beat - loop.to) % (loop.to - loop.from)));
     send(module, module.on && module.deck.playing ? module.deck.bands : SILENT);
@@ -379,17 +464,23 @@ define("eq", {
   },
 });
 
+// The filter: one control (0.5 the middle, where the sound passes unchanged; below it a low-pass,
+// above it a high-pass) and Edge. The made-up signal passes each band as the filter passes the
+// band's centre (response.js, the engine's law).
 define("filter", {
   through: true,
   controls: { filter: 0.5, edge: 0.2 },
   process(module, input) {
-    const pass = module.on ? filterOf(module.controls.filter) : null;
-    send(module, input, (band) => (pass ? pass[band] : 1));
+    const pass = module.on ? filterPass(module.controls) : null;
+    send(module, input, (band) => (pass ? Math.min(1, pass(hzAt(BANDS[band].f))) : 1));
   },
 });
 
+// The channel: Gain (a gain control: 0.5 leaves the sound as it is, 1 is +3 dB), Level (the fader:
+// its value is the gain, so the top leaves the sound as it is) and, from level 5, Cue. `pre` is the
+// sound after Gain and before Level, `clip` is true while that goes over full scale.
 define("channel", {
-  controls: { gain: 0.5, level: 0.8, cue: false },
+  controls: { gain: 0.5, level: 1, cue: false },
   process(module, input, seconds) {
     const gain = module.on ? gainOf(module.controls.gain) : 0;
     module.clip = BAND_NAMES.some((band) => input[band] * gain > 1);

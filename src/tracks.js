@@ -28,6 +28,10 @@ import { Store } from "./store.js";
  * @property {number} size Bytes.
  * @property {string} type The file's type, as the device says it ("" if unknown).
  * @property {number | null} seconds The length, once known.
+ * @property {number | null} [bpm] Its tempo, once analysed (analysis.js); null when no steady beat was found.
+ * @property {string} [key] Its key (a short name such as "F#m"), once analysed; "" when none was found.
+ * @property {boolean} [tempoSure] The person chose its tempo among the analysis's readings (analysis.js factsOf).
+ * @property {boolean} [keySure] Its key's confidence is at least analysis.js's KEY_CONFIDENCE_MIN.
  * @property {number} added When it was added (ms since 1970), for the order of the list.
  * @property {any} [handle] A kept file handle (FileSystemFileHandle), where the browser has them.
  * @property {string} [folder] The id of the kept folder it was found in.
@@ -230,12 +234,22 @@ export class Tracks extends EventTarget {
     });
   }
 
-  /** The exact length, once known (a decoded track). @param {string} id @param {number} seconds */
-  async setSeconds(id, seconds) {
+  /**
+   * Facts about a track once they are known, kept with it: its exact length (a decoded track), its
+   * tempo and key (its analysis).
+   * @param {string} id
+   * @param {Partial<Entry>} facts
+   */
+  async note(id, facts) {
     const e = this.list.get(id);
-    if (!e || e.seconds === seconds) return;
-    await this.#keep({ ...e, seconds });
-    this.#changed("length");
+    if (!e || Object.entries(facts).every(([k, v]) => e[/** @type {keyof Entry} */ (k)] === v)) return;
+    await this.#keep({ ...e, ...facts });
+    this.#changed("facts");
+  }
+
+  /** The exact length, once known (a decoded track). @param {string} id @param {number} seconds */
+  setSeconds(id, seconds) {
+    return this.note(id, { seconds });
   }
 
   /**
@@ -245,8 +259,9 @@ export class Tracks extends EventTarget {
   async remove(ids) {
     // kept first: what the list shows is what is kept. While a folder is kept, a later read of it must
     // not bring the track back, so its fingerprint is remembered (without a kept folder nothing can).
+    // Its analysis goes with it: added again, a track is analysed again.
     const remember = this.folders.length ? ids.filter((id) => this.list.has(id)) : [];
-    await Promise.all([this.store.remove("tracks", ids), remember.length && this.store.putAll("removed", remember.map((id) => [id, id]))]);
+    await Promise.all([this.store.remove("tracks", ids), this.store.remove("analysis", ids), remember.length && this.store.putAll("removed", remember.map((id) => [id, id]))]);
     for (const id of ids) {
       this.list.delete(id);
       this.files.delete(id);
@@ -255,9 +270,9 @@ export class Tracks extends EventTarget {
     this.#changed("remove");
   }
 
-  /** Takes every track off the list, and forgets the kept folders. Nothing is done to any file. */
+  /** Takes every track off the list (and their analyses), and forgets the kept folders. Nothing is done to any file. */
   async clear() {
-    await Promise.all(["tracks", "folders", "removed"].map((s) => this.store.clear(/** @type {any} */ (s))));
+    await Promise.all(["tracks", "folders", "removed", "analysis"].map((s) => this.store.clear(/** @type {any} */ (s))));
     this.list.clear();
     this.files.clear();
     this.folders = [];

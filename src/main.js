@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
 // The page: one rig (the single truth of the desk), its modules on one stage, the track list, and
-// the sound, which starts with one tap. Levels 1 and 2 of setups.js.
+// the sound, which starts with one tap. Levels 1 to 4 of setups.js.
 //   ?demo   the desk runs on the made-up signal, with no sound (pictures, a machine without sound)
 //   ?all    what is off screen keeps drawing (pictures of the whole page)
 
@@ -13,10 +13,13 @@ import { announce, clock, drive, release, setControls, setMotion, setTheme, setT
 import { Engine, PROCESSOR_URL, compileEngine } from "@chethandvg/web-audio-kit/host.js";
 import { decodeFile, soundFormat } from "@chethandvg/web-audio-kit/decode.js";
 import { mp4Header } from "@chethandvg/web-audio-kit/mp4.js";
-import { askLastingStorage, canPlay, capabilities, deckRoom, deckShare, deviceSettings, engineLimits, fitsMemory, headerSound, playsType, screenAwake, soundOf, startFromTap, watchSound } from "./device.js";
-import { formOf, wholeHands } from "./forms.js";
+import { ANALYSIS_RATE, Analyses, factsOf, fitsAnalysis } from "./analysis.js";
+import { askLastingStorage, canAnalyse, canPlay, capabilities, decoderAt, deckRoom, deckShare, deviceSettings, engineLimits, fitsMemory, headerSound, playsType, screenAwake, soundOf, startFromTap, watchSound } from "./device.js";
+import { formOf, stacks, wholeHands } from "./forms.js";
+import { pageReader, workerReader } from "./reader.js";
 import "./modules/deck.js";
 import "./modules/mixer.js";
+import "./modules/strip.js";
 import { Rig } from "./rig.js";
 import { setupOf } from "./setups.js";
 import { Sound, TrackDeck } from "./sound.js";
@@ -35,7 +38,7 @@ const status = $("status");
 const store = new Store();
 const row = deviceSettings();
 const caps = capabilities();
-const LEVELS = [1, 2];
+const LEVELS = [1, 2, 3, 4];
 
 // --- the rig: the single truth of the desk ------------------------------------------------------
 const rig = new Rig(undefined, demo ? {} : { makeDeck: (module, r) => new TrackDeck(module, r) });
@@ -77,13 +80,21 @@ rig.addEventListener("change", decksChanged);
 rig.addEventListener("transport", decksChanged);
 
 /** @param {number} level */
-function useLevel(level) {
-  const setup = setupOf(level);
+const useLevel = (level) => useSetup(setupOf(level), level);
+
+/**
+ * Puts a setup on the desk (a level's, or another one: the tests use it).
+ * @param {{ skill?: string, modules: any[] }} setup
+ * @param {number} level The level whose layout the desk takes.
+ */
+function useSetup(setup, level) {
   rig.load(setup);
   desk.dataset.level = String(level);
-  $("skill").textContent = setup.skill;
+  desk.toggleAttribute("data-strips", setup.modules.some((m) => m.type === "channel")); // the mixer holds the channel strips
+  $("skill").textContent = setup.skill ?? "";
   list.decks = decksOf();
   decksChanged();
+  fit(); // the desk's form and arrangement follow what it holds
 }
 
 // --- the sound: one tap starts it ---------------------------------------------------------------
@@ -150,9 +161,57 @@ $("start").addEventListener("click", () => {
   else startSound().catch(() => {});
 });
 
-// --- the track list -----------------------------------------------------------------------------
+// --- the track list, and each track's analysis (analysis.js) ----------------------------------------
 const tracks = new Tracks(store);
+/** A file's bytes (and its hash when asked), read off the page where a worker can be used (reader.js): loading and analysing both read through it. */
+const readFile = caps.moduleWorker ? workerReader(() => new Worker(new URL("./read.worker.js", import.meta.url), { type: "module" })) : pageReader;
+const analyses = new Analyses(store, {
+  able: canAnalyse(caps),
+  maxSeconds: row.analysisSeconds,
+  stallSeconds: row.analysisStallSeconds,
+  decoder: () => decoderAt(ANALYSIS_RATE),
+  worker: () => new Worker(new URL("./analyse.worker.js", import.meta.url), { type: "module" }),
+  read: readFile,
+});
+list.analyses = analyses;
 list.tracks = tracks;
+
+/**
+ * Every track of the list whose file is at hand and that has no analysis yet is analysed, one after the
+ * other, once its length is known (from its header, or once it is decoded) and its analysis fits this
+ * device (fitsAnalysis: no longer than a deck holds, within the analysis memory of the settings table).
+ */
+function analyseNew() {
+  for (const [id, entry] of tracks.list) {
+    const file = tracks.files.get(id);
+    if (file && analyses.state(id) === undefined && fitsMemory(file, row) && fitsAnalysis(entry.seconds, file.size, row)) analyses.want(id, file);
+  }
+}
+tracks.addEventListener("change", (/** @type {CustomEvent} */ e) => {
+  if (e.detail.what === "remove") analyses.forget([...analyses.known()].filter((id) => !tracks.list.has(id)));
+  analyseNew();
+});
+analyses.addEventListener("change", async (/** @type {CustomEvent} */ e) => {
+  const { id, what } = e.detail;
+  if ((what === "state" && analyses.state(id) === "done") || what === "tempo") {
+    const a = await analyses.get(id);
+    if (a) {
+      sound?.analysed(id, a);
+      await tracks.note(id, factsOf(a)); // the list says what the deck says, also on later visits
+    }
+  }
+  list.render();
+});
+// A deck's Tempo reading: the person chose one of the readings its analysis offers.
+desk.addEventListener("pd-tempo", (/** @type {CustomEvent} */ e) => analyses.choose(e.detail.track, e.detail.index).catch((err) => console.warn("Patchdeck: the tempo was not kept:", err)));
+
+/**
+ * A file's bytes decoded at the engine's rate: the browser's decoder, then our own readers (AIFF, Apple
+ * Lossless), which refuse a sound larger than a deck's room before they ask for its memory.
+ * @param {Sound} s
+ * @param {{ bytes: ArrayBuffer }} read What readFile gave; its bytes move to the reader.
+ */
+const decodeRead = (s, read) => decodeFile(s.ctx, read.bytes, { maxSamples: deckRoom(row, s.ctx.sampleRate), transfer: true });
 
 list.addEventListener("pd-load", async (/** @type {CustomEvent} */ e) => {
   const { id, deck: deckId } = e.detail;
@@ -178,11 +237,14 @@ list.addEventListener("pd-load", async (/** @type {CustomEvent} */ e) => {
     let decoded;
     /** @type {{ name: string, type: string | null } | null} */
     let kind = null;
+    // the whole file's hash only to compare with a kept analysis (a second copy of a large file otherwise)
+    const kept = analyses.state(id) === "done";
+    let hash = "";
     try {
-      const bytes = await file.arrayBuffer();
-      kind = soundFormat(bytes); // named now: the bytes then move to the kit's reader, not copied
-      // the browser's decoder, then our own readers (AIFF, Apple Lossless), which refuse a sound larger than a deck's room before they ask for its memory
-      decoded = await decodeFile(s.ctx, bytes, { maxSamples: deckRoom(row, rate), transfer: true });
+      const read = await readFile(file, kept);
+      hash = read.hash;
+      kind = soundFormat(read.bytes); // named now: the bytes then move to the kit's reader, not copied
+      decoded = await decodeRead(s, read);
     } catch (err) {
       if (outOfMemory(err)) return list.tell(`“${entry.name}” is too large for this device's memory. It was not loaded.`);
       if (err?.name === "TooLongError") return fits({ frames: err.frames, rate: err.rate, channels: err.channels });
@@ -190,7 +252,15 @@ list.addEventListener("pd-load", async (/** @type {CustomEvent} */ e) => {
     }
     hooks.via = decoded.via;
     if (!fits(soundOf(decoded))) return;
-    const { seconds } = await s.load(module, decoded, { id, title: entry.name.replace(/\.[^.]+$/, "") });
+    // Its analysis, if it has one and it was made from this very file; else, if it fits this device and
+    // can come (the browser analyses, it did not fail this visit), it is asked for once the deck has the
+    // track (so the two reads and decodes do not overlap), before the tracks waiting, and arrives later.
+    // Only a track whose analysis cannot come has the engine measure its overview meanwhile.
+    const analysis = (kept && (await analyses.check(id, hash))) || null;
+    const coming = !analysis && analyses.can(id) && fitsAnalysis(decoded.channels[0].length / decoded.sampleRate, file.size, row);
+    const { seconds } = await s.load(module, decoded, { id, title: entry.name.replace(/\.[^.]+$/, "") }, analysis, coming);
+    // also when it came meanwhile; null: it will not come, and the engine measures the waveform from the file read again
+    if (coming) analyses.want(id, file, true).then((a) => s.analysed(id, a, async () => decodeRead(s, await readFile(file, false)))).catch((err) => console.warn("Patchdeck: the waveform was not measured:", err));
     await tracks.setSeconds(id, seconds);
     list.tell(`“${entry.name}” is on deck ${letter}.`);
     status.textContent = "Sound on.";
@@ -199,11 +269,16 @@ list.addEventListener("pd-load", async (/** @type {CustomEvent} */ e) => {
   }
 });
 
-// --- the four forms: phone, laptop, long, tall (forms.js), from the page's box ---------------------
+// --- the four forms: phone, laptop, long, tall (forms.js), from the page's box and what the desk holds;
+// a laptop desk too narrow for its decks beside the mixer stacks them (data-stack) ------------------
 function fit() {
-  const form = formOf(document.documentElement.clientWidth, window.innerHeight);
-  if (app.dataset.form === form) return;
+  const w = document.documentElement.clientWidth;
+  const strips = desk.hasAttribute("data-strips");
+  const form = formOf(w, window.innerHeight, strips);
+  const stack = stacks(form, w, { decks: decksOf().length, strips });
+  if (app.dataset.form === form && app.hasAttribute("data-stack") === stack) return;
   app.dataset.form = form;
+  app.toggleAttribute("data-stack", stack);
   setTouch(wholeHands(form));
   desk.lay();
 }
@@ -269,8 +344,10 @@ if (demo) {
   status.textContent = "This browser cannot run the sound engine (it has no audio worklet). The track list still works.";
 }
 
-// --- the list comes back; lasting storage ---------------------------------------------------------
+// --- the list comes back, with the analyses kept; lasting storage ---------------------------------
+await analyses.open();
 await tracks.open();
+analyseNew();
 if (tracks.list.size) askLastingStorage();
 tracks.addEventListener("change", (/** @type {CustomEvent} */ e) => e.detail.what === "add" && askLastingStorage());
 
@@ -308,4 +385,4 @@ if (caps.serviceWorker && import.meta.env.PROD) {
   });
 }
 
-Object.assign(hooks, { tracks, list, row, caps, awake, startSound, ready: true });
+Object.assign(hooks, { tracks, analyses, list, row, caps, awake, startSound, useSetup, ready: true });

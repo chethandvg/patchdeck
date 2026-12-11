@@ -4,8 +4,9 @@
 // The whole-track overview: the light of the low, mid and high band, a few dozen times a second,
 // for the deck's whole-track bar. It is measured by the sound engine itself, on a second instance
 // of it on the page, so the overview uses the same three-band split as every meter and light
-// (mixing-core's, one split used everywhere). The work is done in slices, so the page stays
-// responsive while a track is read.
+// (mixing-core's, one split used everywhere). The work is done in slices (the track going into the
+// engine, then the measuring), so the page stays responsive while a track is read. A track whose
+// analysis is on its way does without it: the analysis's peaks draw the bar (sound.js).
 
 import { CHUNK_SAMPLES, CONTROLS, READING_STRIDE } from "@chethandvg/web-audio-kit/table.js";
 import { pcm16 } from "@chethandvg/web-audio-kit/host.js";
@@ -36,12 +37,19 @@ export async function overview(module, { sampleRate, channels }, { perSecond = O
   const n = ch.length;
   const frames = ch[0].length;
   const x = /** @type {any} */ ((await WebAssembly.instantiate(module, {})).exports);
-  if (!x.eng_init(sampleRate, 1, 0, 0, 0, 0, 0, frames * n) || !x.eng_load(DECK, frames, n, sampleRate)) throw new Error("the engine cannot measure this track");
+  if (!x.eng_init(sampleRate, 1, 0, 0, 0, 0, 0, 0, frames * n) || !x.eng_load(DECK, frames, n, sampleRate)) throw new Error("the engine cannot measure this track");
   const per = Math.floor(CHUNK_SAMPLES / n);
+  let t = now();
+  const breathe = async () => {
+    if (now() - t <= sliceMs) return;
+    await pause();
+    t = now();
+  };
   for (let start = 0; start < frames; start += per) {
     const part = pcm16(ch, start, Math.min(per, frames - start));
     new Int16Array(x.memory.buffer, x.eng_chunk_ptr(), part.length).set(part); // a fresh view: memory may have grown
     if (!x.eng_append(DECK, part.length / n)) throw new Error("the engine refused a piece of the track");
+    await breathe(); // in slices too: in one stretch, a long track held up the page
   }
   const event = (/** @type {number} */ block, /** @type {string} */ control, /** @type {number} */ value) => x.eng_event(0, block, CONTROLS[control].id, value);
   event(DECK, "present", 1);
@@ -51,7 +59,6 @@ export async function overview(module, { sampleRate, channels }, { perSecond = O
   const out = { columns, low: new Float32Array(columns), mid: new Float32Array(columns), high: new Float32Array(columns) };
   const hop = sampleRate / perSecond;
   let done = 0; // frames rendered
-  let t = now();
   for (let i = 0; i < columns; i += 1) {
     const end = Math.min(frames, Math.round((i + 1) * hop));
     while (done < end) {
@@ -64,10 +71,7 @@ export async function overview(module, { sampleRate, channels }, { perSecond = O
     out.low[i] = lightOfLevel(r[0]);
     out.mid[i] = lightOfLevel(r[1]);
     out.high[i] = lightOfLevel(r[2]);
-    if (now() - t > sliceMs) {
-      await pause();
-      t = now();
-    }
+    await breathe();
   }
   return out;
 }

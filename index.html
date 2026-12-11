@@ -20,7 +20,7 @@
   <div class="pd" id="app">
     <header class="pd-top dj-shell">
       <h1 class="pd-name">Patchdeck</h1>
-      <dj-choice id="level" label="Level" options="1:1 Play|2:2 Blend"></dj-choice>
+      <dj-choice id="level" label="Level" options="1:1 Play|2:2 Blend|3:3 Shape|4:4 Match"></dj-choice>
       <p class="pd-skill" id="skill"></p>
       <div class="pd-go">
         <dj-button id="start" label="Start sound" size="l" lamp></dj-button>
@@ -44,9 +44,19 @@
     <main class="pd-main">
       <dj-stage id="desk" class="pd-desk" cables role="region" aria-label="The desk">
         <dj-deck module="deck:A"></dj-deck>
+        <div class="pd-strip" data-deck="A">
+          <dj-eq module="eq:A"></dj-eq>
+          <dj-filter module="filter:A"></dj-filter>
+          <dj-channel module="ch:A"></dj-channel>
+        </div>
         <div class="pd-mix">
           <dj-crossfader module="cross"></dj-crossfader>
           <dj-master module="master"></dj-master>
+        </div>
+        <div class="pd-strip" data-deck="B">
+          <dj-eq module="eq:B"></dj-eq>
+          <dj-filter module="filter:B"></dj-filter>
+          <dj-channel module="ch:B"></dj-channel>
         </div>
         <dj-deck module="deck:B"></dj-deck>
       </dj-stage>

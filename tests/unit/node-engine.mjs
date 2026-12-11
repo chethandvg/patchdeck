@@ -6,8 +6,8 @@
 // real time, sends readings 60 times a second of sound, and keeps every output sample (left
 // channel) so that a test can look for clicks.
 import { readFileSync } from 'node:fs';
-import { CHUNK_SAMPLES, CONTROLS, DEFAULT_LIMITS, KINDS, READING_STRIDE } from '@chethandvg/web-audio-kit/table.js';
-import { pcm16 } from '@chethandvg/web-audio-kit/host.js';
+import { CHUNK_SAMPLES, CONTROLS, DEFAULT_LIMITS, KINDS } from '@chethandvg/web-audio-kit/table.js';
+import { Engine, Peaks, pcm16 } from '@chethandvg/web-audio-kit/host.js';
 
 const WASM = new URL('../../node_modules/@chethandvg/web-audio-kit/pkg/web-audio-kit.wasm', import.meta.url);
 const NAMES = Object.keys(KINDS);
@@ -24,7 +24,7 @@ export class NodeEngine {
   static async create(wasm, { sampleRate = 48000, limits = DEFAULT_LIMITS } = {}) {
     const x = /** @type {any} */ ((await WebAssembly.instantiate(wasm.module, {})).exports);
     const l = limits;
-    if (!x.eng_init(sampleRate, l.decks, l.tones, l.gains, l.splits, l.crossfaders, l.limiters, l.trackSamples)) throw new Error('engine refused its setup');
+    if (!x.eng_init(sampleRate, l.decks, l.tones, l.gains, l.splits, l.crossfaders, l.limiters, l.filters, l.trackSamples)) throw new Error('engine refused its setup');
     return new NodeEngine(x, sampleRate);
   }
 
@@ -36,6 +36,7 @@ export class NodeEngine {
     /** @type {Map<string, Set<Function>>} */
     this.listeners = new Map();
     this.last = null;
+    this.peaks = new Peaks();
     this.out = [];
     this.acc = 0;
     this.every = sampleRate / 60;
@@ -68,6 +69,7 @@ export class NodeEngine {
       if (this.acc >= this.every) {
         this.acc -= this.every;
         this.last = new Float64Array(x.memory.buffer, x.eng_readings(), x.eng_readings_len()).slice();
+        this.peaks.add(this.last);
         for (const fn of this.listeners.get('r') ?? []) fn({ type: 'r', v: this.last });
       }
     }
@@ -98,12 +100,10 @@ export class NodeEngine {
     return () => this.listeners.get(type).delete(fn);
   }
 
-  reading(block) {
-    const v = this.last;
-    if (!v) return null;
-    const o = 1 + READING_STRIDE * block;
-    return { frame: v[0], low: v[o], mid: v[o + 1], high: v[o + 2], position: v[o + 3] };
-  }
+  /** The page's host's own: a block's latest reading, and its largest peak and band levels since this was last asked for. */
+  reading = Engine.prototype.reading;
+  peak = Engine.prototype.peak;
+  mean = Engine.prototype.mean;
 
   /** Loads a track at once (the page's Engine paces it in chunks; here nothing else runs meanwhile). */
   async load(block, { sampleRate, channels }) {

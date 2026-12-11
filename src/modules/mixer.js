@@ -5,8 +5,9 @@
 // Each shows its kind from rig.js and sets its controls; the sound is the engine's (sound.js).
 //   <dj-crossfader module="cross">  A to B, a flat fader; Curve: smooth or sharp
 //   <dj-master module="master">     Level (a gain control in decibels, knob or slider as the person
-//                                   chose), the meter of what everyone hears, the Limiter switch whose
-//                                   lamp is full while the limiter holds the sound down, and for a second after
+//                                   chose), the left and right meters of what everyone hears with their
+//                                   peak marks, the Limiter switch whose lamp is full while the limiter
+//                                   holds the sound down, and for a second after
 
 import { DjModule, follow, levelOf, say } from "@chethandvg/design-system";
 import "./mixer.css";
@@ -54,7 +55,7 @@ class DjMaster extends DjModule {
 
   build() {
     return `<div class="ms"><dj-knob name="level" label="Level" scale="gain" bands="all" detent></dj-knob>
-      <dj-meter name="meter" label="Master meter: low, mid and high band"></dj-meter>${this.caption}
+      <dj-meter name="meter" sides label="Master meters: left and right"></dj-meter>${this.caption}
       <dj-button name="limit" label="Limiter" toggle lamp></dj-button></div>`;
   }
 
@@ -67,8 +68,9 @@ class DjMaster extends DjModule {
   draw(dt) {
     const { state, parts: p } = this;
     p.level.glow(state.lit, this.gate("level"));
-    // The number is the engine's measured level (RMS, decibels under full scale); on the demo desk, the made-up one.
-    p.meter.show(state.lit, dt, false, state.rms ?? levelOf(state.lit));
+    // The number is the engine's measured level (RMS, decibels under full scale), the two columns its left and
+    // right channel (lit as the bands are); on the demo desk, the made-up level in both.
+    p.meter.show(state.lit, dt, false, state.rms ?? levelOf(state.lit), state.lr);
     // The lamp is held after the limiter last worked and then goes out slowly, as the meter's Clip sign
     // does: with a limiter that works on every kick it would otherwise blink with the beat.
     this.limitHeld = state.controls.limit && state.limiting ? LIMIT_HOLD : (this.limitHeld ?? 0) - dt;

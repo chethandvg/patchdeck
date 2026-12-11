@@ -36,15 +36,17 @@ export const WIDE_RISE = 0.12;
  * @typedef {{ low: number, mid: number, high: number }} Bands
  */
 export function widen(module, out, seconds) {
+  // `out` is the level over every reading since the last frame (sound.js, out), so a slow frame (a busy
+  // page; headless Firefox drew 8 to 27 frames a second) sees all of the sound and short beats do not
+  // alias into a slow swing. A rise still takes at most a 60 Hz frame's time and a fall the whole frame:
+  // one long rising step would overshoot, and with the frame's mean this keeps a wide light at 10 to 30
+  // frames a second about as calm as at 60 (tests/unit/app.test.mjs).
+  const up = Math.min(seconds, WIDE_FRAME);
   for (const band of BAND_NAMES) {
-    module.wideIn[band] = follow(module.wideIn[band], out[band], seconds, 0.4, WIDE_RISE);
-    module.wide[band] = follow(module.wide[band], module.wideIn[band], seconds, 0.4, WIDE_RISE);
+    module.wideIn[band] = follow(module.wideIn[band], out[band], out[band] > module.wideIn[band] ? up : seconds, 0.4, WIDE_RISE);
+    module.wide[band] = follow(module.wide[band], module.wideIn[band], module.wideIn[band] > module.wide[band] ? up : seconds, 0.4, WIDE_RISE);
   }
 }
 
-/**
- * The overall RMS level of three band levels. The three bands of the split add back to the whole
- * sound, and they hardly overlap, so their powers add.
- * @param {{ low: number, mid: number, high: number }} r
- */
-export const totalOf = (r) => Math.sqrt(r.low * r.low + r.mid * r.mid + r.high * r.high);
+/** The most time one frame's rise of a wide light takes: a frame of a 60 Hz screen (see widen). */
+export const WIDE_FRAME = 1 / 60;

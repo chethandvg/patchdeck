@@ -7,6 +7,7 @@
 // module what this browser can do. It sends "pd-load" { id, deck } and leaves the loading to the page.
 
 import { announce, say } from "@chethandvg/design-system";
+import { sayFacts } from "./analysis.js";
 import { MUSIC_EXTENSIONS, capabilities } from "./device.js";
 import { filesOfEntry } from "./tracks.js";
 
@@ -24,6 +25,8 @@ export class PdTracks extends HTMLElement {
   /** @type {Map<string, string[]>} track id -> letters of the decks that hold it */
   #onDeck = new Map();
   #armed = 0; // the "Remove all" key waits for a second press until this time
+  /** @type {import("./analysis.js").Analyses | null} each track's analysis: its row says how far it is */
+  analyses = null;
   /** @type {Record<string, any>} */
   parts = {};
   caps = capabilities();
@@ -138,7 +141,7 @@ export class PdTracks extends HTMLElement {
         li = document.createElement("li");
         li.dataset.id = e.id;
         // the box's label is its target: as large as every other target (--dj-target), the box drawn inside it
-        li.innerHTML = `<label class="pd-tr-box"><input type="checkbox" aria-label="Choose ${esc(e.name)}"></label><span class="pd-tr-name"></span><span class="pd-tr-len"></span><span class="pd-tr-state"></span>`;
+        li.innerHTML = `<label class="pd-tr-box"><input type="checkbox" aria-label="Choose ${esc(e.name)}"></label><span class="pd-tr-name"></span><span class="pd-tr-len"></span><span class="pd-tr-beat"></span><span class="pd-tr-state"></span>`;
       }
       this.#fill(li, e);
       if (li !== before) p.list.insertBefore(li, before);
@@ -162,6 +165,14 @@ export class PdTracks extends HTMLElement {
     const state = decks.length ? `On deck ${decks.join(" and ")}` : { ready: "", kept: "Kept: asks to read it again", folder: "In a kept folder", refused: "Its folder was not opened: use the folder again, or pick the file", missing: e.folder ? "Not found in its folder: pick the file again" : "Pick the file again to play it" }[status];
     /** @type {HTMLElement} */ (li.querySelector(".pd-tr-name")).textContent = e.name;
     /** @type {HTMLElement} */ (li.querySelector(".pd-tr-len")).textContent = e.seconds == null ? "" : say.time(e.seconds);
+    // its tempo and key once analysed (analysis.js), or how far its analysis is
+    const a = this.analyses;
+    const done = e.bpm !== undefined ? sayFacts(e) : ""; // in the deck's words: a tempo not chosen is "as analysed", a weak key "uncertain"
+    const share = a?.progress.get(e.id);
+    // the share counts the peaks; the tempo and the key, the longest step, come after them and give no share
+    const running = share !== undefined && share >= 1 ? "Finding the tempo and key…" : `Being analysed${share ? ` (${Math.round(share * 100)} %)` : ""}`;
+    const doing = { running, queued: "Waiting to be analysed", failed: "Could not be analysed", done: "" }[a?.state(e.id) ?? "done"];
+    /** @type {HTMLElement} */ (li.querySelector(".pd-tr-beat")).textContent = done || doing;
     /** @type {HTMLElement} */ (li.querySelector(".pd-tr-state")).textContent = state;
     li.dataset.status = status;
     const pick = status === "missing" || status === "refused";

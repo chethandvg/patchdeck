@@ -13,15 +13,21 @@ export const WIDE = 80;
 /** Frames the browser must show while it is measured. Every frame shown is read, so a slow browser is measured as it looks. */
 export const MIN_FRAMES = 20;
 
+/** The close-up waveform is read in stripes this many px across, each one light longer than WIDE. */
+export const STRIPE = 96;
+
 /**
  * Every light of the desk, frame by frame for `seconds`: each lamp, slot, halo and cable strand (the
- * relative luminance of its colour laid over the unlit lamp, from its --lv), and each pixel of the
- * master's meter (on a 3 px grid). For each: how far its luminance moved, and the most flashes in
- * any one second.
+ * relative luminance of its colour laid over the unlit lamp, from its --lv), each pixel of every
+ * meter (the channels' and the master's, on a 3 px grid), each close-up waveform as stripes STRIPE px
+ * across (each stripe's mean luminance over the well behind it: a display that scrolls by is wider than
+ * 80 px, so its brightness must move by less than a tenth; its slots are small marks and may follow the
+ * music), and each pass strip of an EQ or a filter as its three band groups, each one light of its width.
+ * For each: how far its luminance moved, and the most flashes in any one second.
  * @param {import('playwright').Page} page
  * @param {number} seconds
  */
-export const lightsOver = (page, seconds) => page.evaluate(async (secs) => {
+export const lightsOver = (page, seconds) => page.evaluate(async ([secs, STRIPE]) => {
   const paint = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   const lin = (c) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
   const lumOf = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
@@ -61,24 +67,58 @@ export const lightsOver = (page, seconds) => page.evaluate(async (secs) => {
     const name = cable ? `cable ${cable.getAttribute('from')} to ${cable.getAttribute('to')}` : `${node.closest('[module]')?.getAttribute('module')} ${node.closest('[name]')?.getAttribute('name') ?? ''}`;
     return { node, name, f: getComputedStyle(node).getPropertyValue('--f').trim() || '0', long: Math.max(r.width, r.height), area: stroke || r.width * r.height, ys: [] };
   });
-  const meter = stage.querySelector('dj-meter canvas');
-  const mctx = meter?.getContext('2d');
-  const scale = meter ? meter.width / meter.getBoundingClientRect().width : 1;
-  const grid = [];
-  if (meter) for (let y = 1; y < meter.height; y += 3) for (let x = 1; x < meter.width; x += 3) grid.push(y * meter.width + x);
-  const pixels = grid.map(() => []);
-  const back = meter ? colourLum(getComputedStyle(meter.parentElement).backgroundColor) : 0; // what shows through the meter's gaps
+  // every meter's pixels (the channels' and the master's), on a 3 px grid of each
+  const meters = [...stage.querySelectorAll('dj-meter canvas')].filter((c) => c.getClientRects().length && c.width).map((canvas) => {
+    const grid = [];
+    for (let y = 1; y < canvas.height; y += 3) for (let x = 1; x < canvas.width; x += 3) grid.push(y * canvas.width + x);
+    const scale = canvas.width / canvas.getBoundingClientRect().width;
+    return { canvas, ctx: canvas.getContext('2d'), grid, pixels: grid.map(() => []), cell: (3 / scale) ** 2, back: colourLum(getComputedStyle(canvas.parentElement).backgroundColor) }; // back: what shows through the gaps
+  });
+  const LIN = Float64Array.from({ length: 256 }, (_, c) => lin(c));
+  const axis = (hz) => Math.log(hz / 20) / Math.log(1000);
+  /** A canvas read in stripes (their edges as shares of its width), each stripe one light: its mean luminance over what lies behind. */
+  const striped = (canvas, edges, name) => {
+    let el = canvas.parentElement;
+    let bg = 'rgba(0, 0, 0, 0)';
+    while (el && /^(rgba\(0, 0, 0, 0\)|transparent)$/.test((bg = getComputedStyle(el).backgroundColor))) el = el.parentElement;
+    const box = canvas.getBoundingClientRect();
+    const n = edges.length - 1;
+    return { canvas, ctx: canvas.getContext('2d'), behind: colourLum(bg), edges, stripes: Array.from({ length: n }, (_, i) => ({ name: `${name}, stripe ${i + 1} of ${n}`, long: box.width * (edges[i + 1] - edges[i]), area: box.width * (edges[i + 1] - edges[i]) * box.height, ys: [] })) };
+  };
+  const shown = (sel) => [...stage.querySelectorAll(sel)].filter((c) => c.getClientRects().length && c.width);
+  // a close-up waveform in stripes STRIPE px across; a pass strip of the EQ or the filter in its three band groups
+  const waves = shown('dj-wave[mode="close"] canvas').map((canvas) => {
+    const n = Math.max(1, Math.floor(canvas.getBoundingClientRect().width / STRIPE));
+    return striped(canvas, Array.from({ length: n + 1 }, (_, i) => i / n), `${canvas.closest('[module]')?.getAttribute('module')} waveform`);
+  });
+  const passes = shown('pd-pass canvas').map((canvas) => striped(canvas, [0, axis(250), axis(2500), 1], `${canvas.closest('[module]')?.getAttribute('module')} pass strip (low, mid, high)`));
   const times = [];
   const t0 = performance.now();
   await new Promise((done) => {
     const frame = (now) => {
       times.push(now - t0);
       for (const l of lights) l.ys.push(shade(l.f, parseFloat(getComputedStyle(l.node).getPropertyValue('--lv')) || 0));
-      if (mctx) {
-        const d = mctx.getImageData(0, 0, meter.width, meter.height).data;
-        grid.forEach((i, j) => {
+      for (const w of [...waves, ...passes]) {
+        const { width, height } = w.canvas;
+        const d = w.ctx.getImageData(0, 0, width, height).data;
+        const n = w.stripes.length;
+        const [sums, counts] = [new Float64Array(n), new Float64Array(n)];
+        for (let y = 0; y < height; y += 2) {
+          for (let x = 0, s = 0; x < width; x += 2) {
+            while (s < n - 1 && x >= w.edges[s + 1] * width) s += 1;
+            const i = (y * width + x) * 4;
+            const a = d[i + 3] / 255;
+            sums[s] += a * (0.2126 * LIN[d[i]] + 0.7152 * LIN[d[i + 1]] + 0.0722 * LIN[d[i + 2]]) + (1 - a) * w.behind;
+            counts[s] += 1;
+          }
+        }
+        w.stripes.forEach((stripe, s) => stripe.ys.push(sums[s] / counts[s]));
+      }
+      for (const m of meters) {
+        const d = m.ctx.getImageData(0, 0, m.canvas.width, m.canvas.height).data;
+        m.grid.forEach((i, j) => {
           const a = d[i * 4 + 3] / 255;
-          pixels[j].push(a * lumOf([d[i * 4], d[i * 4 + 1], d[i * 4 + 2]]) + (1 - a) * back);
+          m.pixels[j].push(a * lumOf([d[i * 4], d[i * 4 + 1], d[i * 4 + 2]]) + (1 - a) * m.back);
         });
       }
       if (now - t0 < secs * 1000) requestAnimationFrame(frame);
@@ -107,10 +147,20 @@ export const lightsOver = (page, seconds) => page.evaluate(async (secs) => {
   return {
     seconds: secs,
     frames: times.length,
-    lights: lights.map((l) => ({ name: l.name, long: Math.round(l.long), area: Math.round(l.area), swing: +swing(l.ys).toFixed(3), flashes: flashes(l.ys) })),
-    meter: { pixels: grid.length, cell: (3 / scale) ** 2, fast: pixels.filter((ys) => flashes(ys) > 3).length, most: Math.max(0, ...pixels.map(flashes)) },
+    lights: [...lights, ...[...waves, ...passes].flatMap((w) => w.stripes)].map((l) => ({ name: l.name, long: Math.round(l.long), area: Math.round(l.area), swing: +swing(l.ys).toFixed(3), flashes: flashes(l.ys) })),
+    // every meter's pixels: how many, how many flash more than three times a second, and the area they cover
+    meter: meters.reduce(
+      (all, m) => {
+        const counts = m.pixels.map(flashes);
+        const fast = counts.filter((c) => c > 3).length;
+        return { meters: all.meters + 1, pixels: all.pixels + m.grid.length, fast: all.fast + fast, area: all.area + fast * m.cell, most: Math.max(all.most, ...counts) };
+      },
+      { meters: 0, pixels: 0, fast: 0, area: 0, most: 0 },
+    ),
+    waves: waves.map((w) => w.stripes.length),
+    passes: passes.length,
   };
-}, seconds);
+}, [seconds, STRIPE]);
 
 /**
  * Whether a measurement keeps the limits: no light longer than WIDE px moves its luminance by 0.1 or
@@ -121,11 +171,11 @@ export function judge(m) {
   const wide = m.lights.filter((l) => l.long > WIDE);
   const loud = wide.filter((l) => l.swing >= 0.1);
   const fast = m.lights.filter((l) => l.flashes > 3);
-  const area = fast.reduce((a, l) => a + l.area, 0) + m.meter.fast * m.meter.cell;
+  const area = fast.reduce((a, l) => a + l.area, 0) + m.meter.area;
   const top = (list) => list.reduce((a, l) => (l.swing > a.swing ? l : a), { name: 'none', swing: 0 });
   const [widest, any] = [top(wide), top(m.lights)];
   return {
     ok: loud.length === 0 && area < FLASH_AREA && m.frames >= MIN_FRAMES,
-    detail: `${m.frames} frames (${Math.round(m.frames / m.seconds)} a second), ${m.lights.length} lights; ${wide.length} longer than ${WIDE} px, the most any moved: ${widest.swing.toFixed(3)} (${widest.name})${loud.length ? `; too much: ${loud.map((l) => `${l.name} ${l.swing}`).join(', ')}` : ''}; the most a small light moved: ${any.swing.toFixed(3)} (${any.name}); flashing more than 3 times a second: ${fast.length} lights and ${m.meter.fast} meter pixels, ${Math.round(area)} px² in all; the most flashes in one second: ${Math.max(m.meter.most, ...m.lights.map((l) => l.flashes))}`,
+    detail: `${m.frames} frames (${Math.round(m.frames / m.seconds)} a second), ${m.lights.length} lights; ${wide.length} longer than ${WIDE} px, the most any moved: ${widest.swing.toFixed(3)} (${widest.name})${loud.length ? `; too much: ${loud.map((l) => `${l.name} ${l.swing}`).join(', ')}` : ''}; the most a small light moved: ${any.swing.toFixed(3)} (${any.name}); flashing more than 3 times a second: ${fast.length} lights and ${m.meter.fast} pixels of ${m.meter.meters} meters, ${Math.round(area)} px² in all; the most flashes in one second: ${Math.max(m.meter.most, ...m.lights.map((l) => l.flashes))}`,
   };
 }

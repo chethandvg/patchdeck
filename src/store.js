@@ -3,13 +3,14 @@
 //
 // Small things kept on the device, in IndexedDB: the track list (each track's name, length and
 // fingerprint, and a kept file or folder handle where the browser has one), the tracks the person
-// removed while a folder was kept, and the person's settings. No music is stored: the files stay
-// where they are.
+// removed while a folder was kept, each track's analysis (tempo, beat grid, key and the waveform's
+// band peaks, about 360 kB for five minutes), and the person's settings. No music is stored: the
+// files stay where they are.
 
 const NAME = "patchdeck";
-const VERSION = 2; // 2: the "removed" store
-/** The stores: tracks by fingerprint, kept folders by name, removed fingerprints, settings by name. */
-export const STORES = /** @type {const} */ (["tracks", "folders", "removed", "settings"]);
+const VERSION = 3; // 2: the "removed" store; 3: the "analysis" store
+/** The stores: tracks by fingerprint, kept folders by name, removed fingerprints, analyses by fingerprint, settings by name. */
+export const STORES = /** @type {const} */ (["tracks", "folders", "removed", "analysis", "settings"]);
 
 /**
  * One database, opened once. Where IndexedDB is not there (or blocked), everything still works for
@@ -77,6 +78,11 @@ export class Store {
   /** Every value of a store. @param {(typeof STORES)[number]} store */
   async all(store) {
     return /** @type {any[]} */ ((await this.#run(store, "readonly", (s) => s.getAll())) ?? []);
+  }
+
+  /** Every key of a store, without reading its values. @param {(typeof STORES)[number]} store */
+  async keys(store) {
+    return /** @type {string[]} */ ((await this.#run(store, "readonly", (s) => s.getAllKeys())) ?? []);
   }
 
   /** @param {(typeof STORES)[number]} store @param {string} key @param {any} value */

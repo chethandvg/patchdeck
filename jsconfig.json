@@ -21,6 +21,9 @@
     "paths": {
       "@chethandvg/design-system": [
         "./types/design-system.d.ts"
+      ],
+      "@chethandvg/track-analysis/worker": [
+        "./types/track-analysis-worker.d.ts"
       ]
     }
   },

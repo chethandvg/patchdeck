@@ -1,0 +1,32 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+   SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
+/* The EQ, the filter and the channel. Every key and control reads its size from --dj-target. */
+@layer modules {
+  /* what passes: a well, its strip of the ramp at the foot and the line over it */
+  pd-pass {
+    display: block;
+    position: relative;
+    block-size: 64px;
+    border-radius: var(--dj-r-1);
+    background: var(--dj-well);
+    box-shadow: inset 0 var(--dj-stroke-2) 0 var(--dj-pit), inset 0 0 0 var(--dj-stroke) var(--dj-line);
+  }
+  pd-pass canvas { position: absolute; inset: 4px 6px; inline-size: calc(100% - 12px); block-size: calc(100% - 8px); }
+
+  /* the EQ: High, Mid, Low from the top, each with its Cut key beside it; what passes under them */
+  .eq { display: grid; gap: var(--dj-gap); align-content: start; }
+  .eq-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; }
+  .eq-row dj-button { min-inline-size: 64px; min-block-size: var(--dj-target); }
+
+  /* the filter: the large control, the strip of the ramp, then Edge */
+  .fl { display: grid; gap: var(--dj-gap); align-content: start; }
+  .fl-main { --knob: 104px; }
+  .fl pd-pass { block-size: 72px; }
+
+  /* the channel: Gain over the Level fader and the meter, side by side */
+  .ch { display: grid; gap: var(--dj-gap); align-content: start; }
+  .ch-out { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: stretch; gap: 18px; }
+  .ch-out dj-fader { --track: 172px; }
+  .ch-out dj-meter { inline-size: 96px; }
+  [data-dj-touch] .ch-out dj-fader { --track: 220px; }
+}

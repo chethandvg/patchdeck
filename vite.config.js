@@ -36,5 +36,7 @@ export default defineConfig({
   server: { port: 8891, strictPort: true, fs: { allow: [".."] } },
   preview: { port: 8892, strictPort: true },
   build: { target: "es2022", assetsInlineLimit: 0, sourcemap: false },
+  // The analysis worker (src/analyse.worker.js) is a module, as track-analysis's worker is.
+  worker: { format: "es" },
   plugins: [serviceWorker()],
 });

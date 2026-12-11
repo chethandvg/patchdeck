@@ -19,3 +19,8 @@ Copyright (c) 2011 Apple Inc. All rights reserved.
 Both the app's page script and its ALAC worker script hold that decoder. The licence text and this
 notice are in public/licenses/ (Apache-2.0.txt, NOTICE-web-audio-kit.txt) and are served with the
 app; the built worker script also carries Apple's notice in a comment.
+The app's track analysis is the WebAssembly build of track-analysis (Apache-2.0, by the same author),
+which contains compiled code of other authors' crates, among them stratum-dsp 2.2.0 (by HLLMR),
+rustfft, twox-hash, serde, serde-wasm-bindgen, wasm-bindgen and js-sys. Each is used under the MIT
+licence; their licence texts, with their copyright lines, are in public/licenses/analysis.txt and
+are served with the app (scripts/notices.mjs writes that file).

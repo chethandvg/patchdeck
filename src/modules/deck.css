@@ -64,8 +64,10 @@
     gap: 14px 16px;
     min-inline-size: 0;
   }
-  .dk[data-form="1"] .dk-low { grid-template-columns: minmax(0, 1fr); grid-template-areas: "go" "more"; }
-  .dk-more { grid-area: more; }
+  .dk[data-form="1"] .dk-low { grid-template-columns: minmax(0, 1fr); grid-template-areas: "go"; }
+  /* Unload: a row of its own under the rest, across every column of the layout. (A named area that a
+     layout lacks makes the grid add a column for it, which squeezed Play, Cue and Sync on form 4.) */
+  .dk-more { grid-column: 1 / -1; }
   .dk-now { grid-area: now; align-self: start; display: flex; flex-wrap: wrap; gap: 8px 24px; }
   .dk-go { grid-area: go; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 64px; grid-auto-rows: var(--key); gap: var(--dj-gap); }
   .dk-go [name="play"],
@@ -86,7 +88,17 @@
   .dk-cues { --cols: 4; gap: 8px; }
   .dk-cuerow :is(.dj-cell, dj-button) { min-block-size: max(56px, var(--dj-target)); }
   .dk-keys { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  /* the tempo's readings: a row of its own across the deck, shown once the analysis offers them */
+  .dk-set-reading { grid-column: 1 / -1; }
+  .dk-set-reading .dj-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); } /* keys of one width, however the row wraps */
+  .dk-set[hidden] { display: none; }
   .dk-keys dj-button { min-block-size: var(--key); }
+  /* a narrow deck of form 4 and up (under 240 px inside; a 320 px phone's has 280): the ring goes under
+     Play, Cue and Sync, which otherwise squeeze under the ring's Nudge keys */
+  @container dj-module (max-width: 239px) {
+    .dk:not([data-form="1"]) .dk-low { grid-template-columns: minmax(0, 1fr); grid-template-areas: "now" "go" "ring" "cues" "loop"; }
+    .dk:not([data-form="1"]) .dk-ring { justify-self: center; }
+  }
 
   /* --- the middle form ------------------------------------------------------------------------- */
   @container dj-module (min-width: 440px) {

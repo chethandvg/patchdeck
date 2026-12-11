@@ -84,16 +84,17 @@
   .pd:not([data-form="phone"]) .pd-desk dj-crossfader { --ports: "in.left:left in.right:right out:bottom"; --port: 96px; }
   .pd:not([data-form="phone"]) .pd-desk[data-level="1"] dj-master { --ports: "in:left"; --port: 96px; }
 
-  /* tall (an upright touch display): the two decks side by side across the top, the mixer under them, the list at the foot */
-  .pd[data-form="tall"] .pd-desk { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "a b" "mix mix"; }
+  /* tall (an upright touch display), and a laptop too narrow for its decks beside the mixer (data-stack, forms.js): the two decks
+     side by side across the top, the mixer under them, the list at the foot */
+  .pd:is([data-form="tall"], [data-stack]) .pd-desk { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "a b" "mix mix"; }
   .pd[data-form="tall"] .pd-desk[data-level="1"] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "a" "mix"; }
-  .pd[data-form="tall"] .pd-mix { grid-template-columns: repeat(2, minmax(0, 1fr)); justify-self: center; inline-size: min(100%, 860px); align-items: start; }
+  .pd:is([data-form="tall"], [data-stack]) .pd-mix { grid-template-columns: repeat(2, minmax(0, 1fr)); justify-self: center; inline-size: min(100%, 860px); align-items: start; }
   .pd[data-form="tall"] .pd-desk[data-level="1"] .pd-mix { grid-template-columns: minmax(0, 1fr); inline-size: min(100%, 440px); }
-  .pd[data-form="tall"] .pd-desk dj-deck[module] { --ports: "out:bottom"; --port: 50%; }
-  .pd[data-form="tall"] .pd-desk dj-crossfader { --ports: "in.left:top in.right:top out:right"; --port: 50%; }
-  .pd[data-form="tall"] .pd-desk dj-crossfader .dj-port[data-port="in.left"] { --port: 25%; }
-  .pd[data-form="tall"] .pd-desk dj-crossfader .dj-port[data-port="in.right"] { --port: 75%; }
-  .pd[data-form="tall"] .pd-desk dj-master { --ports: "in:left"; --port: 50%; }
+  .pd:is([data-form="tall"], [data-stack]) .pd-desk dj-deck[module] { --ports: "out:bottom"; --port: 50%; }
+  .pd:is([data-form="tall"], [data-stack]) .pd-desk dj-crossfader { --ports: "in.left:top in.right:top out:right"; --port: 50%; }
+  .pd:is([data-form="tall"], [data-stack]) .pd-desk dj-crossfader .dj-port[data-port="in.left"] { --port: 25%; }
+  .pd:is([data-form="tall"], [data-stack]) .pd-desk dj-crossfader .dj-port[data-port="in.right"] { --port: 75%; }
+  .pd:is([data-form="tall"], [data-stack]) .pd-desk dj-master { --ports: "in:left"; --port: 50%; }
   .pd[data-form="tall"] .pd-desk[data-level="1"] dj-master { --ports: "in:top"; }
   .pd[data-form="tall"] .dk-over { flex: 1 1 140px; }
 
@@ -110,12 +111,50 @@
   .pd[data-form="long"] pd-tracks { grid-column: 1; grid-row: 1; block-size: calc(100% - var(--dj-thick)); overflow: auto; }
   /* the whole-track bar is the deck's main display there: it takes the height that is spare */
   .pd[data-form="long"] .dk-over.dk-over { flex: 1 1 200px; max-block-size: 520px; }
+  /* a deck of form 4 (level 4) has the close-up waveform as its main display: the bar keeps a target's height, so the deck fits the height */
+  .pd[data-form="long"] .dk[data-form="4"] .dk-over.dk-over { flex: 0 0 var(--dj-target); max-block-size: var(--dj-target); }
+  .pd[data-form="long"] .dk[data-form="4"] .dk-wave { flex: 1 1 96px; }
 
   /* the header on a wider screen: the settings open as a panel under the header, beside the legend */
   .pd:not([data-form="phone"]) .pd-top { z-index: 5; } /* its settings panel lies over the desk */
   .pd:not([data-form="phone"]) .pd-settings { flex: none; }
   .pd:not([data-form="phone"]) .pd-set { position: absolute; inset-inline-end: var(--dj-pad); inset-block-start: calc(100% + 6px); z-index: 8; max-inline-size: calc(100% - 2 * var(--dj-pad)); padding: var(--dj-pad); border-radius: var(--dj-r-3); background: var(--dj-body); box-shadow: var(--dj-bevel), var(--dj-shadow-2); }
   .pd:not([data-form="phone"]) .pd-legend { margin-inline-start: auto; }
+
+  /* --- levels 3 and 4 (a desk with strips): each deck's channel strip (EQ, filter, channel) in the mixer -- */
+  .pd-strip { display: grid; gap: 28px; align-content: start; min-inline-size: 0; }
+  .pd-desk:not([data-strips]) .pd-strip { display: none; }
+  .pd:not([data-form="phone"]) .pd-strip[data-deck="A"] { grid-area: sa; }
+  .pd:not([data-form="phone"]) .pd-strip[data-deck="B"] { grid-area: sb; }
+  .pd:not([data-form="phone"]) .pd-desk dj-eq { --ports: "in:left out:bottom"; --port: 48px; }
+  .pd:not([data-form="phone"]) .pd-strip[data-deck="B"] dj-eq { --ports: "in:right out:bottom"; }
+  .pd:not([data-form="phone"]) .pd-desk :is(dj-filter, dj-channel) { --ports: "in:top out:bottom"; }
+  /* a laptop: deck A, the two strips, deck B; the crossfader and the master under the strips */
+  .pd[data-form="laptop"]:not([data-stack]) .pd-desk[data-strips] { grid-template-columns: minmax(0, 1fr) minmax(210px, 260px) minmax(210px, 260px) minmax(0, 1fr); grid-template-areas: "a sa sb b" "a mix mix b"; gap: 28px; }
+  .pd:is([data-form="laptop"], [data-form="long"]) .pd-desk[data-strips] .pd-mix { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .pd:not([data-form="phone"]) .pd-desk[data-strips] dj-crossfader { --ports: "in.left:top in.right:top out:right"; --port: 50%; }
+  .pd:not([data-form="phone"]) .pd-desk[data-strips] dj-crossfader .dj-port[data-port="in.left"] { --port: 25%; }
+  .pd:not([data-form="phone"]) .pd-desk[data-strips] dj-crossfader .dj-port[data-port="in.right"] { --port: 75%; }
+  .pd:not([data-form="phone"]) .pd-desk[data-strips] dj-master { --ports: "in:left"; --port: 96px; }
+  /* tall, and a stacked laptop: the decks across the top, the strips under them, the mixer at the foot */
+  .pd:is([data-form="tall"], [data-stack]) .pd-desk[data-strips] { grid-template-areas: "a b" "sa sb" "mix mix"; }
+  .pd:is([data-form="tall"], [data-stack]) .pd-desk[data-strips] .pd-mix { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pd:is([data-form="tall"], [data-stack]) .pd-desk[data-strips] dj-eq { --ports: "in:top out:bottom"; --port: 50%; }
+  /* long: one row; each strip in two columns (the EQ and the filter over one another, the channel beside them) */
+  .pd[data-form="long"] .pd-desk[data-strips] { grid-template-columns: minmax(0, 1fr) minmax(440px, 520px) minmax(300px, 400px) minmax(440px, 520px) minmax(0, 1fr); grid-template-areas: "a sa mix sb b"; gap: 0 32px; }
+  .pd[data-form="long"] .pd-desk[data-strips] .pd-mix { grid-template-columns: minmax(0, 1fr); }
+  /* (the channel stands on the mixer's side: right of A's EQ and filter, left of B's) */
+  .pd[data-form="long"] .pd-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 20px 24px; }
+  .pd[data-form="long"] .pd-strip > :is(dj-eq, dj-filter) { grid-column: 1; }
+  .pd[data-form="long"] .pd-strip > dj-channel { grid-column: 2; grid-row: 1 / span 2; }
+  .pd[data-form="long"] .pd-strip[data-deck="B"] > :is(dj-eq, dj-filter) { grid-column: 2; }
+  .pd[data-form="long"] .pd-strip[data-deck="B"] > dj-channel { grid-column: 1; }
+  .pd[data-form="long"] .pd-strip[data-deck="A"] > dj-filter { --ports: "in:top out:right"; --port: 50%; }
+  .pd[data-form="long"] .pd-strip[data-deck="B"] > dj-filter { --ports: "in:top out:left"; --port: 50%; }
+  .pd[data-form="long"] .pd-strip[data-deck="A"] > dj-channel { --ports: "in:left out:right"; --port: 96px; }
+  .pd[data-form="long"] .pd-strip[data-deck="B"] > dj-channel { --ports: "in:right out:left"; --port: 96px; }
+  .pd[data-form="long"] .pd-desk[data-strips] dj-crossfader { --ports: "in.left:left in.right:right out:bottom"; --port: 96px; }
+  .pd[data-form="long"] .pd-desk[data-strips] dj-master { --ports: "in:top"; --port: 50%; }
 
   /* --- the track list ----------------------------------------------------------------------------- */
   pd-tracks { position: relative; display: grid; align-content: start; gap: 10px; padding: var(--dj-pad); min-inline-size: 0; }
@@ -133,7 +172,7 @@
   .pd-tr-list li {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas: "box name len" "box state state" "acts acts acts";
+    grid-template-areas: "box name len" "box beat beat" "box state state" "acts acts acts";
     align-items: center;
     gap: 2px 12px;
     padding-block: 8px;
@@ -144,7 +183,8 @@
   .pd-tr-name { grid-area: name; min-inline-size: 0; overflow-wrap: anywhere; font-weight: 700; font-size: var(--dj-t-2); line-height: 1.3; }
   .pd-tr-len { grid-area: len; font-family: var(--dj-font-num); font-size: var(--dj-t-1); font-variant-numeric: tabular-nums; color: var(--dj-ink-2); }
   .pd-tr-state { grid-area: state; font-family: var(--dj-font-num); font-size: var(--dj-t-1); color: var(--dj-ink-2); }
-  .pd-tr-state:empty { display: none; }
+  .pd-tr-beat { grid-area: beat; font-family: var(--dj-font-num); font-size: var(--dj-t-1); font-variant-numeric: tabular-nums; color: var(--dj-ink-2); }
+  .pd-tr-state:empty, .pd-tr-beat:empty { display: none; }
   .pd-tr-list li[data-status="missing"] .pd-tr-name, .pd-tr-list li[data-status="refused"] .pd-tr-name { color: var(--dj-ink-2); }
   .pd-tr-acts { grid-area: acts; display: flex; flex-wrap: wrap; gap: 6px; padding-block-start: 6px; }
   .pd-tr-drop { display: none; position: absolute; inset: 0; z-index: 4; place-items: center; border: var(--dj-stroke-2) dashed var(--dj-ink); border-radius: inherit; background: color-mix(in oklch, var(--dj-body) 88%, transparent); font-family: var(--dj-font-display); font-size: var(--dj-t-3); font-weight: 800; }
@@ -175,7 +215,7 @@
   @media (min-width: 561px) {
     .pd { padding-inline: 20px; --dj-pad: 20px; }
     .pd-name { flex: 0 1 auto; }
-    .pd-tr-list li { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "box name len acts" "box state state acts"; }
+    .pd-tr-list li { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "box name len acts" "box beat beat acts" "box state state acts"; }
     .pd-tr-acts { padding-block-start: 0; justify-content: end; }
   }
   :root[data-dj-motion="reduced"] .pd-key { transition: none; }
