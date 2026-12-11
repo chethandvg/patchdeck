@@ -14,14 +14,14 @@
     // ?all keeps what is off screen drawing too (for a picture of the whole page); before the elements are made.
     if (new URLSearchParams(location.search).has("all")) document.documentElement.dataset.djDraw = "all";
   </script>
-  <script type="module" crossorigin src="./assets/index-CnzJcjyr.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-Bt6wZNcg.css">
+  <script type="module" crossorigin src="./assets/index-C0GJwyJx.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-iNHAHDxr.css">
 </head>
 <body>
   <div class="pd" id="app">
     <header class="pd-top dj-shell">
       <h1 class="pd-name">Patchdeck</h1>
-      <dj-choice id="level" label="Level" options="1:1 Play|2:2 Blend"></dj-choice>
+      <dj-choice id="level" label="Level" options="1:1 Play|2:2 Blend|3:3 Shape|4:4 Match|5:5 Mark and repeat|6:6 Play along"></dj-choice>
       <p class="pd-skill" id="skill"></p>
       <div class="pd-go">
         <dj-button id="start" label="Start sound" size="l" lamp></dj-button>
@@ -45,11 +45,27 @@
     <main class="pd-main">
       <dj-stage id="desk" class="pd-desk" cables role="region" aria-label="The desk">
         <dj-deck module="deck:A"></dj-deck>
+        <div class="pd-strip" data-deck="A">
+          <dj-eq module="eq:A"></dj-eq>
+          <dj-filter module="filter:A"></dj-filter>
+          <dj-channel module="ch:A"></dj-channel>
+        </div>
         <div class="pd-mix">
           <dj-crossfader module="cross"></dj-crossfader>
+          <dj-fx module="fx:1"></dj-fx>
           <dj-master module="master"></dj-master>
         </div>
+        <div class="pd-strip" data-deck="B">
+          <dj-eq module="eq:B"></dj-eq>
+          <dj-filter module="filter:B"></dj-filter>
+          <dj-channel module="ch:B"></dj-channel>
+        </div>
         <dj-deck module="deck:B"></dj-deck>
+        <div class="pd-play">
+          <dj-drums module="drums"></dj-drums>
+          <dj-pads module="pads"></dj-pads>
+          <dj-synth module="synth"></dj-synth>
+        </div>
       </dj-stage>
       <pd-tracks id="tracks"></pd-tracks>
     </main>

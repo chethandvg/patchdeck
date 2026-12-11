@@ -1,0 +1,1 @@
+async function e(e){return Array.from(new Uint8Array(await crypto.subtle.digest(`SHA-256`,e)),e=>e.toString(16).padStart(2,`0`)).join(``)}self.onmessage=async t=>{let{id:n,read:r,hash:i}=t.data;try{let t=await r.arrayBuffer();self.postMessage({id:n,bytes:t,hash:i?await e(t):``},{transfer:[t]})}catch(e){self.postMessage({id:n,error:String(e?.message??e)})}};
