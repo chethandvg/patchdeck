@@ -10,18 +10,25 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <!-- the Latin files of the app's two fonts, asked for with the page, so that its first layout has them: text laid out
+       in a stand-in font first moved Start sound by up to 52 px when they came (a 320 px phone, measured) -->
+  <link rel="preload" href="./assets/unbounded-latin-wght-normal-D5afBTBx.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./assets/martian-mono-latin-wdth-normal-1TqSgyfh.woff2" as="font" type="font/woff2" crossorigin>
   <script>
     // ?all keeps what is off screen drawing too (for a picture of the whole page); before the elements are made.
     if (new URLSearchParams(location.search).has("all")) document.documentElement.dataset.djDraw = "all";
   </script>
-  <script type="module" crossorigin src="./assets/index-C0GJwyJx.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-iNHAHDxr.css">
+  <script type="module" crossorigin src="./assets/main-KbqX8nfq.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/visuals-C2KUKiO7.js">
+  <link rel="stylesheet" crossorigin href="./assets/visuals-DTdvlRkp.css">
+  <link rel="stylesheet" crossorigin href="./assets/main-C6D33RXV.css">
 </head>
 <body>
   <div class="pd" id="app">
     <header class="pd-top dj-shell">
       <h1 class="pd-name">Patchdeck</h1>
-      <dj-choice id="level" label="Level" options="1:1 Play|2:2 Blend|3:3 Shape|4:4 Match|5:5 Mark and repeat|6:6 Play along"></dj-choice>
+      <dj-choice id="level" label="Level"></dj-choice>
+      <dj-button id="edit" label="Edit desk" toggle lamp hidden></dj-button>
       <p class="pd-skill" id="skill"></p>
       <div class="pd-go">
         <dj-button id="start" label="Start sound" size="l" lamp></dj-button>
@@ -43,7 +50,18 @@
       <dj-legend class="pd-legend"></dj-legend>
     </header>
     <main class="pd-main">
+      <section class="pd-editbar" id="editbar" aria-label="Edit the desk" hidden>
+        <p class="pd-edit-say">Edit mode. Add a module from the list or a socket; move one by its grip (arrow keys, or drag it onto a neighbour); switch one off or remove it. The music plays on.</p>
+        <details class="pd-add"><summary class="dj-label">Add a module</summary><ul class="pd-add-list" name="add"></ul></details>
+      </section>
       <dj-stage id="desk" class="pd-desk" cables role="region" aria-label="The desk">
+        <pd-waves></pd-waves>
+        <dj-deck module="deck:C"></dj-deck>
+        <div class="pd-strip" data-deck="C">
+          <dj-eq module="eq:C"></dj-eq>
+          <dj-filter module="filter:C"></dj-filter>
+          <dj-channel module="ch:C"></dj-channel>
+        </div>
         <dj-deck module="deck:A"></dj-deck>
         <div class="pd-strip" data-deck="A">
           <dj-eq module="eq:A"></dj-eq>
@@ -61,10 +79,22 @@
           <dj-channel module="ch:B"></dj-channel>
         </div>
         <dj-deck module="deck:B"></dj-deck>
+        <div class="pd-strip" data-deck="D">
+          <dj-eq module="eq:D"></dj-eq>
+          <dj-filter module="filter:D"></dj-filter>
+          <dj-channel module="ch:D"></dj-channel>
+        </div>
+        <dj-deck module="deck:D"></dj-deck>
         <div class="pd-play">
           <dj-drums module="drums"></dj-drums>
           <dj-pads module="pads"></dj-pads>
           <dj-synth module="synth"></dj-synth>
+          <dj-looper module="looper"></dj-looper>
+        </div>
+        <div class="pd-watch">
+          <dj-recorder module="recorder"></dj-recorder>
+          <dj-visuals module="visuals"></dj-visuals>
+          <dj-controller module="controller"></dj-controller>
         </div>
       </dj-stage>
       <pd-tracks id="tracks"></pd-tracks>
