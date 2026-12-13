@@ -21,13 +21,16 @@
 // own, and half, double, 2/3, 3/2, 3/4 and 4/3 of it; the choice goes to the page as "pd-tempo"); an
 // uncertain key says so. A new track builds the deck again; its analysis, or another reading, only
 // brings the parts that show it up to date, so a held key and the focus stay where they are.
+// A deck keeps one height whatever its track (none, one being read or analysed, one with four readings or seven), so
+// that nothing under it or beside it moves: its title, read-outs and rows keep their layout whatever they say, and the
+// Unload key and the Tempo reading row stand from the first layout, empty and out of reach (inert) until they apply.
 // Three layouts, by the module's own width (deck.css): compact, middle, full. A deck has a side
 // (data-side, from its letter: A and C left, B and D right): its Tempo fader stands on the outer
 // edge and its sound leaves on the inner one. A desk may write: fill (a cell of a set height: the
 // close-up takes what is spare), without="wave" (the desk shows the close-ups in a shared strip).
 
 import { BEATS_PER_BAR, DjModule, announce, follow, say } from "@chethandvg/design-system";
-import { AS_ANALYSED, KEY_CONFIDENCE_MIN, UNCERTAIN } from "../analysis.js";
+import { AS_ANALYSED, KEY_CONFIDENCE_MIN, MOST_READINGS, UNCERTAIN } from "../analysis.js";
 import { CUE_POINTS, LOOP_BEATS, NUDGE_TAP_MS, beatOf, formOf } from "../rig.js";
 import "./deck.css";
 
@@ -39,9 +42,19 @@ const key = (name, label, more = "") => `<dj-button name="${name}" label="${labe
 const barOf = (beat) => Math.floor(beat / BEATS_PER_BAR) + 1;
 const beats = (n) => (n === 1 ? "1 beat" : n < 1 && Number.isInteger(1 / n) ? `1/${1 / n} beat` : `${+n.toFixed(2)} beats`);
 const FRACTIONS = { 0.25: "¼", 0.5: "½" };
+/** The Learn caption of a deck whose track has no beat grid. */
+const NO_GRID = "No beat grid: one mark is one second. What has played is lit; what is to come is not.";
+/** The Tempo reading row's room: a choice of MOST_READINGS keys in the shape of a reading's label, never seen or reached. */
+const READING_ROOM = Array.from({ length: MOST_READINGS }, (_, i) => `${i}:000.0`).join("|");
 /** What a deck's Keep key says beside it. @param {boolean} on */
 export const keepSaid = (on) => (on ? "Key kept: the pitch stays as recorded at any tempo" : "Key moves with the tempo, as a record does");
 const esc = (/** @type {string} */ text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+/**
+ * How much a deck's waveforms are lit by its music, moved on by `dt` seconds: it rises as the deck plays and falls
+ * as it stops (in 0.4 s). The deck and the shared strip of waveforms (waves.js) draw with it.
+ * @param {number} energy @param {{ on: boolean, deck: { playing: boolean } }} state @param {number} dt
+ */
+export const energyOf = (energy, state, dt) => follow(energy, state.deck.playing && state.on ? 1 : 0, dt, 0.4, 0.11);
 
 class DjDeck extends DjModule {
   static label = "Deck";
@@ -62,15 +75,20 @@ class DjDeck extends DjModule {
     return this.getAttribute("ports") ?? (this.dataset.side === "right" ? "out:left" : "out:right");
   }
 
-  // Without the close-up there are no beat marks to speak of; without a beat grid a mark is a second.
+  // Without the close-up there are no beat marks to speak of; without a beat grid a mark is a second. With the close-up
+  // the caption also holds, unseen in the same place, each sentence it may say, so that a track without a grid adds no
+  // line to it (a deck keeps one height whatever its track).
   get caption() {
-    return `<p class="dj-m-caption">${this.#captionText()}</p>`;
+    const room = this.form < 4 ? "" : [NO_GRID, DjDeck.caption].map((text) => `<span class="dk-room" aria-hidden="true">${text}</span>`).join("");
+    return `<p class="dj-m-caption"><span class="dk-said">${this.#captionText()}</span>${room}</p>`;
   }
 
+  // (a track still being analysed keeps the usual words: its grid comes with the analysis, and the caption stands above
+  // Play, so a change of its lines would move Play while the track loads)
   #captionText() {
-    const { loaded, grid } = this.state.deck.track;
+    const { loaded, grid, analysing } = this.state.deck.track;
     if (this.form < 4) return "What has played is lit; what is to come is not. Tap the bar to go to a place.";
-    return loaded && !grid ? "No beat grid: one mark is one second. What has played is lit; what is to come is not." : /** @type {any} */ (this.constructor).caption;
+    return loaded && !grid && !analysing ? NO_GRID : DjDeck.caption;
   }
 
   /** A rebuild keeps the focus on the control of the same name (a new track, say, while a key of the deck has it). */
@@ -97,7 +115,7 @@ class DjDeck extends DjModule {
     if (this.shown === deck.track) return;
     this.shown = deck.track;
     for (const part of [p.over, p.wave, p.place]) if (part) part.deck = deck;
-    const caption = this.querySelector(".dk-main > .dj-m-caption");
+    const caption = this.querySelector(".dk-main > .dj-m-caption > .dk-said");
     if (caption) caption.textContent = this.#captionText();
     // A track with no beat grid (tempo 60: a "beat" is a second) is placed in minutes and seconds.
     const place = p.over?.place;
@@ -110,7 +128,7 @@ class DjDeck extends DjModule {
     if (!p.reading || !set) return;
     const tempo = deck.track.tempo;
     const readings = tempo?.readings ?? [];
-    set.hidden = !readings.length;
+    set.inert = !readings.length; // its room stays: empty and out of reach until there are readings
     const list = readings.map((/** @type {{ bpm: number }} */ r) => r.bpm.toFixed(1)).join(" ");
     if (p.reading.list !== list) {
       // slowest first, so the row reads as a scale; only a new set of readings writes the keys again
@@ -144,9 +162,13 @@ class DjDeck extends DjModule {
     // the part playing and the next one only where the track has named parts (a real track has none)
     const parts = this.state.deck.track.sections ? '<dj-readout name="part" label="Part"></dj-readout><dj-readout name="next" label="Next part in"></dj-readout>' : "";
     const now = !full ? "" : `<div class="dk-now"><dj-readout name="bar" label="Bar"></dj-readout>${parts}</div>`;
-    // the readings of the tempo the analysis offers, shown once there are some (retrack)
-    const reading = !full ? "" : '<div class="dk-set dk-set-reading" hidden><dj-choice name="reading" label="Tempo reading (BPM)"></dj-choice></div>';
-    const more = this.state.deck.track.loaded && this.state.deck.unload ? `<div class="dk-more">${key("unload", "Unload", `aria="Unload ${this.label}"`)}</div>` : "";
+    // A deck keeps one height whatever its track, so the rows that only apply to a track are laid out from the first
+    // layout, empty and out of reach (inert) until they apply. The tempo's readings (retrack): over a room of as many
+    // keys as the analysis can give (MOST_READINGS), so the row takes the same height for four readings as for seven.
+    const label = "Tempo reading (BPM)";
+    const reading = !full ? "" : `<div class="dk-set dk-set-reading" inert><dj-choice name="reading" label="${label}"></dj-choice><dj-choice class="dk-room" label="${label}" options="${READING_ROOM}" aria-hidden="true" inert></dj-choice></div>`;
+    // Unload, where the deck can unload (a real track's deck): out of reach while the deck has no track
+    const more = this.state.deck.unload ? `<div class="dk-more"${this.state.deck.track.loaded ? "" : " inert"}>${key("unload", "Unload", `aria="Unload ${this.label}"`)}</div>` : "";
     return `<div class="dk" data-form="${form}">${tempo}
       <div class="dk-main">
         ${full ? `<dj-wave class="dk-wave" name="wave" mode="close"></dj-wave>${this.caption}` : ""}
@@ -239,11 +261,16 @@ class DjDeck extends DjModule {
         key.pressed = false;
         return tell(state.deck.track.loading ? ": the track is still being read" : " has no track. Load one from the track list.");
       }
-      tell(state.play(key.pressed) ? " playing" : " paused");
+      // the deck's own state decides, not the key's: a key that was off screen when the deck stopped by itself (its
+      // track ended, a load) shows the older state until it is drawn again, and a press must not invert that
+      state.play(!state.deck.playing);
+      key.pressed = state.deck.playing;
+      tell(state.deck.playing ? " playing" : " paused");
     } else if (name === "cue") {
       const did = state.cue();
       if (did) tell(did === "back" ? " paused at its cue point" : ": cue point set");
     } else if (name === "unload") {
+      if (!state.deck.track.loaded) return; // (its key is out of reach then; a press that still comes does nothing)
       const title = state.deck.track.title;
       state.deck.unload();
       tell(`: “${title}” unloaded`);
@@ -323,7 +350,7 @@ class DjDeck extends DjModule {
     const { deck, cues, loop, controls } = state;
     const light = this.gate("displays");
     const loaded = deck.track.loaded;
-    this.energy = follow(this.energy, deck.playing && state.on ? 1 : 0, dt, 0.4, 0.11);
+    this.energy = energyOf(this.energy, state, dt);
     p.over.draw(light, this.energy, state);
     p.left.set(loaded ? `−${say.time(deck.left)}` : "–");
     const ending = loaded && deck.playing && deck.left < 30;
@@ -334,7 +361,7 @@ class DjDeck extends DjModule {
     p.cue.lamp(loaded && !deck.playing && Math.abs(deck.beat - deck.cue) < 0.01 ? 1 : 0);
     if (!p.wave) return;
 
-    p.wave.draw(light, this.energy, state);
+    if (!this.matches('[without~="wave"]')) p.wave.draw(light, this.energy, state); // else the shared strip draws it (waves.js)
     p.place.turn(dt, this.gate("ring"), this.energy);
     if (p.sync.pressed !== !!controls.sync) p.sync.pressed = !!controls.sync;
     // Tempo with one decimal, from the beat grid; without one there is no tempo to show, and it says why.
@@ -344,7 +371,7 @@ class DjDeck extends DjModule {
     p.bpm.note(!loaded ? "BPM" : !track.analysed ? (track.analysing ? "BPM: being analysed" : "BPM: not analysed") : !deck.grid ? "no beat grid" : track.tempo.chosen >= 0 ? "BPM" : `BPM, ${AS_ANALYSED}`);
     const shift = 12 * Math.log2(deck.rate); // without Keep key the pitch moves with the tempo
     const tone = track.keyInfo;
-    p.tone.set(tone?.name ?? (loaded && track.analysed ? "–" : ""));
+    p.tone.set(tone?.name ?? "–"); // a dash until there is a key, as the tempo has: the read-out keeps its line
     p.tone.note([tone && tone.confidence < KEY_CONFIDENCE_MIN ? UNCERTAIN : "", controls.keep ? "kept" : Math.abs(shift) < 0.05 ? "" : `${shift > 0 ? "+" : "−"}${Math.abs(shift).toFixed(1)} semitones`].filter(Boolean).join(", "));
     const { part } = deck;
     if (part && p.part) {

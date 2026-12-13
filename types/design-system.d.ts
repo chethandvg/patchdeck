@@ -23,11 +23,19 @@ export function setTheme(name: string): void;
 export function setControls(name: string, scope?: Element): void;
 export function setMotion(reduced: boolean): void;
 export function setTouch(on: boolean, scope?: Element): void;
+/** The rig an element belongs to: the nearest ancestor (or the element itself) that carries one in `rig`. */
+export function rigOf(element: Element | null): any;
+/** Calls el.frame(seconds) once a frame while the element is on screen. */
+export function watch(element: Element & { frame(seconds: number): void }): void;
+export function unwatch(element: Element): void;
+export function setRamp(name: string): void;
 /** The light formula for canvas, in sixteen steps of level (level 0: the unlit lamp). */
 export function shade(f: number, level: number): string;
 /** A role token as a colour for canvas. */
 export function tone(name: string): string;
-/** One slot of a waveform: three nested pipes from `base` (both ways when `mirror`); `k` 0 an outline, above 0 lit by its bands, `on` how much light is there. */
-export function slot(ctx: CanvasRenderingContext2D, x: number, base: number, w: number, unit: number, lo: number, mi: number, hi: number, mirror: boolean, k?: number, on?: number): void;
+/** One slot of a waveform: three nested pipes from `base` (both ways when `mirror`); `k` 0 an outline, above 0 lit by its bands, `on` how much light is there; `pipe` false: never an outline. */
+export function slot(ctx: CanvasRenderingContext2D, x: number, base: number, w: number, unit: number, lo: number, mi: number, hi: number, mirror: boolean, k?: number, on?: number, pipe?: boolean): void;
+/** A ring of `n` slots round (R, R), slot j at j / n of a turn from the top (anticlockwise), lit by bands(j) as `slot` draws it with k(j). */
+export function rim(ctx: CanvasRenderingContext2D, ring: { R: number; r0: number; reach: number; n: number; bands: (j: number) => number[]; k: (j: number) => number; light: number }): void;
 /** Keeps a canvas's pixels in step with its box and the screen; clear `key` to draw again. */
 export function surface(canvas: HTMLCanvasElement): { ctx: CanvasRenderingContext2D; w: number; h: number; k: number; key: string };

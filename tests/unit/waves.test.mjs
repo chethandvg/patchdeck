@@ -9,9 +9,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import init, { mono_mix } from '@chethandvg/track-analysis/web';
+import init, { mono_mix, tempo_alternatives } from '@chethandvg/track-analysis/web';
 import { analyzeChannels } from '@chethandvg/track-analysis/worker';
-import { ANALYSIS_FORM, Analyses, analysisBytes, factsOf, fitsAnalysis, kept, monoOf, sayFacts, withReading } from '../../src/analysis.js';
+import { ANALYSIS_FORM, Analyses, MOST_READINGS, analysisBytes, factsOf, fitsAnalysis, kept, monoOf, sayFacts, withReading } from '../../src/analysis.js';
 import { TABLE } from '../../src/device.js';
 import { NUDGE, Rig, matchRate, phaseShift, rateOf, tempoBpm, tempoOf } from '../../src/rig.js';
 import { setupOf } from '../../src/setups.js';
@@ -304,6 +304,15 @@ test('the one channel the page hands to the worker is track-analysis\'s own mix:
   assert.ok(Buffer.from(one.peaks.values.buffer).equals(Buffer.from(two.peaks.values.buffer)), 'the same peaks');
   assert.deepEqual(one.tempo, two.tempo);
   assert.deepEqual(one.key, two.key);
+});
+
+test('a deck lays its Tempo reading row out for the most readings a track can have: the tracker\'s own and track-analysis\'s related tempos', () => {
+  // the analysis offers the tracker's tempo and its tempo_alternatives (kept, above); swept far past the tracker's 40 to 240 bpm
+  const counts = new Map();
+  for (let bpm = 10; bpm <= 400; bpm += 0.25) counts.set(bpm, 1 + tempo_alternatives(bpm).length);
+  assert.equal(Math.max(...counts.values()), MOST_READINGS);
+  assert.equal(counts.get(100), MOST_READINGS, 'all of them at 100 bpm');
+  assert.equal(kept({ duration_s: 1, peaks: { points_per_second: 100, values: new Float32Array(3) }, tempo: { bpm: 100, confidence: 1, grid: {}, alternatives: tempo_alternatives(100) }, key: null }, MAX).tempo.readings.length, MOST_READINGS, 'as the app keeps them');
 });
 
 test('a track is analysed only when its length is known and its analysis fits the device; the list says the doubt the deck says', () => {

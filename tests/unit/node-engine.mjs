@@ -7,7 +7,7 @@
 // engine's four channels: the main output's left and right, the headphones' left and right) so that a
 // test can look for clicks.
 import { readFileSync } from 'node:fs';
-import { CHUNK_SAMPLES, CONTROLS, DEFAULT_LIMITS, KINDS } from '@chethandvg/web-audio-kit/table.js';
+import { CHUNK_SAMPLES, CONTROLS, DEFAULT_LIMITS, KINDS, LOOP_LAYERS, limitArgs } from '@chethandvg/web-audio-kit/table.js';
 import { Engine, Peaks, pcm16 } from '@chethandvg/web-audio-kit/host.js';
 import { TABLE, engineLimits } from '../../src/device.js';
 import { Rig } from '../../src/rig.js';
@@ -28,8 +28,7 @@ export class NodeEngine {
    */
   static async create(wasm, { sampleRate = 48000, limits = DEFAULT_LIMITS } = {}) {
     const x = /** @type {any} */ ((await WebAssembly.instantiate(wasm.module, {})).exports);
-    const l = limits;
-    if (!x.eng_init(sampleRate, l.decks, l.tones, l.gains, l.splits, l.crossfaders, l.limiters, l.filters, l.pads ?? 0, l.drums ?? 0, l.synths ?? 0, l.fx ?? 0, l.trackSamples, l.soundSamples ?? 0)) throw new Error('engine refused its setup');
+    if (!x.eng_init(sampleRate, ...limitArgs(limits))) throw new Error('engine refused its setup');
     return new NodeEngine(x, sampleRate);
   }
 
@@ -44,6 +43,9 @@ export class NodeEngine {
     this.peaks = new Peaks();
     /** @type {Float32Array[][]} the parts rendered so far, one list per output channel */
     this.outs = [[], [], [], []];
+    /** @type {Float32Array[]} with keepMaster, the master rows of each block rendered (left and right interleaved), as the recording tap reads them */
+    this.masters = [];
+    this.keepMaster = false;
     this.acc = 0;
     this.every = sampleRate / 60;
     this.timer = null;
@@ -71,6 +73,12 @@ export class NodeEngine {
       x.eng_render(n);
       const at = x.eng_out_ptr();
       this.outs.forEach((parts, c) => parts.push(new Float32Array(x.memory.buffer, at + 512 * c, n).slice()));
+      if (this.keepMaster) {
+        const [l, r] = [0, 1].map((c) => new Float32Array(x.memory.buffer, x.eng_master_ptr() + 512 * c, n));
+        const both = new Float32Array(2 * n);
+        for (let i = 0; i < n; i++) [both[2 * i], both[2 * i + 1]] = [l[i], r[i]];
+        this.masters.push(both);
+      }
       left -= n;
       this.acc += n;
       if (this.acc >= this.every) {
@@ -113,6 +121,12 @@ export class NodeEngine {
   peak = Engine.prototype.peak;
   mean = Engine.prototype.mean;
 
+  /** A looper's room, every layer at once (the page's Engine makes one layer a block): resolves with the frames each layer holds. */
+  async room(block, frames) {
+    for (let k = 0; k < LOOP_LAYERS; k++) this.x.eng_reserve_layer(block, frames);
+    return this.x.eng_loop_room(block);
+  }
+
   /** Loads a track (or, with `sound`, a sound of pads or a drum machine) at once (the page's Engine paces it in chunks; here nothing else runs meanwhile). */
   async load(block, { sampleRate, channels }, { sound } = {}) {
     const x = this.x;
@@ -146,6 +160,92 @@ export function largestStep(x, from, to) {
   return m;
 }
 
+/** A level in decibels. */
+export const dbOf = (x) => 20 * Math.log10(x);
+/** The largest absolute sample in [from, to). */
+export const largestPeak = (x, from, to) => x.subarray(from, to).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+
+/**
+ * `act` while the engine plays, measured as web-audio-kit's no-click test measures, on each of the output's channels in
+ * `channels` (0 and 1 the main output, 2 and 3 the headphones): the largest step from 64 frames before the change to
+ * 960 after it, over the bound of the sound before and after (its own largest step plus 2 · its peak / the 240 frames
+ * of a glide); the loudest sample on the way, over the louder of before and after, in the same bound (and in dB); and
+ * `dip`, the quietest 10 ms on the way (its RMS, windows 5 ms apart) against the quieter of before and after, in dB (0
+ * where either is silent): a gap in the sound, which neither a step nor a level shows when it fades.
+ * @param {NodeEngine} engine
+ * @param {() => Promise<void>} act
+ * @param {number[]} [channels]
+ */
+export async function across(engine, act, channels = [0]) {
+  const at = engine.frame;
+  await act();
+  const done = engine.frame;
+  await until(() => engine.frame > done + 12000, 5000, 'the sound after the change');
+  return channels.map((c) => {
+    const x = engine.samples(c);
+    const [b0, b1, a0, a1] = [at - 9600, at - 64, done + 960, done + 9600];
+    const peak = Math.max(largestPeak(x, b0, b1), largestPeak(x, a0, a1));
+    const bound = Math.max(largestStep(x, b0, b1), largestStep(x, a0, a1)) + (2 * peak) / 240;
+    // over silence before and after (bound 0) any sound on the way is too much, and none is nothing
+    const over = (v) => (bound > 0 ? v / bound : v > 0 ? Infinity : 0);
+    const step = over(largestStep(x, at - 64, done + 960));
+    const loudest = largestPeak(x, at, done + 960);
+    const quieter = Math.min(rmsOf(x, b0, b1), rmsOf(x, a0, a1));
+    let low = Infinity;
+    for (let i = at; i + 480 <= done + 960; i += 240) low = Math.min(low, rmsOf(x, i, i + 480));
+    const dip = quieter > 1e-4 && low < Infinity ? dbOf(low / quieter) : 0;
+    return { step, level: over(loudest - peak), db: peak > 0 ? dbOf(loudest / peak) : 0, dip, frames: done - at };
+  });
+}
+
+/** The RMS level of the samples in [from, to). */
+export function rmsOf(x, from, to) {
+  let sum = 0;
+  for (let i = Math.max(0, from); i < Math.min(x.length, to); i++) sum += x[i] * x[i];
+  return Math.sqrt(sum / Math.max(1, to - from));
+}
+
+/**
+ * The time of each of `n` blocks of 128 frames, in µs, timed one by one on Node's fine clock (process.hrtime): only the
+ * engine's own render (eng_render), as the audio thread's processor calls it. The engine's timer is stopped first, so
+ * nothing else renders meanwhile; `every(i)` is called before block i, outside the timing (to send jumps, to move a
+ * tempo), and the readings go on every 128 · 6 frames as a page has them, outside the timing too.
+ * @param {NodeEngine} engine
+ * @param {number} n
+ * @param {(i: number) => void} [every]
+ * @returns {Float64Array}
+ */
+export function timeBlocks(engine, n, every = () => {}) {
+  engine.stop();
+  const x = engine.x;
+  const us = new Float64Array(n);
+  for (let i = 0; i < n; i += 1) {
+    every(i);
+    const t = process.hrtime.bigint();
+    x.eng_render(128);
+    us[i] = Number(process.hrtime.bigint() - t) / 1000;
+    if (i % 6 === 5) {
+      engine.last = new Float64Array(x.memory.buffer, x.eng_readings(), x.eng_readings_len()).slice();
+      engine.peaks.add(engine.last);
+      for (const fn of engine.listeners.get('r') ?? []) fn({ type: 'r', v: engine.last });
+    }
+  }
+  return us;
+}
+
+/**
+ * The mean, the 99th percentile and the largest of a list of times; and `slow`, the median of the largest of each tenth
+ * of the list: the slowest block that comes back in every stretch, which one pause of the system (it took a block 2.1 ms
+ * once, at a mean of 0.33 ms) does not move.
+ * @param {Float64Array} us
+ */
+export function spread(us) {
+  const sorted = Float64Array.from(us).sort();
+  const tenth = Math.floor(us.length / 10);
+  const tops = Float64Array.from({ length: 10 }, (_, k) => us.subarray(k * tenth, (k + 1) * tenth).reduce((a, b) => Math.max(a, b), 0)).sort();
+  return { mean: us.reduce((a, b) => a + b, 0) / us.length, p99: sorted[Math.floor(0.99 * (sorted.length - 1))], max: sorted[sorted.length - 1], slow: (tops[4] + tops[5]) / 2 };
+}
+
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Waits until `ok()` is true, or fails after `ms`. */
@@ -158,13 +258,30 @@ export async function until(ok, ms = 3000, what = 'the condition') {
 }
 
 /**
- * A desk at `level` on the real engine, with the limits of a row of the device table, as the page has them.
- * The context is a stand-in: its clock is the engine's (currentTime), it has no output timestamp.
+ * Level 6's desk with the looper as level 7 wires it (setups.js): it records the three players, and a second effects
+ * unit hears the players and the looper side by side, beside the first, in the master. Two decks, so every row of the
+ * device table holds it; the looper's lane checks its module on it (level 7 is put together by the join).
  */
-export async function desk(level = 1, row = TABLE.standard, sampleRate = 48000) {
-  const wasm = await compile();
+export const LOOPER_DESK = {
+  name: 'Looper',
+  skill: 'Record a few bars of what you play, and play along with it.',
+  modules: [
+    ...setupOf(6).modules.filter((m) => m.type !== 'master'),
+    { id: 'looper', type: 'looper', in: ['pads', 'drums', 'synth'] },
+    { id: 'fx:2', type: 'fx', in: ['pads', 'drums', 'synth', 'looper'] },
+    { ...setupOf(6).modules.find((m) => m.type === 'master'), in: ['fx:1', 'fx:2'] },
+  ],
+};
+
+/**
+ * A desk at `level` (or a setup) on the real engine, with the limits of a row of the device table, as the page has them.
+ * The context is a stand-in: its clock is the engine's (currentTime), it has no output timestamp. `wasm`: an engine
+ * module compiled already (compile), so that several desks share its code as the page's engines do; else a new one.
+ */
+export async function desk(level = 1, row = TABLE.standard, sampleRate = 48000, wasm = null) {
+  wasm ??= await compile();
   const engine = (await NodeEngine.create(wasm, { sampleRate, limits: engineLimits(row, sampleRate) })).run();
-  const rig = new Rig(setupOf(level), { makeDeck: (m, r) => new TrackDeck(m, r) });
+  const rig = new Rig(typeof level === 'number' ? setupOf(level) : level, { makeDeck: (m, r) => new TrackDeck(m, r) });
   const ctx = /** @type {any} */ ({ sampleRate, get currentTime() { return engine.frame / sampleRate; }, baseLatency: 0, outputLatency: 0 });
   const sound = new Sound({ ctx, engine: /** @type {any} */ (engine), wasm, row });
   await sound.attach(rig);

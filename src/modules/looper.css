@@ -1,0 +1,27 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+   SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
+/* The looper. Every key and control reads its size from --dj-target; the module lays itself out by its own width (the
+   container dj-module): the ring beside its keys, or over them in a narrow module. */
+@layer modules {
+  .lp { display: grid; gap: var(--dj-gap); align-content: start; }
+  .lp-show { display: grid; grid-template-columns: minmax(150px, 200px) minmax(0, 1fr); align-items: center; gap: var(--dj-gap) 18px; }
+  .lp-ring { position: relative; inline-size: 100%; aspect-ratio: 1; }
+  .lp-ring canvas { display: block; inline-size: 100%; block-size: 100%; }
+  /* the play mark: a short ink line across the outer ring, at the end of an arm from the centre that is turned round as
+     the loop goes (an arm, not a box the ring's size: a turned box stands past the ring, and past a narrow module) */
+  .lp-mark { position: absolute; inset-inline-start: 50%; inset-block-start: 0; inline-size: 0; block-size: 50%; transform-origin: 50% 100%; pointer-events: none; }
+  .lp-mark::before { content: ""; position: absolute; inset-inline-start: calc(var(--dj-stroke-2) / -2); inset-block-start: 2%; inline-size: var(--dj-stroke-2); block-size: 38%; border-radius: var(--dj-stroke-2); background: var(--dj-ink); }
+  /* the bar of the loop it is in, in the middle */
+  .lp-hub { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--dj-font-num); font-size: var(--dj-t-3); font-weight: 700; color: var(--dj-ink-2); pointer-events: none; }
+  .lp-keys { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--dj-gap); }
+  .lp-keys dj-button[name="record"] { grid-column: 1 / -1; }
+  .lp-say { margin: 0; min-block-size: calc(2 * 1.45em); font-family: var(--dj-font-num); font-size: var(--dj-t-1); font-stretch: 87.5%; line-height: 1.45; color: var(--dj-ink-2); }
+  .lp-foot { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 18px; }
+  .lp-foot dj-knob { flex: 1 1 140px; min-inline-size: 120px; }
+  /* a narrow module: the ring over the keys */
+  @container dj-module (max-width: 419px) {
+    .lp-show { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+    .lp-ring { max-inline-size: 220px; }
+    .lp-keys { inline-size: 100%; }
+  }
+}

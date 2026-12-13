@@ -52,11 +52,21 @@
 // down to level 2, pictures at every size with analysed tracks, the keyboard walk, no flashing; a finger
 // in Chromium. WebKit measures level 5's page at every size too.
 // Results: tests/results/browser.json; pictures: _shots/.
-// Usage: npm run build && node tests/browser/run.mjs [chromium] [firefox] [webkit] [audio] [finger] [update] [strip] [waves] [deck5] [beats] [cue] [fx] [levels] [page]
+// Level 7's frame ("desk", tests/browser/desk.mjs; all three browsers, WebKit without sound): four decks, the free desk and
+// edit mode, the full rig's time on the audio thread, the four forms with four decks and edit mode on; and, first, a deck's
+// one height while tracks come and go (every deck's Play and every module, at levels 1 and 4 to 7), and Start sound still
+// while the page starts on a slowed processor (Chromium).
+// The hardware controller ("controller", tests/browser/controller.mjs; Chromium and Firefox with a stand-in MIDI device in the
+// page, WebKit without Web MIDI): a mapped hardware control and a hand on the keyboard give the same rig changes and engine
+// messages, Map mode by keys, mouse and finger, lights, pickup, the jog, keeping, export and import, the module's layout.
+// Usage: npm run build && node tests/browser/run.mjs [chromium] [firefox] [webkit] [audio] [finger] [update] [strip] [waves] [deck5] [beats] [cue] [fx] [levels] [page] [desk] [recvis] [looper] [controller] [rig7]
 // (no browser named: all three; no part named: every part). Level 5's effects unit is the part "fx" (Chromium
 // and Firefox): its block in the engine, Effect, Time, Amount and On by keys, a drag, the wheel, a double click
 // and (Chromium) a finger, the desk's one clock (the deck that leads), no flashing, pictures at every size
 // with analysed tracks on both decks, the keyboard walk; WebKit measures level 5's desk at every size too.
+// Level 7's recorder and visuals are the part "recvis" (tests/browser/recvis.mjs, its own comment says what it checks).
+// The looper is the part "looper" (tests/browser/looper.mjs, whose first lines say what it checks). Level 7's whole
+// path is the part "rig7" (tests/browser/rig7.mjs, Chromium and Firefox).
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -68,9 +78,16 @@ import { gainOf } from '@chethandvg/design-system/core.js';
 import { LIGHT_FLOOR_DB } from '../../src/levels.js';
 import { NUDGE, NUDGE_TAP_MS } from '../../src/rig.js';
 import { setupOf } from '../../src/setups.js';
+import { sumsOf } from '../../src/sound.js';
+import { wavHeader } from '../../src/take.js';
 import { serve } from '../../scripts/serve.mjs';
 import { MATCH, beatTrack, trueOffsetMs } from '../beat-track.mjs';
 import { judge, lightsOver } from './lights.mjs';
+import { deskRun } from './desk.mjs';
+import { recvisRun } from './recvis.mjs';
+import { looperRun } from './looper.mjs';
+import { controllerRun } from './controller.mjs';
+import { rig7Run } from './rig7.mjs';
 
 const here = (p) => fileURLToPath(new URL(`../../${p}`, import.meta.url));
 const PORT = Number(process.env.PATCHDECK_TEST_PORT ?? 8892); // another port lets a second worktree's run stand beside this one
@@ -84,7 +101,7 @@ const GENESIS = 'D:/Projects/Bussiness Projects/beginning of life/code/output/ge
 const SIZES = [[320, 700], [390, 844], [601, 900], [768, 1024], [834, 1112], [1280, 800], [2560, 1000], [3000, 1010], [3440, 1080], [1080, 1920]];
 /** A file name as long as a real library's (113 characters before its extension): a deck's title must not grow the desk. */
 const LONG_NAME = 'Somebody and Somebody Else - A Really Quite Long Track Title From A Real Library (Extended Club Mix, 2026 Remaster).wav';
-const PARTS = ['audio', 'finger', 'update', 'strip', 'waves', 'deck5', 'beats', 'cue', 'fx', 'levels', 'page'];
+const PARTS = ['audio', 'finger', 'update', 'strip', 'waves', 'deck5', 'beats', 'cue', 'fx', 'levels', 'page', 'desk', 'recvis', 'looper', 'controller', 'rig7'];
 /**
  * Level 5's desk (setups.js): the form-5 decks, the strips, the effects unit between the crossfader and
  * the master, and the headphone section.
@@ -93,6 +110,8 @@ const LEVEL5 = setupOf(5);
 const level5 = (page) => page.evaluate((setup) => window.patchdeck.useSetup(setup, 5), LEVEL5);
 /** The longest the page may stop between two frames while tracks are analysed, in ms (measured: see the waves run's figures). */
 const MOST_PAUSE_MS = 250;
+/** The ids of the two gains that sum the master's four inputs at level 6 (sound.js, sumsOf: named by what they sum). */
+const MIXES = sumsOf('master', [].concat(setupOf(6).modules.find((m) => m.type === 'master').in), 2).gains.map((g) => g.id);
 const only = process.argv.slice(2);
 const parts = only.filter((a) => PARTS.includes(a));
 const browsers = only.filter((a) => !PARTS.includes(a));
@@ -113,20 +132,7 @@ function wavOf(seconds, v, sr = 44100) {
     data.writeInt16LE(s, i * 4);
     data.writeInt16LE(s, i * 4 + 2);
   }
-  const head = Buffer.alloc(44);
-  head.write('RIFF', 0);
-  head.writeUInt32LE(36 + data.length, 4);
-  head.write('WAVEfmt ', 8);
-  head.writeUInt32LE(16, 16);
-  head.writeUInt16LE(1, 20);
-  head.writeUInt16LE(2, 22);
-  head.writeUInt32LE(sr, 24);
-  head.writeUInt32LE(sr * 4, 28);
-  head.writeUInt16LE(4, 32);
-  head.writeUInt16LE(16, 34);
-  head.write('data', 36);
-  head.writeUInt32LE(data.length, 40);
-  return Buffer.concat([head, data]);
+  return Buffer.concat([wavHeader({ format: 's16', sampleRate: sr, frames: n }), data]);
 }
 
 /** A low pulse, a mid tone and high ticks, so that every band sounds. */
@@ -1314,7 +1320,7 @@ async function pageRun(name, type) {
     const text = await page.textContent('#status');
     check(name, 'no audio here: the page says so plainly and the list still works', !caps.audioWorklet || !caps.audioContext ? /cannot run the sound engine/.test(text) : true, `audioContext ${caps.audioContext}, audioWorklet ${caps.audioWorklet}: "${text}"`);
     // every level at every size, in every browser (the levels' desks differ: level 2 stacks under 860 px, 3 and 4 under 1240)
-    for (const level of [1, 2, 3, 4, 5, 6]) {
+    for (const level of [1, 2, 3, 4, 5, 6, 7]) {
       if (level > 1) {
         await page.setViewportSize({ width: 1280, height: 800 });
         await page.goto(`${URL_}?level=${level}`);
@@ -1540,7 +1546,7 @@ async function stripRun(name, type, launch) {
     await until(page, () => window.patchdeck.sound.made.has('ch:B') && !window.patchdeck.sound.pending, null, 10000);
     const at3 = await strips(page);
     const stats = await page.evaluate(() => window.patchdeck.sound.engine.stats());
-    check(name, 'levels 3 -> 2 -> 3 while the track plays: the strips go and come back, nothing refused, no late block', playing2 && (await deckOf(page, 'deck:A')).playing && Object.values(at2.kinds).every((k) => k === '') && JSON.stringify(at3.kinds) === JSON.stringify(want) && at3.crossReads && at3.refused === 0 && at3.rejected === 0 && stats.late === 0, `late ${stats.late}, refused ${at3.refused}`);
+    check(name, 'levels 3 -> 2 -> 3 while the track plays: the strips go and come back, nothing refused, no late block', playing2 && (await deckOf(page, 'deck:A')).playing && Object.values(at2.kinds).every((k) => k === '') && JSON.stringify(at3.kinds) === JSON.stringify(want) && at3.crossReads && at3.refused === 0 && at3.rejected === 0 && stats.late === 0, `late ${stats.late} (most ${stats.maxLateMs?.toFixed(1)} ms behind), refused ${at3.refused}`);
 
     // --- fast music at level 3: no light flashes, the strips' pass strips and meters included, in two body colours and on the long and tall forms ---
     await page.setInputFiles('pd-tracks input[name="pick"]', [`${FILES}/beats-8.wav`]);
@@ -1597,10 +1603,10 @@ async function beatsRun(name, type, launch) {
     const [m120, m124] = MATCH;
     await page.setInputFiles('pd-tracks input[name="pick"]', [`${FILES}/${m120.name}`, `${FILES}/${m124.name}`, `${FILES}/beats-8.wav`]);
     await page.click('#start button');
-    await until(page, () => !!window.patchdeck.sound && window.patchdeck.sound.made.has('synth') && window.patchdeck.sound.made.has('master~2') && !window.patchdeck.sound.pending);
+    await until(page, (m) => !!window.patchdeck.sound && window.patchdeck.sound.made.has('synth') && window.patchdeck.sound.made.has(m[1]) && !window.patchdeck.sound.pending, MIXES);
     await page.evaluate(() => window.patchdeck.sound.loading);
-    const kinds = await page.evaluate(() => { const s = window.patchdeck.sound; return Object.fromEntries(['pads', 'drums', 'synth', 'master~1', 'master~2'].map((id) => [id, s.made.get(id)?.blocks.map((b) => s.blocks.blocks[b].kind).join('+')])); });
-    check(name, 'level 6: the pads, the drum machine and the synth are blocks of the engine, and two gains sum the master\'s four inputs', JSON.stringify(kinds) === JSON.stringify({ pads: 'pads', drums: 'drums', synth: 'synth', 'master~1': 'gain', 'master~2': 'gain' }), JSON.stringify(kinds));
+    const kinds = await page.evaluate((m) => { const s = window.patchdeck.sound; return Object.fromEntries(['pads', 'drums', 'synth', ...m].map((id) => [id, s.made.get(id)?.blocks.map((b) => s.blocks.blocks[b].kind).join('+')])); }, MIXES);
+    check(name, 'level 6: the pads, the drum machine and the synth are blocks of the engine, and two gains sum the master\'s four inputs', JSON.stringify(kinds) === JSON.stringify({ pads: 'pads', drums: 'drums', synth: 'synth', [MIXES[0]]: 'gain', [MIXES[1]]: 'gain' }), JSON.stringify(kinds));
     for (const [m, deck] of [[m120, 'deck:A'], [m124, 'deck:B']]) {
       await analysed(page, m.name);
       await rowOf(page, m.name).locator(`button[data-act="load"][data-deck="${deck}"]`).click();
@@ -1619,9 +1625,24 @@ async function beatsRun(name, type, launch) {
     check(name, 'a pad with Snap off sounds (the pads\' reading names when its hit began) and its light rises with its sound', padLight > 0, `light ${padLight.toFixed(3)}`);
 
     // --- Snap a beat while deck A plays: the hit lands on the deck's own beat ---
+    // a Play key drawn while its deck was off screen can show an older state (a module draws only on screen): a press
+    // acts on the deck itself, so it starts a stopped deck whatever the key shows, and the next press stops it
+    const stale = await page.evaluate(() => {
+      const key = document.querySelector('dj-deck[module="deck:A"] dj-button[name="play"]');
+      const deck = window.patchdeck.rig.get('deck:A').deck;
+      key.pressed = true; // as left from before
+      key.button.click();
+      const started = deck.playing;
+      key.button.click();
+      return { started, stopped: !deck.playing, shown: key.pressed };
+    });
+    check(name, 'Play acts on the state of the deck, not on what its key showed: a stopped deck whose key still showed it playing starts at the press, and the next press stops it', stale.started && stale.stopped && stale.shown === false, JSON.stringify(stale));
+    // what deck A's transport and its keys did from here (said if the wait below times out)
+    await traceTransport(page, ['deck:A']);
     await page.click('dj-deck[module="deck:A"] dj-button[name="play"] button');
     await until(page, () => window.patchdeck.sound.leadName() === 'A' && performance.now() - window.patchdeck.sound.alignedAt > 400, null, 10000).catch(async (e) => {
-      // say why: two seconds of the desk's clock against deck A
+      // say why: what deck A's transport did since Play was pressed, then two seconds of the desk's clock against deck A
+      const log = await page.evaluate(() => ({ log: window.transportLog, loaded: window.patchdeck.rig.get('deck:A').deck.track.loaded, pressed: document.querySelector('dj-deck[module="deck:A"] dj-button[name="play"]').pressed, said: document.querySelector('.dj-sr[role="status"]')?.textContent ?? '' }));
       const trace = await page.evaluate(async () => {
         const s = window.patchdeck.sound;
         const deck = window.patchdeck.rig.get('deck:A');
@@ -1634,7 +1655,7 @@ async function beatsRun(name, type, launch) {
         }
         return rows;
       });
-      throw new Error(`${e.message.split('\n')[0]} | ${JSON.stringify(trace)}`);
+      throw new Error(`${e.message.split('\n')[0]} | ${JSON.stringify(log)} | ${JSON.stringify(trace)}`);
     });
     await page.getByRole('radio', { name: '1 beat' }).first().click();
     const hits = [];
@@ -1745,11 +1766,11 @@ async function beatsRun(name, type, launch) {
     // --- levels 4 and 6 while both decks play ---
     await page.click('dj-deck[module="deck:B"] dj-button[name="play"] button');
     await page.getByRole('radio', { name: '4 Match' }).click();
-    await until(page, () => !window.patchdeck.sound.made.has('pads') && !window.patchdeck.sound.made.has('master~1') && !window.patchdeck.sound.pending, null, 15000);
+    await until(page, (m) => !window.patchdeck.sound.made.has('pads') && !window.patchdeck.sound.made.has(m[0]) && !window.patchdeck.sound.pending, MIXES, 15000);
     await page.getByRole('radio', { name: '6 Play along' }).click();
-    await until(page, () => window.patchdeck.sound.made.has('master~2') && !window.patchdeck.sound.pending, null, 15000);
+    await until(page, (m) => window.patchdeck.sound.made.has(m[1]) && !window.patchdeck.sound.pending, MIXES, 15000);
     const st = await page.evaluate(async () => ({ stats: await window.patchdeck.sound.engine.stats(), refused: window.patchdeck.sound.engine.refused, rejected: window.patchdeck.sound.engine.rejected, playing: ['deck:A', 'deck:B'].map((d) => window.patchdeck.rig.get(d).deck.playing) }));
-    check(name, 'levels 6 -> 4 -> 6 while both decks play: the players and the two gains go and come back, nothing refused, no late block', st.refused === 0 && st.rejected === 0 && st.stats.late === 0 && st.playing.every(Boolean), JSON.stringify({ refused: st.refused, rejected: st.rejected, late: st.stats.late, playing: st.playing }));
+    check(name, 'levels 6 -> 4 -> 6 while both decks play: the players and the two gains go and come back, nothing refused, no late block', st.refused === 0 && st.rejected === 0 && st.stats.late === 0 && st.playing.every(Boolean), JSON.stringify({ refused: st.refused, rejected: st.rejected, late: st.stats.late, maxLateMs: st.stats.maxLateMs, playing: st.playing }));
 
     // --- no light flashes at level 6, with the drum machine running ---
     await page.click('dj-drums dj-button[name="play"] button');
@@ -2175,7 +2196,7 @@ async function cueRun(name, type, launch) {
     const engine5 = [await engineValue(page, 'ch:B', 0, 'cue'), await engineValue(page, 'master', 'out', 'route')];
     const stats = await page.evaluate(() => window.patchdeck.sound.engine.stats());
     const refused = await page.evaluate(() => [window.patchdeck.sound.engine.refused, window.patchdeck.sound.engine.rejected]);
-    check(name, 'level 4 has no Cue keys and no headphones (the master in stereo); back at level 5 they return as they were (B cued); nothing refused, no late block', at4.keys === 0 && at4.section === 0 && engine4.join() === '0,0' && at5.keys === 2 && at5.section === 1 && engine5.join() === '1,1' && stats.late === 0 && refused.join() === '0,0', `${JSON.stringify([at4, engine4, at5, engine5])}; late ${stats.late}; refused ${refused}`);
+    check(name, 'level 4 has no Cue keys and no headphones (the master in stereo); back at level 5 they return as they were (B cued); nothing refused, no late block', at4.keys === 0 && at4.section === 0 && engine4.join() === '0,0' && at5.keys === 2 && at5.section === 1 && engine5.join() === '1,1' && stats.late === 0 && refused.join() === '0,0', `${JSON.stringify([at4, engine4, at5, engine5])}; late ${stats.late} (most ${stats.maxLateMs?.toFixed(1)} ms behind); refused ${refused}`);
 
     // --- pictures at every size with analysed tracks on both decks, targets, the keyboard walk ---
     await analysed(page, 'test-track.wav');
@@ -2625,12 +2646,58 @@ async function deck5Run(name, type, launch) {
 }
 
 /**
- * The page at one size: sideways scroll, page height, the form, the targets under the least, every key (and
- * grid cell) of a module that lies over another or has its word cut, and any part of a module (a control, a
- * key, a value's words) that ends past the module's frame (a cable's port sits on the frame by design).
+ * Starts a log of what the decks `ids` did from now (window.transportLog), for a wait on them that times out to say:
+ * each change of their transport (playing or not, and the code that made it) and each click on them.
+ * @param {import('playwright').Page} page
+ * @param {string[]} ids
+ */
+const traceTransport = (page, ids) =>
+  page.evaluate((list) => {
+    const t0 = performance.now();
+    window.transportLog = [];
+    window.patchdeck.rig.addEventListener('transport', (e) => list.includes(e.detail.id) && window.transportLog.push({ ms: Math.round(performance.now() - t0), id: e.detail.id, playing: e.detail.playing, from: new Error().stack.split('\n').slice(2, 6).map((l) => l.trim().slice(0, 90)) }));
+    // each press and click on a deck: its target, where the pointer was, where the Play key stood then (its top), and
+    // whether that key is still the one the deck had when the log began (a module built again replaces its keys)
+    for (const id of list) {
+      const deck = document.querySelector(`dj-deck[module="${id}"]`);
+      const first = deck.querySelector('dj-button[name="play"] button');
+      for (const type of ['pointerdown', 'click']) {
+        deck.addEventListener(type, (e) => {
+          const key = deck.querySelector('dj-button[name="play"] button');
+          // (and the deck's own top and the heights of its parts, to tell what moved the key)
+          const parts = [...deck.querySelectorAll('.dk > *, .dk-main > *')].map((el) => `${el.classList[0] ?? el.localName}:${Math.round(el.getBoundingClientRect().height)}`).join(' ');
+          window.transportLog.push({ ms: Math.round(performance.now() - t0), id, [type]: e.target.closest('[name]')?.getAttribute('name') ?? e.target.localName, at: Math.round(e.clientY), keyTop: Math.round(key?.getBoundingClientRect().top ?? -1), keyBottom: Math.round(key?.getBoundingClientRect().bottom ?? -1), deckTop: Math.round(deck.getBoundingClientRect().top), parts, sameKey: key === first, scrollY: Math.round(scrollY) });
+        }, true);
+      }
+    }
+  }, ids);
+
+/**
+ * Waits until the page's layout stands still: its width, height and form the same over a whole frame, at most 3 s. A
+ * change of size is laid out over frames that come after it (the form, then the modules that draw their own; in
+ * WebKit a large desk took 0.7 s), so a reading taken a set time after it can catch the page half way.
+ * @param {import('playwright').Page} page
+ */
+const layoutStill = (page) =>
+  page.evaluate(async () => {
+    const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const read = () => `${document.documentElement.scrollWidth} ${document.documentElement.scrollHeight} ${document.getElementById('app').dataset.form}`;
+    for (let last = '', end = performance.now() + 3000; performance.now() < end; await frame()) {
+      const now = read();
+      if (now === last) return;
+      last = now;
+    }
+  });
+
+/**
+ * The page at one size, once its layout stands still (layoutStill): sideways scroll, page height, the form, the
+ * targets under the least, every key (and grid cell) of a module that lies over another or has its word cut, and any
+ * part of a module (a control, a key, a value's words) that ends past the module's frame (a cable's port sits on the
+ * frame by design).
  * @param {import('playwright').Page} page
  */
 const layoutNow = async (page) => {
+  await layoutStill(page);
   const m = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, sh: document.documentElement.scrollHeight, ch: document.documentElement.clientHeight, form: document.getElementById('app').dataset.form }));
   const t = await smallTargets(page);
   const keys = await page.evaluate(() => {
@@ -2675,14 +2742,14 @@ const layoutNow = async (page) => {
 async function levelsRun(name, type, launch) {
   const browser = await type.launch(launch);
   const say = (what, ok, detail = '') => check(name, what, ok, typeof detail === 'string' ? detail : JSON.stringify(detail));
-  say('browser (levels 1 to 6 together)', true, `${name} ${browser.version()}, Playwright, muted`);
+  say('browser (levels 1 to 7 and Free together)', true, `${name} ${browser.version()}, Playwright, muted`);
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const A = { name: LONG_NAME };
   const B = MATCH[1];
   const level = async (n) => {
-    await page.getByRole('radio', { name: `${n} ${setupOf(n).name}` }).click();
+    await page.getByRole('radio', { name: n ? `${n} ${setupOf(n).name}` : 'Free', exact: true }).click();
     await until(page, (l) => window.patchdeck.rig.setup.level === l && !window.patchdeck.sound.pending, n, 15000);
     await page.evaluate(() => window.patchdeck.sound.follow());
   };
@@ -2702,8 +2769,9 @@ async function levelsRun(name, type, launch) {
     await rowOf(page, B.name).locator('button[data-act="load"][data-deck="deck:B"]').click();
     await until(page, () => ['deck:A', 'deck:B'].every((d) => window.patchdeck.rig.get(d).deck.track.grid));
     mkdirSync(SHOTS, { recursive: true });
-    // --- every level at every size, with the analysed tracks on the decks (level 1 last: it has deck A only) ---
-    for (const n of [2, 3, 4, 5, 6, 1]) {
+    // --- every level at every size, with the analysed tracks on the decks (level 1 last: it has deck A only); level 7
+    // and Free (the free desk made from level 7's) too: their four decks with tracks are measured by the part "desk" ---
+    for (const n of [2, 3, 4, 5, 6, 7, 0, 1]) {
       await page.setViewportSize({ width: 1280, height: 800 });
       await level(n);
       for (const [w, h] of [...SIZES, [3840, 1080]]) {
@@ -2711,8 +2779,8 @@ async function levelsRun(name, type, launch) {
         await sleep(600);
         const m = await layoutNow(page);
         await page.screenshot({ path: `${SHOTS}/${name}-levels-${n}-${w}x${h}.png`, fullPage: m.form !== 'long' });
-        // the long row of levels 5 and 6 may scroll down where it is higher than the box (forms.js, FULL_LONG)
-        const still = m.form === 'long' && n < 5;
+        // the long row of levels 5 to 7 and Free may scroll down where it is higher than the box (forms.js, FULL_LONG)
+        const still = m.form === 'long' && n < 5 && n > 0;
         say(`level ${n} (analysed tracks): no sideways scroll at ${w} by ${h} (${m.form} form${still ? ', and nothing scrolls' : ''})`, m.sw <= m.cw && (!still || m.sh <= m.ch), `${m.sw} / ${m.cw}; height ${m.sh} / ${m.ch}`);
         say(`level ${n}: no target under ${m.t.min} px at ${w} by ${h}`, m.t.small.length === 0, m.t.small.join('; ') || `${m.t.n} targets`);
         say(`level ${n}: no key over another, no word cut and nothing past its module's frame at ${w} by ${h}`, m.keys.out.length === 0, m.keys.out.join('; ') || `${m.keys.n} keys`);
@@ -2733,7 +2801,7 @@ async function levelsRun(name, type, launch) {
     await sleep(1500);
     const lateBefore = (await page.evaluate(() => window.patchdeck.sound.engine.stats())).late; // reading the stats starts them again
     const walk = [];
-    for (const n of [5, 4, 3, 2, 1, 2, 3, 4, 5, 6]) {
+    for (const n of [7, 0, 7, 5, 4, 3, 2, 1, 2, 3, 4, 5, 0, 6]) {
       await level(n);
       walk.push(n);
       if (n === 2 && walk.includes(1)) await loadB();
@@ -2742,7 +2810,7 @@ async function levelsRun(name, type, launch) {
     }
     const made6 = await page.evaluate((ids) => ids.filter((id) => !window.patchdeck.sound.made.has(id)), setupOf(6).modules.map((m) => m.id));
     const st = await page.evaluate(async () => ({ stats: await window.patchdeck.sound.engine.stats(), refused: window.patchdeck.sound.engine.refused, rejected: window.patchdeck.sound.engine.rejected }));
-    say('the level choice walks 6, 5, 4, 3, 2, 1 and back to 6 while both decks play: every module of level 6 made again, nothing refused, no late block over the walk', st.stats.late === 0 && st.refused === 0 && st.rejected === 0 && made6.length === 0, { walk, lateBefore, ...st, missing: made6 });
+    say('the level choice walks 6, 7, Free, 7, 5, 4, 3, 2, 1, up to 5, Free and back to 6 while both decks play: every module of level 6 made again, nothing refused, no late block over the walk', st.stats.late === 0 && st.refused === 0 && st.rejected === 0 && made6.length === 0, { walk, lateBefore, ...st, missing: made6 });
     // B silenced by its channel's Level at level 6, then down to 2: B is paused and the page says so
     await page.evaluate(() => window.patchdeck.rig.set('ch:B', 'level', 0));
     await sleep(300);
@@ -2810,6 +2878,7 @@ async function levelsRun(name, type, launch) {
   await browser.close();
 }
 
+const h = { check, ready, until, sleep, traceTransport, record, sentTo, control, smallTargets, crowdedNumbers, keyboardWalk, layoutNow, fingerDrag, pointOn, drag, analysed, rowOf, URL_, SHOTS };
 if (!existsSync(here('dist/index.html'))) throw new Error('build the app first: npm run build');
 makeFiles();
 const server = await serve(PORT, undefined, 'max-age=600'); // as GitHub Pages sends
@@ -2828,6 +2897,11 @@ try {
     if (part('cue')) await cueRun('chromium', chromium, quiet.chromium);
     if (part('fx')) await fxRun('chromium', chromium, quiet.chromium);
     if (part('levels')) await levelsRun('chromium', chromium, quiet.chromium);
+    if (part('desk')) await deskRun('chromium', chromium, quiet.chromium, h);
+    if (part('recvis')) await recvisRun('chromium', chromium, quiet.chromium, h);
+    if (part('looper')) await looperRun('chromium', chromium, quiet.chromium, h);
+    if (part('controller')) await controllerRun('chromium', chromium, quiet.chromium, h);
+    if (part('rig7')) await rig7Run('chromium', chromium, quiet.chromium, h);
   }
   if (want('firefox')) {
     if (part('audio')) await audioRun('firefox', firefox, quiet.firefox);
@@ -2839,8 +2913,17 @@ try {
     if (part('cue')) await cueRun('firefox', firefox, quiet.firefox);
     if (part('fx')) await fxRun('firefox', firefox, quiet.firefox);
     if (part('levels')) await levelsRun('firefox', firefox, quiet.firefox);
+    if (part('desk')) await deskRun('firefox', firefox, quiet.firefox, h);
+    if (part('recvis')) await recvisRun('firefox', firefox, quiet.firefox, h);
+    if (part('looper')) await looperRun('firefox', firefox, quiet.firefox, h);
+    if (part('controller')) await controllerRun('firefox', firefox, quiet.firefox, h);
+    if (part('rig7')) await rig7Run('firefox', firefox, quiet.firefox, h);
   }
   if (want('webkit') && part('page')) await pageRun('webkit', webkit);
+  if (want('webkit') && part('desk')) await deskRun('webkit', webkit, {}, h);
+  if (want('webkit') && part('recvis')) await recvisRun('webkit', webkit, {}, h);
+  if (want('webkit') && part('looper')) await looperRun('webkit', webkit, {}, h);
+  if (want('webkit') && part('controller')) await controllerRun('webkit', webkit, {}, h);
 } finally {
   server.close();
 }

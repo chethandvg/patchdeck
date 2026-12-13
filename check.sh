@@ -9,6 +9,7 @@ cd "$(dirname "$0")"
 step() { printf '\n== %s\n' "$*"; }
 step "type check (tsc on the typed comments)"; npx tsc -p jsconfig.json
 step "unit tests (Node; the real engine in WebAssembly)"; npm test --silent
+step "JSON Schemas (schema/*.schema.json are what the code says)"; node scripts/schema.mjs --check
 EK="$(command -v ek || echo ../.venv/Scripts/ek)"
 step "claims ledger (ek validate; the README's table is up to date)"; "$EK" validate claims.yaml && "$EK" readme-table --check claims.yaml README.md
 step "licences of every installed package"; node scripts/licences.mjs | tail -1

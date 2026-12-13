@@ -1,0 +1,13 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+   SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
+/* The shared strip of waveforms (waves.js): one row a deck, C, A, B, D from the top, each with its letter and pips at
+   its start, so beats are lined up by eye. Shown by the desk (desk.css) where three or four decks have close-ups. */
+@layer modules {
+  pd-waves { display: grid; gap: 8px; padding: var(--dj-pad); min-inline-size: 0; }
+  .pw-row { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: stretch; gap: 12px; min-inline-size: 0; }
+  .pw-name { display: grid; place-content: center; justify-items: center; gap: 4px; font-family: var(--dj-font-display); font-size: var(--dj-t-3); font-weight: 900; line-height: 1; color: var(--dj-ink); }
+  .pw-name .dj-pips { display: flex; gap: 3px; }
+  .pw-name .dj-pips i { inline-size: 5px; block-size: 5px; border-radius: 50%; background: var(--dj-ink-2); }
+  .pw-row dj-wave { block-size: 64px; min-inline-size: 0; }
+  [data-dj-touch] .pw-row dj-wave { block-size: 72px; }
+}

@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A Patchdeck setup",
+  "description": "A desk: its modules in the order the sound flows, what each takes its sound from, whether it is on, and the value of every control. Where each module stands follows from its kind, so a setup holds no layout.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "name",
+    "modules"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": "patchdeck.setup"
+    },
+    "version": {
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "modules": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 48,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "type"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 24,
+            "pattern": "^[a-z]+(:[A-Z0-9]+)?$"
+          },
+          "type": {
+            "type": "string",
+            "maxLength": 24,
+            "pattern": "^[a-z]+$"
+          },
+          "deck": {
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D"
+            ]
+          },
+          "form": {
+            "enum": [
+              1,
+              4,
+              5
+            ]
+          },
+          "in": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z]+(:[A-Z0-9]+)?$"
+            }
+          },
+          "left": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z]+(:[A-Z0-9]+)?$"
+            }
+          },
+          "right": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z]+(:[A-Z0-9]+)?$"
+            }
+          },
+          "phones": {
+            "type": "boolean"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "controls": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "number",
+                "boolean",
+                "string",
+                "array"
+              ],
+              "maxLength": 64,
+              "maxItems": 16,
+              "items": {
+                "type": [
+                  "number",
+                  "boolean",
+                  "array"
+                ],
+                "maxItems": 16,
+                "items": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "enum": [
+                    "deck",
+                    "eq",
+                    "filter",
+                    "channel"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "deck"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "crossfader"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "left",
+                "right"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

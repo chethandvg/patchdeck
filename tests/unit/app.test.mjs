@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Tracks, fingerprint } from '../../src/tracks.js';
 import { STORES, Store } from '../../src/store.js';
-import { BLUETOOTH_WORDS, DEFAULT_ROUTE, PHONES_KEYS, ROUTES, ROUTE_WORDS, TABLE, capabilities, deckRoom, deckShare, deviceSettings, engineLimits, fitsDeck, fitsMemory, headerSound, isMusic, keepPhones, keptRoute, keptSink, playsType, soundOf, tooLateToCue } from '../../src/device.js';
+import { BLUETOOTH_WORDS, DEFAULT_ROUTE, PHONES_KEYS, ROUTES, ROUTE_WORDS, TABLE, capabilities, deckRoom, deckShare, deviceSettings, engineLimits, fitsDeck, fitsMemory, headerSound, isMusic, keepLeft, keepPhones, keptRoute, keptSink, playsType, soundOf, takeLeft, tooLateToCue } from '../../src/device.js';
 import { formOf, stacks, wholeHands } from '../../src/forms.js';
 import { LIGHT_FLOOR_DB, LIGHT_TOP_DB, lightOfLevel, widen } from '../../src/levels.js';
 import { follow } from '@chethandvg/design-system/core.js';
@@ -519,4 +519,17 @@ test('a silenced deck: its channel at Level 0 or off, or its EQ on with all thre
   rig.get('deck:B').play(true);
   assert.deepEqual(rig.load(setupOf(2)), { paused: ['deck:B'], left: [] });
   assert.equal(rig.get('deck:B').deck.playing, false);
+});
+
+test("what a page puts aside as it goes (the free desk's last change, edit.js) is taken once by the next page; blocked storage loses it without a fault", () => {
+  const m = new Map();
+  const store = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
+  assert.equal(takeLeft(store), null, 'nothing put aside');
+  keepLeft('{"name":"Free","modules":[]}', store);
+  assert.equal(takeLeft(store), '{"name":"Free","modules":[]}');
+  assert.equal(takeLeft(store), null, 'taken once');
+  const blocked = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); }, removeItem: () => {} };
+  keepLeft('{}', blocked);
+  assert.equal(takeLeft(blocked), null);
+  assert.equal(takeLeft(null), null, 'no storage at all');
 });

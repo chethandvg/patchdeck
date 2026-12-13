@@ -114,8 +114,8 @@ export const LEVELS = [
   },
 ];
 
-/** An empty desk: the person adds what they like. */
-export const FREE = { level: 0, name: "Free", skill: "An empty desk. Add what you like.", modules: [] };
+/** The free desk: the person's own (free.js makes it from a level's desk, edits it and keeps it). */
+export const FREE = { level: 0, name: "Free", skill: "Your own desk. Edit desk adds, moves, switches off and removes any module while the music plays.", modules: [] };
 
 /** The setup of a level (1 to 7), or the free desk for anything else. */
 export const setupOf = (level) => LEVELS.find((setup) => setup.level === level) ?? FREE;

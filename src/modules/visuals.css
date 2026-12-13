@@ -1,0 +1,29 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+   SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
+/* The visuals. Every key and control reads its size from --dj-target. */
+@layer modules {
+  .vs { display: grid; gap: var(--dj-gap); align-content: start; }
+  /* the picture: a well of 16 by 9, the picture's light over it, at most 640 px wide on the desk (a long display's
+     row would make it 1450 px wide and the page 4070 px high); full screen, the whole screen */
+  pd-picture {
+    display: block;
+    position: relative;
+    inline-size: 100%;
+    max-inline-size: 640px;
+    margin-inline: auto;
+    aspect-ratio: 16 / 9;
+    border-radius: var(--dj-r-1);
+    background: var(--dj-well);
+    box-shadow: inset 0 var(--dj-stroke-2) 0 var(--dj-pit), inset 0 0 0 var(--dj-stroke) var(--dj-line);
+  }
+  pd-picture canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
+  pd-picture:fullscreen { max-inline-size: none; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
+  .vs-run { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--dj-gap); align-items: end; }
+  @container dj-module (min-width: 420px) {
+    .vs-run { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); column-gap: 20px; }
+  }
+  .vs-keys { display: flex; flex-wrap: wrap; gap: 10px; }
+  .vs-keys dj-button { flex: 1 1 140px; min-block-size: var(--dj-target); }
+  .vs-say { margin: 0; font-family: var(--dj-font-num); font-size: var(--dj-t-1); line-height: 1.45; color: var(--dj-ink-2); }
+  .vs-say:empty { display: none; }
+}

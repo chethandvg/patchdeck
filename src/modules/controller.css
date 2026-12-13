@@ -1,0 +1,56 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+   SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
+/* The hardware controller. It has no sound, so it has no light of the signal: its outline is ink and line only.
+   Every key reads its size from --dj-target. */
+@layer modules {
+  /* one column; in a wide module (the watchers' row across a laptop) the outline, the words and the keys on
+     the left and what is mapped on the right */
+  .pdc { display: grid; gap: var(--dj-gap); align-content: start; grid-template-areas: "outline" "status" "heard" "keys" "input" "ask" "cap" "count" "list"; }
+  .pdc > .pdc-outline { grid-area: outline; }
+  .pdc > .pdc-status { grid-area: status; }
+  .pdc > .pdc-heard { grid-area: heard; }
+  .pdc > .pdc-keys { grid-area: keys; }
+  .pdc > [name="input"] { grid-area: input; }
+  .pdc > .pdc-ask { grid-area: ask; }
+  .pdc > .dj-m-caption { grid-area: cap; }
+  .pdc > .pdc-count { grid-area: count; }
+  .pdc > .pdc-list { grid-area: list; }
+  @container dj-module (min-width: 900px) {
+    .pdc { grid-template-columns: minmax(0, 560px) minmax(0, 960px); grid-template-rows: repeat(8, auto) 1fr; grid-template-areas: "outline count" "outline list" "status list" "heard list" "keys list" "input list" "ask list" "cap list" ". list"; column-gap: 40px; }
+  }
+
+  /* the outline of a generic controller: a part not mapped is a dashed line, a mapped one solid ink; a part
+     the hardware moves fills with ink (--hit, from the module once a frame) and falls back */
+  .pdc-outline { display: block; inline-size: 100%; block-size: auto; max-block-size: 240px; border-radius: var(--dj-r-2); background: var(--dj-well); box-shadow: inset 0 var(--dj-stroke-2) 0 var(--dj-pit), inset 0 0 0 var(--dj-stroke) var(--dj-line); }
+  .pdc-part > * { fill: none; stroke: var(--dj-line); stroke-width: var(--dj-stroke); stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+  .pdc-part[data-mapped] > * { stroke: var(--dj-ink-2); stroke-dasharray: none; }
+  .pdc-part > .pdc-cap { fill: var(--dj-ink); fill-opacity: var(--hit, 0); }
+
+  .pdc-status, .pdc-heard, .pdc-count, .pdc-ask p { margin: 0; font-family: var(--dj-font-label); font-size: var(--dj-t-1); line-height: 1.35; color: var(--dj-ink); }
+  .pdc-heard, .pdc-count { font-family: var(--dj-font-num); font-variant-numeric: tabular-nums; color: var(--dj-ink-2); }
+  .pdc-heard:empty { display: none; }
+
+  .pdc-keys { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .pdc-keys dj-button { min-inline-size: 64px; min-block-size: var(--dj-target); }
+  .pdc [name="input"] .dj-options { flex-wrap: wrap; }
+  .pdc-ask { display: grid; gap: 8px; padding: 10px 12px; border: var(--dj-stroke-2) dashed var(--dj-ink); border-radius: var(--dj-r-2); }
+
+  /* what is mapped: the hardware control, the screen control, a control change's form, and Remove */
+  .pdc-list { list-style: none; margin: 0; padding: 0; display: grid; max-block-size: 420px; overflow-y: auto; overscroll-behavior: contain; }
+  .pdc-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "pair remove" "form form"; gap: 6px 10px; align-items: center; padding-block: 8px; border-block-start: var(--dj-stroke) solid var(--dj-line); }
+  .pdc-pair { grid-area: pair; margin: 0; font-family: var(--dj-font-label); font-size: var(--dj-t-1); line-height: 1.35; overflow-wrap: anywhere; }
+  .pdc-from { font-family: var(--dj-font-num); font-variant-numeric: tabular-nums; font-weight: 700; }
+  .pdc-row[data-away] .pdc-to { color: var(--dj-ink-2); }
+  .pdc-row .pd-key { grid-area: remove; }
+  .pdc-form { grid-area: form; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-family: var(--dj-font-label); font-size: var(--dj-t-1); color: var(--dj-ink-2); }
+  .pdc-form select { min-block-size: var(--dj-target); max-inline-size: 100%; padding: 0 10px; border: var(--dj-stroke) solid var(--dj-line); border-radius: var(--dj-r-2); background: var(--dj-raise); color: var(--dj-ink); font: inherit; font-weight: 700; color-scheme: inherit; }
+  .pdc-form select:focus-visible { outline: var(--dj-stroke-2) solid var(--dj-focus); outline-offset: 2px; box-shadow: 0 0 0 calc(var(--dj-stroke-2) * 2 + 2px) var(--dj-focus-2); }
+  @container dj-module (min-width: 560px) {
+    .pdc-row { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "pair form remove"; }
+  }
+
+  /* Map mode: the picked control is marked, and a dotted line joins it to the controller's outline */
+  [data-pd-map] [data-pd-picked] { outline: var(--dj-stroke-2) dashed var(--dj-ink); outline-offset: 3px; }
+  .pd-map-line { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; overflow: visible; pointer-events: none; z-index: 3; }
+  .pd-map-line line { stroke: var(--dj-ink); stroke-width: var(--dj-stroke-2); stroke-dasharray: 2 6; stroke-linecap: round; }
+}

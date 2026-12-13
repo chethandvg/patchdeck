@@ -7,13 +7,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { gainOf } from '@chethandvg/design-system/core.js';
+import { freeOf, levelsHeld, overLimit } from '../../src/free.js';
 import { Rig } from '../../src/rig.js';
 import { LEVELS, setupOf } from '../../src/setups.js';
 import { HALVES, Sound, TrackDeck, blocksNeeded } from '../../src/sound.js';
 import { TABLE, engineLimits } from '../../src/device.js';
 import { LIGHT_FLOOR_DB, lightOfLevel } from '../../src/levels.js';
 import { cutoffOf, filterControl } from '../../src/response.js';
-import { NodeEngine, compile, desk, largestStep, sleep, tone, until } from './node-engine.mjs';
+import { NodeEngine, across, compile, dbOf, desk, largestPeak, largestStep, sleep, tone, until } from './node-engine.mjs';
 import { silencedDecks } from '../../src/rig.js';
 
 const SR = 48000;
@@ -173,8 +174,6 @@ test('the limiter holds a loud mix under full scale, and the master says it is l
 // --- level 3: the channel strip (EQ, filter, channel) ----------------------------------------------
 
 const STRIP = { 'eq:A': ['split'], 'filter:A': ['filter'], 'ch:A': ['gain', 'gain'], 'eq:B': ['split'], 'filter:B': ['filter'], 'ch:B': ['gain', 'gain'] };
-const dbOf = (x) => 20 * Math.log10(x);
-const largestPeak = (x, from, to) => x.subarray(from, to).reduce((m, v) => Math.max(m, Math.abs(v)), 0);
 
 test('levels 2 -> 3 -> 2 while a deck plays: the strips follow the rig, block by block, and nothing clicks', async (t) => {
   const { engine, rig, sound, close } = await desk(2);
@@ -234,38 +233,16 @@ const monoTone = (hz, seconds, level) => ({ sampleRate: SR, channels: [tone(hz, 
  * peak / the 240 frames of a glide); and the loudest sample on the way, over the louder of before
  * and after, in the same bound (and in dB).
  */
+/** Level `level` chosen (0: Free, the free desk made from the desk in use, as on a first visit). */
 async function change(engine, rig, sound, level) {
   const [m] = await across(engine, async () => {
-    rig.load(setupOf(level));
+    rig.load(level ? setupOf(level) : freeOf(rig.current()));
     await sound.follow();
   });
   return m;
 }
 
-/**
- * `act` while the engine plays, measured as `change` measures, on each of the output's channels in
- * `channels` (0 and 1 the main output, 2 and 3 the headphones).
- * @param {NodeEngine} engine
- * @param {() => Promise<void>} act
- * @param {number[]} [channels]
- */
-async function across(engine, act, channels = [0]) {
-  const at = engine.frame;
-  await act();
-  const done = engine.frame;
-  await until(() => engine.frame > done + 12000, 5000, 'the sound after the change');
-  return channels.map((c) => {
-    const x = engine.samples(c);
-    const [b0, b1, a0, a1] = [at - 9600, at - 64, done + 960, done + 9600];
-    const peak = Math.max(largestPeak(x, b0, b1), largestPeak(x, a0, a1));
-    const bound = Math.max(largestStep(x, b0, b1), largestStep(x, a0, a1)) + (2 * peak) / 240;
-    const step = largestStep(x, at - 64, done + 960) / bound;
-    const loudest = largestPeak(x, at, done + 960);
-    return { step, level: (loudest - peak) / bound, db: dbOf(loudest / peak), frames: done - at };
-  });
-}
-
-test('every change between levels 1 to 6 while both decks play makes no click and is never louder on the way than before and after', async (t) => {
+test('every change between levels 1 to 7 and Free while both decks play makes no click and is never louder on the way than before and after', async (t) => {
   // Deck A plays 443 Hz at 0.4, deck B 2999.7 Hz at 0.3; the crossfader stands at A only (deck B
   // plays but is not heard) or in the middle. Each path ends at level 1, where deck B goes. With
   // the channel's Gain at +3 dB and its Level at 0.4, its two blocks leave together.
@@ -281,6 +258,10 @@ test('every change between levels 1 to 6 while both decks play makes no click an
     { cross: 0.5, levels: [5, 6, 5, 4, 5, 3, 6, 2, 5, 1] },
     { cross: 0, levels: [6, 1] },
     { cross: 0.5, levels: [5, 2], channel: { gain: 1, level: 0.4 } },
+    // level 7 (joined, wave 5): four decks, the second effects unit, the looper, the watchers; and Free
+    { cross: 0.5, levels: [6, 7, 0, 7, 5, 0, 3, 7, 1] },
+    { cross: 0, levels: [7, 2, 0, 1] },
+    { cross: 0.5, levels: [7, 4], channel: { gain: 1, level: 0.4 } },
   ];
   let worst = { step: 0, level: -Infinity, db: -Infinity };
   for (const { cross, levels, channel } of paths) {
@@ -513,29 +494,28 @@ test('the channel: Gain at its top is exactly +3 dB, Level and power arrive, Cli
 
 // --- the device table, the meter's number and the Clip sign -----------------------------------------
 
-test('every row of the device table holds the blocks of every level whose decks it holds', () => {
-  /** @type {Record<string, number[]>} */
-  const held = {};
+test('the level choice offers on each row of the device table the levels it holds, counted as the Add list counts (every limit, not only the decks), and says in words why it leaves one out', () => {
+  /** @type {Record<string, { held: number[], words: string }>} */
+  const offered = {};
   for (const [name, row] of Object.entries(TABLE)) {
     const limits = engineLimits(row, SR);
-    held[name] = [];
-    for (const setup of LEVELS) {
-      const need = blocksNeeded(setup);
-      // The deck limit is the row's memory budget: a level with more decks needs a larger row.
-      if ((need.decks ?? 0) > limits.decks) continue;
-      for (const [key, n] of Object.entries(need)) assert.ok(n <= limits[key], `the ${name} row at level ${setup.level}: ${n} ${key}, it holds ${limits[key]}`);
-      held[name].push(setup.level);
-    }
+    offered[name] = levelsHeld(LEVELS, limits);
+    for (const level of offered[name].held) assert.equal(overLimit(blocksNeeded(setupOf(level)), limits), null, `the ${name} row at level ${level}`);
   }
-  assert.deepEqual(held, { standard: [1, 2, 3, 4, 5, 6, 7], small: [1, 2, 3, 4, 5, 6] });
+  // level 7 (four decks, two effects units, 14 gains) is the standard row's only; its gains are within the row's, which
+  // hold the fullest free desk (desk.test.mjs). The small row holds two decks, one effects unit and 10 gains.
+  assert.deepEqual(offered, {
+    standard: { held: [1, 2, 3, 4, 5, 6, 7], words: '' },
+    small: { held: [1, 2, 3, 4, 5, 6], words: 'Level 7 needs 4 decks, and this device holds 2 decks at most.' },
+  });
 });
 
-test('every level the sound half builds today is built whole on every row of the device table, going up one level at a time', async (t) => {
-  // Level 7 is not built yet (its looper and effects have no sound); its blocks are counted in the test above.
+test('every level a row offers is built whole on every row of the device table, going up one level at a time', async (t) => {
   for (const [name, row] of Object.entries(TABLE)) {
     const { engine, rig, sound, close } = await desk(1, row);
+    const { held } = levelsHeld(LEVELS, engineLimits(row, SR));
     try {
-      for (const setup of LEVELS.filter((s) => s.level <= 6)) {
+      for (const setup of LEVELS.filter((s) => held.includes(s.level))) {
         if (setup.level > 1) {
           rig.load(setup);
           await sound.follow();
@@ -549,7 +529,7 @@ test('every level the sound half builds today is built whole on every row of the
         assert.equal(used.gain ?? 0, blocksNeeded(setup).gains ?? 0, `the ${name} row at level ${setup.level}: the gains, with those that sum the master's inputs`);
         assert.equal(engine.x.eng_refused(), 0);
       }
-      t.diagnostic(`the ${name} row: levels 1 to 6 built, ${sound.blocks.blocks.filter((b) => b.present).length} blocks present at level 6`);
+      t.diagnostic(`the ${name} row: levels up to ${rig.setup.level} built, ${sound.blocks.blocks.filter((b) => b.present).length} blocks present there`);
     } finally {
       close();
     }

@@ -13,7 +13,7 @@
 
 import { DEFAULT_ROUTE, ROUTES, SETTINGS, outputDelay, capabilities as soundCapabilities, deviceClass, engineLimits, samplesOf, settings as soundSettings } from "@chethandvg/web-audio-kit/device.js";
 
-export { DEFAULT_ROUTE, ROUTES, askOutputs, askPlayback, audioOutputs, connectRoute, deviceClass, engineLimits, outputDelay, routesHere, setOutputOffset, startFromTap, watchSound } from "@chethandvg/web-audio-kit/device.js";
+export { DEFAULT_ROUTE, ROUTES, askOutputs, askPlayback, audioOutputs, connectRoute, deviceClass, engineLimits, loopBars, loopFrames, loopRoom, outputDelay, routesHere, setOutputOffset, startFromTap, watchSound } from "@chethandvg/web-audio-kit/device.js";
 
 /**
  * The app's columns of the settings table.
@@ -36,7 +36,8 @@ export { DEFAULT_ROUTE, ROUTES, askOutputs, askPlayback, audioOutputs, connectRo
  *   time, which reads and decodes the file as well and comes on top: a load asks for its track's
  *   analysis only once the deck has the track, but an analysis already under way (the track was just
  *   added) runs on beside it.
- * @property {number} keepKeyDecks The most decks that keep their key at once (Keep key, level 5): each
+ * @property {number} keepKeyDecks The most decks that keep their key at once (Keep key, level 5; the most decks a desk
+ *   holds is the sound part's `decks`): each
  *   runs a key-keeping stage in the sound engine. Measured on the laptop (web-audio-kit's four-deck timing
  *   run): four key-kept decks take well under a quarter of a block on average, also with all four starting
  *   at once; the single worst block then reached 1.0 ms natively (38 % of a block at 48 kHz), and once 2.2 ms
@@ -50,7 +51,56 @@ export { DEFAULT_ROUTE, ROUTES, askOutputs, askPlayback, audioOutputs, connectRo
  *   small device; not measured on a phone.
  */
 
-/** @typedef {import("@chethandvg/web-audio-kit/device.js").DeviceSettings & AppSettings} Settings */
+/**
+ * The desk's columns of the settings table (level 7, the free desk). How many decks, effects units, pads, drum
+ * machines and synths a desk may hold are the sound part's columns (`decks`, `fx`, `pads`, `drums`, `synths`: the
+ * engine's blocks, which the Add list of the free desk counts, free.js addable), beside keepKeyDecks; a second
+ * number with the same meaning could disagree with them.
+ * @typedef {object} DeskSettings
+ * @property {number} warnShare The share of a block's time (128 frames: 2.67 ms at 48 kHz) the audio thread may take
+ *   on average before the page warns, once, in words (tooBusy): above it, the slowest blocks of the desk could pass
+ *   the whole block and be heard as a gap. It is at most 0.9 divided by the ratio of the slowest block to the mean on
+ *   the heaviest desk a row allows (the fullest desk the Add list offers, four decks on Keep key and the looper at
+ *   work), so it warns while that block still fits nine tenths of the block, on any device that is slower in the same
+ *   proportion; tests/unit/desk.test.mjs checks it. The slowest block there is the one that comes back in every
+ *   stretch (the median of the largest block of each tenth of the run): the single slowest block of a run in Node
+ *   holds pauses of the system that no desk causes. Measured on the laptop (Node, 12 Dec 2026, 18 750 blocks): mean
+ *   372.5 µs, the slowest block of a stretch 1062.0 µs, 2.85 times the mean, so at most 0.9 / 2.85 = 0.32; 0.2 leaves
+ *   room for a run that is slower in its peaks (it holds up to 4.5 times the mean; other runs gave 3.27 and 3.45). The
+ *   audio thread took a mean of 368 µs a block (0.14) in Chromium and 379.6 µs (0.14) in Firefox for level 7 with the
+ *   looper playing and recording and the recorder taking the master, under the warning. The small row's is the same until a small device
+ *   is measured.
+ */
+
+/** @type {Readonly<Record<"standard" | "small", Readonly<DeskSettings>>>} */
+const DESK_COLUMNS = Object.freeze({
+  standard: Object.freeze({ warnShare: 0.2 }),
+  small: Object.freeze({ warnShare: 0.2 }),
+});
+
+/**
+ * The recorder's columns of the settings table (the recorder of level 7).
+ * @typedef {object} RecSettings
+ * @property {"f32" | "s16"} recordFormat The format a take starts in: "f32" is the master exactly as heard (32-bit
+ *   float, 1318 MiB an hour at 48 kHz); "s16" is 16-bit (659 MiB an hour at 48 kHz, 606 MiB at 44.1 kHz), for a
+ *   device with less room. A guess for the small row until a device with little storage is measured.
+ * @property {number} recordPieceFrames A 16-bit take is made by signal-core's write_wav in pieces of this many
+ *   frames, each dithered with a seed of its own (the take's seed plus the piece's number).
+ * @property {number} recordHeaderSeconds The file's header is brought up to date this often (and the room left
+ *   measured): a take whose page closed keeps all but at most this much, and is recovered at the next visit.
+ * @property {number} recordMarginMB A take stops by itself, keeping what was written, once less than this much
+ *   room is left in the browser's storage for this site.
+ * @property {readonly string[]} smallTypes The small file's types, the first the browser's recorder takes.
+ * @property {number} smallBitsPerSecond The small file's bit rate (192 kbit/s: about 82 MiB an hour).
+ */
+
+/** @type {Readonly<Record<"standard" | "small", Readonly<RecSettings>>>} */
+const REC_COLUMNS = Object.freeze({
+  standard: Object.freeze({ recordFormat: "f32", recordPieceFrames: 32768, recordHeaderSeconds: 10, recordMarginMB: 64, smallTypes: Object.freeze(["audio/webm;codecs=opus", "audio/mp4;codecs=mp4a.40.2", "audio/ogg;codecs=opus"]), smallBitsPerSecond: 192000 }),
+  small: Object.freeze({ recordFormat: "s16", recordPieceFrames: 32768, recordHeaderSeconds: 10, recordMarginMB: 64, smallTypes: Object.freeze(["audio/webm;codecs=opus", "audio/mp4;codecs=mp4a.40.2", "audio/ogg;codecs=opus"]), smallBitsPerSecond: 192000 }),
+});
+
+/** @typedef {import("@chethandvg/web-audio-kit/device.js").DeviceSettings & AppSettings & DeskSettings & RecSettings} Settings */
 
 /** @type {Readonly<Record<"standard" | "small", Readonly<AppSettings>>>} */
 const APP_COLUMNS = Object.freeze({
@@ -60,8 +110,8 @@ const APP_COLUMNS = Object.freeze({
 
 /** The one settings table: one row per kind of device. @type {Readonly<Record<"standard" | "small", Readonly<Settings>>>} */
 export const TABLE = Object.freeze({
-  standard: Object.freeze({ ...SETTINGS.standard, ...APP_COLUMNS.standard }),
-  small: Object.freeze({ ...SETTINGS.small, ...APP_COLUMNS.small }),
+  standard: Object.freeze({ ...SETTINGS.standard, ...APP_COLUMNS.standard, ...DESK_COLUMNS.standard, ...REC_COLUMNS.standard }),
+  small: Object.freeze({ ...SETTINGS.small, ...APP_COLUMNS.small, ...DESK_COLUMNS.small, ...REC_COLUMNS.small }),
 });
 
 /**
@@ -71,7 +121,8 @@ export const TABLE = Object.freeze({
  * @returns {Settings}
  */
 export function deviceSettings(override = {}, where = {}) {
-  return /** @type {Settings} */ (soundSettings({ ...APP_COLUMNS[deviceClass(where.nav)], ...override }, where));
+  const row = deviceClass(where.nav);
+  return /** @type {Settings} */ (soundSettings({ ...APP_COLUMNS[row], ...DESK_COLUMNS[row], ...REC_COLUMNS[row], ...override }, where));
 }
 
 /**
@@ -103,8 +154,52 @@ export function capabilities(g = globalThis) {
     moduleWorker: typeof g.Worker === "function",
     /** A decoder that needs no sound to start and decodes at a rate of our choice (the analysis's). */
     offlineDecoder: typeof g.OfflineAudioContext === "function",
+    // --- the recorder and the visuals (level 7) ---
+    /** The origin's private storage, where a take is written as it is recorded (a worker writes it; whether it can write a file as it grows, its probe says). */
+    privateFiles: typeof nav.storage?.getDirectory === "function",
+    /** The browser's own recorder, for the small file (not exact). */
+    mediaRecorder: typeof g.MediaRecorder === "function",
+    /** A take saved into a folder the person picks (otherwise it is downloaded). */
+    folderSave: typeof g.showDirectoryPicker === "function",
+    /** A picture over the whole screen. */
+    fullscreen: !!g.document?.fullscreenEnabled,
+    /** A window placed on another screen (window management); otherwise a window the person drags there. */
+    screens: typeof g.getScreenDetails === "function",
+    /** Pages of this site that talk to each other (the second screen's picture). */
+    pagesTalk: typeof g.BroadcastChannel === "function",
+    // --- the hardware controller (level 7): Web MIDI, which a browser offers only to a secure page (https, or this machine) ---
+    /** MIDI controllers in and out (Chrome, Edge and Firefox on a computer, Chrome on Android; not Safari, nor any browser on an iPhone). */
+    midi: typeof nav.requestMIDIAccess === "function" && g.isSecureContext !== false,
   };
 }
+
+/** The time of one block of the engine (128 frames) at `sampleRate`, in ms. @param {number} sampleRate */
+export const blockMs = (sampleRate) => (128 / sampleRate) * 1000;
+
+/**
+ * Words for a desk that asks too much of this device: the audio thread's mean `share` of a block's time over the
+ * row's warnShare; null within it.
+ * @param {number} share
+ * @param {Settings} row
+ */
+export function tooBusy(share, row) {
+  if (!(share > row.warnShare)) return null;
+  return `The sound engine is using ${Math.round(share * 100)} % of its time on this device. Past about ${Math.round(row.warnShare * 100)} % its slowest moments can come too late and be heard as a gap: switch off or remove a module you are not using (Keep key on a deck costs the most).`;
+}
+
+/**
+ * The small file's type: the first of the settings table's smallTypes the browser's recorder takes, or "" (no small file here).
+ * @param {Settings} row
+ * @param {any} [g]
+ */
+export const smallType = (row, g = globalThis) => (typeof g.MediaRecorder?.isTypeSupported === "function" ? (row.smallTypes.find((t) => g.MediaRecorder.isTypeSupported(t)) ?? "") : "");
+
+/**
+ * What a worker can do with the origin's private storage: write a file as it grows, with a handle that writes at a
+ * place (FileSystemSyncAccessHandle; it exists in workers only). Run inside the recorder's worker (record.worker.js).
+ * @param {any} [g] The worker's global object.
+ */
+export const workerStore = (g = globalThis) => ({ syncFiles: typeof g.navigator?.storage?.getDirectory === "function" && typeof g.FileSystemFileHandle?.prototype?.createSyncAccessHandle === "function" });
 
 /** True when the browser's decoder and our engine can run here at all (an audio thread). */
 export const canPlay = (caps = capabilities()) => caps.audioContext && caps.audioWorklet;
@@ -375,12 +470,62 @@ export const keptSink = (store = localStore()) => store?.getItem(PHONES_KEYS.sin
  * @param {Storage | null} [store]
  */
 export function keepPhones(name, value, store = localStore()) {
+  keepHere(PHONES_KEYS[name], value, store);
+}
+
+/**
+ * Keeps a choice about this device under `key` (storage can be blocked: the choice then holds for this visit).
+ * @param {string} key
+ * @param {string} value
+ * @param {Storage | null} [store]
+ */
+function keepHere(key, value, store = localStore()) {
   try {
-    store?.setItem(PHONES_KEYS[name], value);
+    store?.setItem(key, value);
   } catch {
-    // storage can be blocked: the choice holds for this visit
+    // the choice holds for this visit
   }
 }
+
+/** The recorder's formats: the master exactly as heard (32-bit float), 16-bit, and the browser's own small file. */
+export const RECORD_FORMATS = Object.freeze(["f32", "s16", "small"]);
+/** Where the recorder's format is kept on this device (a take's size is about this device's room). */
+export const RECORD_KEY = "patchdeck.recordFormat";
+
+/**
+ * The recorder's format this device keeps, else the settings table's.
+ * @param {Settings} row
+ * @param {Storage | null} [store]
+ */
+export function keptFormat(row, store = localStore()) {
+  const kept = store?.getItem(RECORD_KEY) ?? "";
+  return RECORD_FORMATS.includes(kept) ? kept : row.recordFormat;
+}
+
+/** Where the free desk is put as the page goes, while its last change is not kept yet (edit.js, keepLeft). */
+export const LEFT_KEY = "patchdeck.deskLeft";
+
+/**
+ * Keeps `json` at once, in the device's small storage that writes as it is called: a page that is going (closed,
+ * reloaded) cannot finish a write to IndexedDB (a free desk written there on pagehide was lost in Chromium and Firefox,
+ * measured), so the last change is put here and the next page takes it (takeLeft). Storage can be blocked: it is then lost.
+ * @param {string} json @param {Storage | null} [store]
+ */
+export const keepLeft = (json, store = localStore()) => keepHere(LEFT_KEY, json, store);
+
+/** What keepLeft kept, taken away as it is read; null for nothing. @param {Storage | null} [store] @returns {string | null} */
+export function takeLeft(store = localStore()) {
+  try {
+    const json = store?.getItem(LEFT_KEY) ?? null;
+    if (json !== null) store?.removeItem(LEFT_KEY);
+    return json;
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps the recorder's format on this device. @param {string} format @param {Storage | null} [store] */
+export const keepFormat = (format, store = localStore()) => keepHere(RECORD_KEY, format, store);
 
 /**
  * Whether this output is too late to cue by ear: its delay (the browser's figure plus the device's
@@ -402,3 +547,40 @@ function localStore() {
     return null;
   }
 }
+
+// --- the hardware controller: Web MIDI (capabilities().midi) -------------------------------------------
+
+/**
+ * Asks the browser for its MIDI ports, without system-exclusive messages (they need a stronger permission and
+ * no control on the desk uses them). Call it from a tap (Connect): a browser may ask the person first.
+ * @param {any} [nav]
+ * @returns {Promise<any>} A MIDIAccess.
+ */
+export const askMidi = (nav = globalThis.navigator) => nav.requestMIDIAccess({ sysex: false });
+
+/**
+ * Whether this page may use MIDI already, so it can connect as it loads, with no question: the browser's own
+ * answer from the permissions query; false where the browser cannot say (it does not know the name "midi").
+ * @param {any} [nav]
+ */
+export async function midiGranted(nav = globalThis.navigator) {
+  try {
+    return (await nav.permissions?.query({ name: "midi" }))?.state === "granted";
+  } catch {
+    return false;
+  }
+}
+
+/** The hardware controller's states in plain words. */
+export const MIDI_WORDS = Object.freeze({
+  none: "This browser has no Web MIDI, so a hardware controller cannot be used here. Chrome, Edge and Firefox on a computer and Chrome on Android have it; Safari, and every browser on an iPhone or an iPad, do not.",
+  ask: "Press Connect to use a MIDI controller. The browser asks first; some (Firefox) offer a small site-permission add-on for this page, which is how they allow MIDI. Patchdeck only listens to the controller and sets its lights.",
+  asking: "Asking the browser for MIDI…",
+  denied: "The browser did not allow MIDI. Allow it in this site's settings (beside the address), then press Connect again.",
+  noInput: "No MIDI controller is connected. Plug one in: it is found by itself. On a phone it needs a USB OTG cable or adapter.",
+  noLights: "This controller has no output of the same name, so Patchdeck cannot set its lights.",
+  /** @param {string} name */
+  connected: (name) => `Connected to ${name}.`,
+  /** @param {string} name */
+  unplugged: (name) => `${name} was unplugged. Plug it in again and its mapping works again.`,
+});

@@ -8,7 +8,7 @@
 // engine, then the measuring), so the page stays responsive while a track is read. A track whose
 // analysis is on its way does without it: the analysis's peaks draw the bar (sound.js).
 
-import { CHUNK_SAMPLES, CONTROLS, READING_STRIDE } from "@chethandvg/web-audio-kit/table.js";
+import { CHUNK_SAMPLES, CONTROLS, READING_STRIDE, limitArgs } from "@chethandvg/web-audio-kit/table.js";
 import { pcm16 } from "@chethandvg/web-audio-kit/host.js";
 import { lightOfLevel } from "./levels.js";
 
@@ -37,7 +37,7 @@ export async function overview(module, { sampleRate, channels }, { perSecond = O
   const n = ch.length;
   const frames = ch[0].length;
   const x = /** @type {any} */ ((await WebAssembly.instantiate(module, {})).exports);
-  if (!x.eng_init(sampleRate, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, frames * n, 0) || !x.eng_load(DECK, frames, n, sampleRate)) throw new Error("the engine cannot measure this track");
+  if (!x.eng_init(sampleRate, ...limitArgs({ decks: 1, trackSamples: frames * n })) || !x.eng_load(DECK, frames, n, sampleRate)) throw new Error("the engine cannot measure this track");
   const per = Math.floor(CHUNK_SAMPLES / n);
   let t = now();
   const breathe = async () => {

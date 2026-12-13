@@ -2,28 +2,39 @@
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
 // The page: one rig (the single truth of the desk), its modules on one stage, the track list, and
-// the sound, which starts with one tap. Levels 1 to 5 of setups.js (level 5: the headphone cue).
+// the sound, which starts with one tap. The levels of setups.js this device holds, and Free: the person's own desk (free.js), edited
+// in edit mode (edit.js) and kept on the device.
 //   ?demo   the desk runs on the made-up signal, with no sound (pictures, a machine without sound)
 //   ?all    what is off screen keeps drawing (pictures of the whole page)
 
 import "@chethandvg/design-system/tokens.css";
 import "@chethandvg/design-system/kit.css";
 import "./app.css";
+import "./desk.css";
 import { announce, clock, drive, release, setControls, setMotion, setTheme, setTouch } from "@chethandvg/design-system";
 import { Engine, PROCESSOR_URL, compileEngine } from "@chethandvg/web-audio-kit/host.js";
 import { decodeFile, soundFormat } from "@chethandvg/web-audio-kit/decode.js";
 import { mp4Header } from "@chethandvg/web-audio-kit/mp4.js";
 import { ANALYSIS_RATE, Analyses, factsOf, fitsAnalysis } from "./analysis.js";
-import { askLastingStorage, canAnalyse, canPlay, capabilities, connectRoute, decoderAt, deckRoom, deckShare, deviceSettings, engineLimits, fitsMemory, headerSound, keepPhones, keptRoute, keptSink, playsType, routesHere, screenAwake, soundOf, startFromTap, watchSound } from "./device.js";
-import { formOf, stacks, wholeHands } from "./forms.js";
+import { askLastingStorage, blockMs, canAnalyse, canPlay, capabilities, connectRoute, decoderAt, deckRoom, deckShare, deviceSettings, engineLimits, fitsMemory, headerSound, keepPhones, keptRoute, keptSink, playsType, routesHere, screenAwake, soundOf, startFromTap, tooBusy, watchSound } from "./device.js";
+import { FREE_KEY, editDesk, keepLeftDesk, orderDesk, placeModules } from "./edit.js";
+import { formOf, fourAcross, stacks, stripsAcross, wholeHands } from "./forms.js";
+import { freeOf, fromSaved, levelsHeld, unfollowedWords } from "./free.js";
 import { pageReader, workerReader } from "./reader.js";
 import "./modules/deck.js";
 import "./modules/fx.js";
 import "./modules/mixer.js";
 import "./modules/strip.js";
 import "./modules/players.js";
-import { Rig } from "./rig.js";
-import { setupOf } from "./setups.js";
+import "./modules/waves.js";
+import "./modules/recorder.js";
+import "./modules/visuals.js";
+import "./modules/looper.js";
+import { Recorder } from "./recorder.js";
+import "./modules/controller.js";
+import { Control } from "./control.js";
+import { Rig, formOf as formOfDeck } from "./rig.js";
+import { LEVELS as LADDER, setupOf } from "./setups.js";
 import { Sound, TrackDeck } from "./sound.js";
 import { Store } from "./store.js";
 import "./track-list.js";
@@ -40,7 +51,26 @@ const status = $("status");
 const store = new Store();
 const row = deviceSettings();
 const caps = capabilities();
-const LEVELS = [1, 2, 3, 4, 5, 6];
+/** The engine's limits on this device, as the sound will have them (at 48 kHz; the Add list counts blocks, not samples). */
+const limits = engineLimits(row, 48000);
+/**
+ * The levels the level choice offers: those of setups.js this device holds, counted as the Add list counts (free.js,
+ * levelsHeld), then 0, Free, the person's own desk; `leftOut` says in words why a level is not offered (level 7's four
+ * decks on a small device), on the skill line of the highest level offered.
+ */
+const { held, words: leftOut } = levelsHeld(LADDER, limits);
+const LEVELS = [...held, 0];
+const top = Math.max(...held);
+/** The skill line of a level: its setup's skill, and at the highest level offered why the next one is not. @param {string | undefined} skill @param {number} level */
+const skillSaid = (skill, level) => [skill ?? "", level === top ? leftOut : ""].filter(Boolean).join(" ");
+// The header has its height before the page first waits for anything, so nothing in it moves after the frame in which
+// Start sound first works: the level choice has its keys (set after the waits, they moved Start down by 176 px on a
+// phone), and the skill line holds, unseen in one place, each sentence it may say, so it neither grows when the level's
+// sentence comes (16 to 32 px) nor changes its height with the level.
+const level = $("level");
+level.options = LEVELS.map((n) => [n, n ? `${n} ${setupOf(n).name}` : setupOf(n).name]);
+const said = document.createElement("span");
+$("skill").replaceChildren(said, ...LEVELS.map((n) => Object.assign(document.createElement("span"), { className: "pd-room", ariaHidden: "true", textContent: skillSaid(setupOf(n).skill, n) })));
 
 // --- the rig: the single truth of the desk ------------------------------------------------------
 const rig = new Rig(undefined, demo ? {} : { makeDeck: (module, r) => new TrackDeck(module, r) });
@@ -48,8 +78,12 @@ rig.keepKeyDecks = row.keepKeyDecks;
 drive(rig);
 rig.addEventListener("stop", () => release(rig));
 desk.rig = rig;
+// the recorder of level 7 (recorder.js): one for the page; it records once the sound is on
+const recorder = (rig.recorder = new Recorder({ row, caps }));
+// the hardware controller's glue: it works the desk's controls as a hand does, while a controller module is on the desk
+const control = (desk.control = new Control({ rig, stage: desk, store, caps }));
 /** Hooks for the browser tests (tests/browser): the rig, the list, once started the sound, and what read the last track. */
-const hooks = ((/** @type {any} */ (window)).patchdeck = { rig, ready: false, sound: /** @type {Sound | null} */ (null), problem: "", via: "" });
+const hooks = ((/** @type {any} */ (window)).patchdeck = { rig, control, ready: false, sound: /** @type {Sound | null} */ (null), problem: "", via: "", load: /** @type {number | null} the audio thread's latest mean share of a block */ (null), recorder });
 
 /** @type {Sound | null} */
 let sound = null;
@@ -79,11 +113,30 @@ function decksChanged() {
   list.onDeck = on;
   awake.set(playing);
 }
-rig.addEventListener("change", decksChanged);
 rig.addEventListener("transport", decksChanged);
 
+/**
+ * The free desk: the one kept on this device, whose modules take its power and controls (`take`: also those that stay
+ * from the desk in use), else one made from the desk in use (free.js, freeOf: its modules, decks of the full form, the
+ * headphones on). A kept desk that does not load here says why, and a new one is made.
+ * @returns {Promise<{ setup: { skill?: string, modules: any[] }, take: boolean }>}
+ */
+async function freeDesk() {
+  const kept = await store.get("settings", FREE_KEY).catch(() => null);
+  if (kept) {
+    const read = fromSaved(kept, limits);
+    if ("setup" in read) return { setup: read.setup, take: true };
+    tell(`${read.error} A new free desk was made from the desk in use.`);
+  }
+  return { setup: freeOf(rig.setup ? rig.current() : setupOf(6)), take: false }; // on a first visit that opens at Free: level 6's desk
+}
+
 /** @param {number} level */
-const useLevel = (level) => useSetup(setupOf(level), level);
+async function useLevel(level) {
+  if (level !== 0) return useSetup(setupOf(level), level);
+  const { setup, take } = await freeDesk();
+  return useSetup(setup, 0, { take });
+}
 
 /** "Deck A" or "Decks A and B", for deck module ids. @param {string[]} ids */
 const decksSaid = (ids) => {
@@ -91,32 +144,54 @@ const decksSaid = (ids) => {
   return letters.length === 1 ? `Deck ${letters[0]}` : `Decks ${letters.join(" and ")}`;
 };
 
-/**
- * Puts a setup on the desk (a level's, or another one: the tests use it). A deck that its strip had
- * silenced and that would now be heard is paused, and a deck that goes below form 5 leaves its loop
- * (Rig.load); returns that in words, or "".
- * @param {{ skill?: string, modules: any[] }} setup
- * @param {number} level The level whose layout the desk takes.
- */
-function useSetup(setup, level) {
-  const { paused, left } = rig.load(setup);
-  desk.dataset.level = String(level);
-  desk.toggleAttribute("data-strips", setup.modules.some((m) => m.type === "channel")); // the mixer holds the channel strips
-  desk.toggleAttribute("data-players", setup.modules.some((m) => m.type === "pads" || m.type === "drums" || m.type === "synth"));
-  desk.toggleAttribute("data-fx", setup.modules.some((m) => m.type === "fx")); // and the effects unit, between the crossfader and the master
-  $("skill").textContent = setup.skill ?? "";
-  list.decks = decksOf();
-  decksChanged();
-  fit(); // the desk's form and arrangement follow what it holds
-  const said = [
+/** What a load did, in words (Rig.load): the decks it paused, and those that left their loop; "" for neither. @param {{ paused?: string[], left?: string[] }} done */
+const loadSaid = ({ paused = [], left = [] }) =>
+  [
     !paused.length ? "" : `${decksSaid(paused)} paused: ${paused.length === 1 ? "its channel was" : "their channels were"} silent`,
     !left.length ? "" : `${decksSaid(left)} left ${left.length === 1 ? "its loop" : "their loops"}: this level has no loop keys`,
   ]
     .filter(Boolean)
     .join(". ");
-  if (said) status.textContent = said;
-  return said;
+
+/**
+ * Puts a setup on the desk (a level's, the free desk, or another one: the tests use it). A deck that its strip had
+ * silenced and that would now be heard is paused, and a deck that goes below form 5 leaves its loop (Rig.load);
+ * returns that in words, or "".
+ * @param {{ skill?: string, modules: any[] }} setup
+ * @param {number} level The level whose layout the desk takes (0: Free).
+ * @param {{ take?: boolean }} [options] `take`: the modules that stay take the setup's power and controls (Rig.load).
+ */
+function useSetup(setup, level, options) {
+  desk.dataset.level = String(level);
+  said.textContent = skillSaid(setup.skill, level);
+  if (level !== 0) {
+    editing?.flush(); // a change of the free desk still waiting is kept before another desk loads
+    editing?.edit(false); // edit mode is the free desk's
+  }
+  return loadSaid(rig.load(setup, options));
 }
+
+/**
+ * The desk follows the rig on every change (a level, an edit of the free desk, a power switch, a track): what it holds
+ * (data-strips, data-players, data-fx, data-watch), every module's element in its place (edit.js), the track list's decks, and the
+ * arrangement (fit). A load that paused a deck or left a loop says so.
+ * @param {Event} [e]
+ */
+function deskChanged(e) {
+  const types = new Set([...rig.modules.values()].map((m) => m.type));
+  desk.toggleAttribute("data-strips", types.has("channel")); // the mixer holds the channel strips
+  desk.toggleAttribute("data-players", types.has("pads") || types.has("drums") || types.has("synth") || types.has("looper"));
+  desk.toggleAttribute("data-fx", types.has("fx")); // and the effects unit, between the crossfader and the master
+  desk.toggleAttribute("data-watch", types.has("recorder") || types.has("visuals") || types.has("controller")); // the watchers' row
+  placeModules(desk, rig);
+  list.decks = decksOf();
+  decksChanged();
+  fit();
+  const detail = /** @type {CustomEvent} */ (e)?.detail;
+  const said = detail?.what === "load" ? loadSaid(detail) : "";
+  if (said) status.textContent = said;
+}
+rig.addEventListener("change", deskChanged);
 
 // --- the sound: one tap starts it ---------------------------------------------------------------
 /** An error whose message is already plain words for the person. @param {string} text */
@@ -156,7 +231,14 @@ function startSound() {
     const engine = await Engine.create(ctx, wasm, { limits: engineLimits(row, ctx.sampleRate), readingsPerSecond: row.readingsPerSecond, channels: 4 });
     await engine.ready;
     const s = new Sound({ ctx, engine, wasm, row });
+    s.onsay = tell;
+    // a change of the desk the engine could not follow (it had no room for it): said in words, the technical ones kept
+    s.onproblem = (err) => {
+      hooks.problem = String(err?.message ?? err);
+      tell(unfollowedWords(desk.dataset.level === "0"));
+    };
     sound = s;
+    recorder.attach(s, rig);
     await route();
     await s.attach(rig);
     watchSound(ctx, ({ needsTap, context }) => {
@@ -181,6 +263,24 @@ function startSound() {
 $("start").addEventListener("click", () => {
   if (sound) startFromTap(sound.ctx).then((on) => on && tell("Sound on again."));
   else startSound().catch(() => {});
+});
+
+// --- the recorder: Record asks for the sound first (it may start only from a tap), then the take ------------------
+desk.addEventListener("pd-record", async (/** @type {CustomEvent} */ e) => {
+  const { on, format } = e.detail;
+  if (!on) return recorder.stop();
+  recorder.state.busy = true; // the key stays down while the sound and the take start
+  const begun = startSound(); // first, while the tap still counts
+  begun.catch(() => {});
+  try {
+    await begun;
+    recorder.state.busy = false;
+    await recorder.start(format);
+  } catch (err) {
+    tell(/** @type {any} */ (err)?.plain ? /** @type {any} */ (err).message : `The take did not start: ${/** @type {any} */ (err)?.message ?? err}`);
+  } finally {
+    recorder.state.busy = false;
+  }
 });
 
 // --- the headphones: where they are heard (device.js), chosen on the master, kept for this device -----
@@ -360,22 +460,56 @@ desk.addEventListener("pd-pad-sound", async (/** @type {CustomEvent} */ e) => {
 });
 
 // --- the four forms: phone, laptop, long, tall (forms.js), from the page's box and what the desk holds;
-// a laptop desk too narrow for its decks beside the mixer stacks them (data-stack) ------------------
+// a laptop desk too narrow for its decks beside the mixer stacks them (data-stack). With three or four decks (or
+// their sockets in edit mode) the desk takes their arrangement (data-four: across, or two by two, desk.css), and
+// shows their close-ups in the shared strip (data-waves, pd-waves) where three or more have one ------------------
 function fit() {
   const w = document.documentElement.clientWidth;
   const strips = desk.hasAttribute("data-strips");
-  const full = desk.hasAttribute("data-fx") || desk.hasAttribute("data-players"); // level 5's modules or more
-  const form = formOf(w, window.innerHeight, strips, full);
-  const stack = stacks(form, w, { decks: decksOf().length, strips });
-  if (app.dataset.form === form && app.hasAttribute("data-stack") === stack && app.hasAttribute("data-full") === full) return;
+  const decks = decksOf().length + (editing?.sockets() ?? 0);
+  const four = decks > 2;
+  const full = four || desk.hasAttribute("data-fx") || desk.hasAttribute("data-players"); // level 5's modules or more
+  const form = formOf(w, window.innerHeight, strips, full, decks);
+  const stack = stacks(form, w, { decks, strips });
+  const closeUps = [...rig.modules.values()].filter((m) => m.type === "deck" && m.deck && formOfDeck(m.spec) >= 4).length;
+  const waves = form !== "phone" && closeUps >= 3;
+  desk.toggleAttribute("data-four", four);
+  desk.toggleAttribute("data-waves", waves);
+  for (const el of desk.querySelectorAll("dj-deck")) {
+    if (waves) el.setAttribute("without", "wave"); // the shared strip shows its close-up
+    else el.removeAttribute("without");
+  }
+  const across = four && fourAcross(w);
+  const stripRow = four && stripsAcross(w);
+  orderDesk(desk, { form, four, across, stripRow }); // the keys reach the parts in the order they are seen
+  if (app.dataset.form === form && app.hasAttribute("data-stack") === stack && app.hasAttribute("data-full") === full && app.hasAttribute("data-across") === across && app.hasAttribute("data-strip-row") === stripRow) return desk.lay();
   app.dataset.form = form;
   app.toggleAttribute("data-stack", stack);
   app.toggleAttribute("data-full", full); // the long row of a full desk (forms.js, FULL_LONG)
+  app.toggleAttribute("data-across", across);
+  app.toggleAttribute("data-strip-row", stripRow);
   setTouch(wholeHands(form));
   desk.lay();
 }
 addEventListener("resize", fit);
-fit();
+
+// --- edit mode and the free desk (edit.js) ------------------------------------------------------------------------
+/** @type {ReturnType<typeof editDesk> | null} */
+let editing = null;
+editing = editDesk({ rig, desk, bar: $("editbar"), toggle: $("edit"), store, limits, laid: fit });
+
+// --- the audio thread's load: every 2 s its mean share of a block (the engine's running totals); said once when it
+// passes the device's warnShare (device.js, tooBusy), and again only after it fell under 0.8 of it ---------------
+let busy = false;
+setInterval(() => {
+  const ms = sound?.blockMs();
+  if (ms == null || !sound) return;
+  const share = ms / blockMs(sound.ctx.sampleRate);
+  hooks.load = share;
+  const words = tooBusy(share, row);
+  if (words && !busy) tell(words);
+  busy = words ? true : busy && share >= 0.8 * row.warnShare;
+}, 2000);
 
 // --- settings, kept on the device ----------------------------------------------------------------
 const prefs = { level: 1, theme: "", controls: "sliders", motion: false, learn: false, ...((await store.get("settings", "prefs")) ?? {}) };
@@ -417,17 +551,20 @@ learn.addEventListener("click", () => {
   document.body.toggleAttribute("data-dj-learn", (prefs.learn = learn.pressed));
   keep();
 });
-const level = $("level");
-const first = LEVELS.includes(Number(ask.get("level"))) ? Number(ask.get("level")) : LEVELS.includes(prefs.level) ? prefs.level : 1;
+// a change of the free desk the last page could not keep as it went (edit.js): kept now, before any desk is read
+await keepLeftDesk(store);
+/** A level asked for (?level= or the kept one) that this device does not hold gives the highest it holds below it. @param {number} n */
+const heldOr = (n) => (LEVELS.includes(n) ? n : Math.max(1, ...held.filter((l) => l < n)));
+const first = heldOr(ask.has("level") && !Number.isNaN(Number(ask.get("level"))) ? Number(ask.get("level")) : (prefs.level ?? 1));
 level.value = String(first);
-useLevel(first);
+await useLevel(first);
 // the headphone route and output this device keeps (the master stays the same module at every level)
 rig.set("master", "route", keptRoute(rig.routes));
 rig.set("master", "sink", keptSink());
-level.addEventListener("input", () => {
-  const paused = useLevel((prefs.level = Number(level.value)));
+level.addEventListener("input", async () => {
+  const paused = await useLevel((prefs.level = Number(level.value)));
   keep();
-  announce(`Level ${prefs.level}: ${rig.setup?.name}${paused ? `. ${paused}` : ""}`);
+  announce(`${prefs.level ? `Level ${prefs.level}: ` : ""}${rig.setup?.name}${paused ? `. ${paused}` : ""}`);
 });
 
 if (demo) {
@@ -443,6 +580,8 @@ if (demo) {
 await analyses.open();
 await tracks.open();
 analyseNew();
+// the takes on this device; one whose page closed while it recorded is mended
+recorder.refresh({ mend: true }).catch((err) => console.warn("Patchdeck: the takes were not read:", err));
 if (tracks.list.size) askLastingStorage();
 tracks.addEventListener("change", (/** @type {CustomEvent} */ e) => e.detail.what === "add" && askLastingStorage());
 
@@ -480,4 +619,4 @@ if (caps.serviceWorker && import.meta.env.PROD) {
   });
 }
 
-Object.assign(hooks, { tracks, analyses, list, row, caps, awake, startSound, useSetup, ready: true });
+Object.assign(hooks, { tracks, analyses, list, row, caps, awake, startSound, useSetup, useLevel, editing, ready: true });

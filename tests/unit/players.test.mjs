@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DRUM_PATTERNS, PADS, hzOfNote } from '../../src/kinds.js';
-import { ENVELOPE_RATE, blocksNeeded, envelopeOf } from '../../src/sound.js';
+import { ENVELOPE_RATE, blocksNeeded, envelopeOf, sumsOf } from '../../src/sound.js';
 import { TABLE, heardAt } from '../../src/device.js';
 import { setupOf } from '../../src/setups.js';
 import { Rig, beatOf } from '../../src/rig.js';
@@ -31,7 +31,7 @@ test('level 6: the players are made, the master sums its four inputs with two ga
   const { engine, rig, sound, close } = await level6();
   try {
     for (const [id, kind] of [['pads', 'pads'], ['drums', 'drums'], ['synth', 'synth']]) assert.deepEqual(blocksOf(sound, id).map((b) => sound.blocks.blocks[b].kind), [kind], id);
-    const mixes = ['master~1', 'master~2'].map((id) => blocksOf(sound, id)[0]);
+    const mixes = sumsOf('master', [].concat(setupOf(6).modules.find((m) => m.type === 'master').in), 2).gains.map((g) => blocksOf(sound, g.id)[0]);
     assert.ok(mixes.every((b) => sound.blocks.blocks[b]?.kind === 'gain' && sound.blocks.blocks[b].present), 'two gains sum the master\'s inputs');
     const master = blocksOf(sound, 'master')[0];
     // the master's gain reads the second mix and the synth; the mixes read the effects unit (after the crossfader), the pads and the drums

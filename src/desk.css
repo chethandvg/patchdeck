@@ -1,0 +1,96 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+   SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
+/* Level 7's frame (DESIGN.md section 9): the desk with three or four decks (data-four on the desk), the shared
+   strip of waveforms (data-waves), edit mode (data-dj-edit: the edit bar, the sockets) and the modules a free desk
+   can hold twice. A layer of its own after the page's (app.css, layer "sheets"), so these arrangements win where a
+   desk has more than two decks; it sets places and sizes, and shows only its own elements.
+   Four decks stand C, A, B, D (A and C on the left, B and D on the right), their strips under them in the same
+   order, the mixer under the strips and the players under the mixer:
+     laptop, wide enough (data-across: four decks of FOUR.deck px)   "w w w w" / "c a b d" / "sc sa sb sd" / mixer / players
+     laptop narrower, and tall (two by two, by side)                  "w w w w" / "a a b b" / "c c d d" / strips / mixer / players,
+                                                                      the strips in one row where four fit (data-strip-row), else two by two
+     long (each deck FOUR.deck px or more beside the four strips)    "w ..." / "c a sc sa sb sd b d" / "c a mx mx mx mx b d" / players,
+                                                                      the track list under the desk
+     phone   one column, the order of the markup: C, strip C, A, strip A, the mixer, strip B, B, strip D, D, the players */
+@layer desk {
+  /* a strip whose deck is not on the desk takes no place */
+  .pd-desk .pd-strip:not(:has(> [module]:not([data-empty]))) { display: none; }
+
+  /* --- the shared strip of waveforms ------------------------------------------------------------------- */
+  .pd-desk pd-waves { display: none; }
+  .pd:not([data-form="phone"]) .pd-desk[data-waves] pd-waves { display: grid; grid-area: w; }
+
+  /* --- where each deck and strip of four stands ------------------------------------------------------- */
+  .pd:not([data-form="phone"]) .pd-desk[data-four] :is(dj-deck[module="deck:C"], .pd-socket[data-deck="C"]) { grid-area: c; }
+  .pd:not([data-form="phone"]) .pd-desk[data-four] :is(dj-deck[module="deck:D"], .pd-socket[data-deck="D"]) { grid-area: d; }
+  .pd:not([data-form="phone"]) .pd-desk :is(.pd-socket[data-deck="A"]) { grid-area: a; }
+  .pd:not([data-form="phone"]) .pd-desk :is(.pd-socket[data-deck="B"]) { grid-area: b; }
+  .pd:not([data-form="phone"]) .pd-desk[data-four] .pd-strip[data-deck="C"] { grid-area: sc; }
+  .pd:not([data-form="phone"]) .pd-desk[data-four] .pd-strip[data-deck="D"] { grid-area: sd; }
+  .pd:not([data-form="phone"]) .pd-desk[data-four] dj-deck { --ports: "out:bottom"; --port: 50%; }
+  .pd:not([data-form="phone"]) .pd-desk[data-four] .pd-strip dj-eq { --ports: "in:top out:bottom"; --port: 50%; }
+
+  /* laptop and tall, two by two (by side), the strips under the decks */
+  .pd:is([data-form="laptop"], [data-form="tall"]) .pd-desk[data-four] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-areas: "w w w w" "a a b b" "c c d d" "sa sa sb sb" "sc sc sd sd" "mix mix mix mix" "play play play play";
+    gap: 28px;
+  }
+  .pd:is([data-form="laptop"], [data-form="tall"])[data-strip-row] .pd-desk[data-four] { grid-template-areas: "w w w w" "a a b b" "c c d d" "sc sa sb sd" "mix mix mix mix" "play play play play"; }
+  /* laptop, wide enough: four decks in a row, each over its strip */
+  .pd[data-form="laptop"][data-across] .pd-desk[data-four] { grid-template-areas: "w w w w" "c a b d" "sc sa sb sd" "mix mix mix mix" "play play play play"; }
+  /* the mixer under the strips: crossfader and master side by side (the effects units under them), at most as wide as four strips */
+  .pd:is([data-form="laptop"], [data-form="tall"]) .pd-desk[data-four] .pd-mix { grid-template-columns: repeat(2, minmax(0, 1fr)); justify-self: center; inline-size: min(100%, 1120px); align-items: start; }
+  /* where a deck does not stand right over its strip (two by two), the cable from it would cross another deck: not drawn
+     (the strip carries the deck's letter and pips) */
+  .pd:is([data-form="laptop"], [data-form="tall"]):not([data-across]) .pd-desk[data-four] dj-cable[from^="deck:"] { display: none !important; }
+
+  /* long: the outer decks at the two ends, the inner ones next to them, the four strips between with the mixer under them,
+     the players under all; the track list under the desk. The row is higher than the box: the page scrolls down. */
+  .pd[data-form="long"]:has(.pd-desk[data-four]) { block-size: auto; min-block-size: 100dvh; }
+  .pd[data-form="long"]:has(.pd-desk[data-four]) .pd-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
+  .pd[data-form="long"]:has(.pd-desk[data-four]) :is(.pd-desk, pd-tracks) { grid-column: 1; grid-row: auto; block-size: auto; }
+  .pd[data-form="long"] .pd-desk[data-four] {
+    grid-template-columns: minmax(300px, 1fr) minmax(300px, 1fr) repeat(4, 480px) minmax(300px, 1fr) minmax(300px, 1fr);
+    grid-template-areas: "w w w w w w w w" "c a sc sa sb sd b d" "c a mix mix mix mix b d" "play play play play play play play play";
+    gap: 28px 24px;
+    align-items: start;
+  }
+  .pd[data-form="long"] .pd-desk[data-four] .pd-mix { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "x m" "f m"; }
+  .pd[data-form="long"] .pd-desk[data-four] dj-deck { block-size: auto; }
+  /* in the long row a deck's cable to its strip and a channel's to the crossfader would cross the decks and strips beside
+     them: not drawn (each strip carries its deck's letter and pips) */
+  .pd[data-form="long"] .pd-desk[data-four] dj-cable:is([from^="deck:"], [to="cross"]) { display: none !important; }
+  /* each strip in two columns, its channel on the mixer's side: C as A, D as B */
+  .pd[data-form="long"] .pd-desk[data-four] .pd-strip { grid-template-columns: minmax(0, 1fr) 248px; }
+  .pd[data-form="long"] .pd-desk[data-four] .pd-strip:is([data-deck="B"], [data-deck="D"]) { grid-template-columns: 248px minmax(0, 1fr); }
+  .pd[data-form="long"] .pd-strip[data-deck="D"] > :is(dj-eq, dj-filter) { grid-column: 2; }
+  .pd[data-form="long"] .pd-strip[data-deck="D"] > dj-channel { grid-column: 1; }
+  .pd[data-form="long"] .pd-strip[data-deck="C"] > dj-filter { --ports: "in:top out:right"; --port: 50%; }
+  .pd[data-form="long"] .pd-strip[data-deck="D"] > dj-filter { --ports: "in:top out:left"; --port: 50%; }
+  .pd[data-form="long"] .pd-strip[data-deck="C"] > dj-channel { --ports: "in:left out:bottom"; --port: 50%; }
+  .pd[data-form="long"] .pd-strip[data-deck="D"] > dj-channel { --ports: "in:right out:bottom"; --port: 50%; }
+
+  /* --- a second effects unit stands under the first, across the mixer; a second of a player in the players' row --- */
+  .pd:not([data-form="phone"]) .pd-desk .pd-mix > dj-fx ~ dj-fx { grid-area: auto; grid-column: 1 / -1; --ports: "in:top out:top"; }
+
+  /* --- edit mode: the bar, the Add list, the sockets ------------------------------------------------- */
+  .pd-editbar { display: grid; gap: 10px; padding: 12px var(--dj-pad); border: var(--dj-stroke-2) dashed var(--dj-line); border-radius: var(--dj-r-3); }
+  .pd-editbar[hidden] { display: none; }
+  .pd[data-form="long"] .pd-editbar { grid-column: 1 / -1; grid-row: 1; }
+  .pd[data-form="long"] .pd-main:has(> .pd-editbar:not([hidden])) { grid-template-rows: auto minmax(0, 1fr); }
+  .pd[data-form="long"] .pd-main:has(> .pd-editbar:not([hidden])) > :is(.pd-desk, pd-tracks) { grid-row: 2; }
+  .pd[data-form="long"] .pd-main:has(> .pd-editbar:not([hidden])):has(.pd-desk[data-four]) > :is(.pd-desk, pd-tracks) { grid-row: auto; }
+  .pd-edit-say { margin: 0; font-family: var(--dj-font-num); font-size: var(--dj-t-1); font-stretch: 87.5%; line-height: 1.5; color: var(--dj-ink); }
+  .pd-add summary { display: flex; align-items: center; gap: 8px; min-block-size: var(--dj-target); cursor: pointer; inline-size: fit-content; }
+  .pd-add summary::after { content: "+"; font-family: var(--dj-font-num); font-size: var(--dj-t-3); line-height: 1; }
+  .pd-add[open] summary::after { content: "−"; }
+  .pd-add summary:focus-visible { outline: var(--dj-stroke-2) solid var(--dj-focus); outline-offset: 2px; box-shadow: 0 0 0 calc(var(--dj-stroke-2) * 2 + 2px) var(--dj-focus-2); border-radius: var(--dj-r-1); }
+  .pd-add-list { display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 0; padding: 6px 0 0; list-style: none; }
+  .pd-add-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-inline-size: 0; }
+  .pd-add-list .pd-key[aria-disabled="true"] { cursor: default; color: var(--dj-ink-2); box-shadow: none; background: transparent; }
+  .pd-why { font-family: var(--dj-font-num); font-size: var(--dj-t-1); font-stretch: 87.5%; color: var(--dj-ink-2); }
+  .pd-socket { display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 8px; min-block-size: 160px; padding: var(--dj-pad); border: var(--dj-stroke-2) dashed var(--dj-line); border-radius: var(--dj-r-3); min-inline-size: 0; }
+  .pd-socket[data-group="play"] { grid-column: 1 / -1; min-block-size: 0; }
+  :root[data-dj-motion="reduced"] .pd-socket { transition: none; }
+}

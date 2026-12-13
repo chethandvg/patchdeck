@@ -35,14 +35,38 @@ export const LONG_STRIPS = Object.freeze({ width: 3440, height: 1080 });
 export const BESIDE = Object.freeze({ mixer: 860, strips: 1240 });
 
 /**
+ * A desk of three or four decks (DESIGN.md section 9: C, A, B, D, each over its strip), in CSS px: the least width of
+ * a deck (a form-5 deck shows its cue points two by two under 340 px inside and keeps its keys apart from about
+ * 280 px; measured by tests/browser with analysed tracks), of a strip on a laptop (224: what its channel needs, Gain
+ * with its value, the Cue key and the meter beside the Level fader; at 210 they ran 14 px past the channel's frame,
+ * 5 px at 219, none at 224, measured), and of a strip of the long row (its EQ and filter beside its channel, 208 and
+ * 248 px), the gaps of the laptop and of the long row, the page's padding, and the long row's mixer without strips.
+ */
+export const FOUR = Object.freeze({ deck: 280, strip: 224, longStrip: 480, gap: 28, longGap: 24, pad: 40, mixer: 560 });
+/** Whether four decks stand in one row across a laptop page `w` wide, each FOUR.deck wide (else two by two, by side). @param {number} w */
+export const fourAcross = (w) => w >= 4 * FOUR.deck + 3 * FOUR.gap + FOUR.pad;
+/** Whether four strips stand in one row across a page `w` wide (else two by two). @param {number} w */
+export const stripsAcross = (w) => w >= 4 * FOUR.strip + 3 * FOUR.gap + FOUR.pad;
+/**
+ * Whether the long row holds four decks of FOUR.deck px beside the four strips (or, without strips, beside the
+ * mixer) on a page `w` wide.
+ * @param {number} w
+ * @param {boolean} strips
+ */
+export const fourLong = (w, strips) => (w - FOUR.pad - (strips ? 4 * FOUR.longStrip + 7 * FOUR.longGap : FOUR.mixer + 4 * FOUR.longGap)) / 4 >= FOUR.deck;
+
+/**
  * @param {number} w The box's width in CSS px.
  * @param {number} h Its height.
  * @param {boolean} [strips] The desk holds the channel strips.
  * @param {boolean} [full] The desk holds level 5's modules or more (see FULL_LONG): it takes the long form as a
  *   desk with strips does, and scrolls down there where it is higher than the box.
+ * @param {number} [decks] The decks on the desk (in edit mode with their sockets): with three or four the long row
+ *   needs room for each (fourLong), else the laptop arrangement.
  * @returns {Form}
  */
-export const formOf = (w, h, strips = false, full = false) => (w < 600 ? "phone" : w / h > 2.4 && (!strips || (w >= LONG_STRIPS.width && h >= LONG_STRIPS.height)) ? "long" : h > w && w >= 900 ? "tall" : "laptop");
+export const formOf = (w, h, strips = false, full = false, decks = 2) =>
+  w < 600 ? "phone" : w / h > 2.4 && (!strips || (w >= LONG_STRIPS.width && h >= LONG_STRIPS.height)) && (decks < 3 || fourLong(w, strips)) ? "long" : h > w && w >= 900 ? "tall" : "laptop";
 
 /** @param {Form} form */
 export const wholeHands = (form) => form === "long" || form === "tall";
@@ -64,4 +88,4 @@ export const FULL_LONG = Object.freeze({ list: 420 });
  * @param {number} w The box's width in CSS px.
  * @param {{ decks: number, strips: boolean }} desk
  */
-export const stacks = (form, w, { decks, strips }) => form === "laptop" && decks > 1 && w < (strips ? BESIDE.strips : BESIDE.mixer);
+export const stacks = (form, w, { decks, strips }) => form === "laptop" && decks === 2 && w < (strips ? BESIDE.strips : BESIDE.mixer);

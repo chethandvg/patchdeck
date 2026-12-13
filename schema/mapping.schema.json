@@ -1,0 +1,212 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/chethandvg/patchdeck/schema/mapping.schema.json",
+  "title": "Patchdeck controller mapping",
+  "description": "Joins the controls of a MIDI controller to controls on Patchdeck's desk.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "name",
+    "binds"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": "patchdeck-mapping"
+    },
+    "version": {
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "port": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "binds": {
+      "type": "array",
+      "maxItems": 512,
+      "items": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "object",
+            "required": [
+              "kind",
+              "channel"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "note",
+                  "cc",
+                  "cc14",
+                  "bend"
+                ]
+              },
+              "channel": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 16
+              },
+              "number": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "kind": {
+                      "const": "cc14"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "number": {
+                      "maximum": 31
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "kind": {
+                      "const": "cc"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "number": {
+                      "maximum": 119,
+                      "description": "120 to 127 are MIDI's channel modes, which no control sends"
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "note",
+                        "cc",
+                        "cc14"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "number"
+                  ]
+                }
+              }
+            ]
+          },
+          "form": {
+            "enum": [
+              "absolute",
+              "twos",
+              "sign",
+              "offset"
+            ]
+          },
+          "first": {
+            "enum": [
+              "coarse",
+              "fine"
+            ],
+            "description": "which half of a 14-bit pair the controller sends first (coarse when not given, as MIDI 1.0 orders them)"
+          },
+          "to": {
+            "type": "object",
+            "required": [
+              "module",
+              "part"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "module": {
+                "type": "string",
+                "pattern": "^[a-z]+(:[A-Za-z0-9]+)?$",
+                "description": "a desk module's id, such as deck:A or master"
+              },
+              "part": {
+                "type": "string",
+                "pattern": "^[a-z][a-zA-Z0-9-]*$",
+                "description": "a control's name, such as tempo, play or power"
+              },
+              "cell": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 127
+              }
+            }
+          },
+          "lights": {
+            "type": "boolean"
+          },
+          "turn": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 4096
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "form"
+              ]
+            },
+            "then": {
+              "properties": {
+                "from": {
+                  "properties": {
+                    "kind": {
+                      "const": "cc"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "first"
+              ]
+            },
+            "then": {
+              "properties": {
+                "from": {
+                  "properties": {
+                    "kind": {
+                      "const": "cc14"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

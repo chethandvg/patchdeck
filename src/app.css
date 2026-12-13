@@ -49,9 +49,15 @@
   .pd-top { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 22px; padding: 12px var(--dj-pad); }
   .pd-name { flex: 1 1 100%; margin: 0; font-family: var(--dj-font-display); font-size: var(--dj-t-4); font-weight: 900; line-height: 1; text-transform: uppercase; letter-spacing: 0.02em; }
   .pd-skill { flex: 1 1 220px; margin: 0; align-self: center; font-family: var(--dj-font-num); font-size: var(--dj-t-1); font-stretch: 87.5%; line-height: 1.45; color: var(--dj-ink-2); }
+  /* the sentence said over its room, each sentence the line may say, unseen, in one cell (main.js): one height from the
+     first layout, at every level */
+  .pd-skill { display: grid; }
+  .pd-skill > span { grid-area: 1 / 1; }
+  .pd-room { visibility: hidden; }
   .pd-go { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; flex: 1 1 100%; min-inline-size: 0; }
   .pd-go dj-button { min-inline-size: 168px; }
-  .pd-status { flex: 1 1 220px; min-inline-size: 0; margin: 0; font-family: var(--dj-font-num); font-size: var(--dj-t-1); line-height: 1.45; color: var(--dj-ink-2); }
+  /* two lines held, so that a shorter message ("Sound on.") does not move the desk under a hand (16 px on a phone, measured) */
+  .pd-status { flex: 1 1 220px; min-inline-size: 0; min-block-size: 2lh; margin: 0; font-family: var(--dj-font-num); font-size: var(--dj-t-1); line-height: 1.45; color: var(--dj-ink-2); }
   .pd[data-stopped] .pd-status { color: var(--dj-ink); font-weight: 700; }
   .pd-settings { flex: 1 1 100%; min-inline-size: 0; }
   .pd-settings summary { display: flex; align-items: center; gap: 8px; min-block-size: var(--dj-target); cursor: pointer; inline-size: fit-content; }
@@ -142,7 +148,11 @@
   .pd:is([data-form="tall"], [data-stack]) .pd-desk[data-strips] dj-eq { --ports: "in:top out:bottom"; --port: 50%; }
   /* long: a deck's title on one line, then an ellipsis (the whole title is in the track list and is what a
      screen reader says): with a long name two lines took the level 4 row to 1098 px on a 1080 px box (measured) */
-  .pd[data-form="long"] .dk-title { display: block; white-space: nowrap; text-overflow: ellipsis; }
+  .pd[data-form="long"] .dk-title { display: block; block-size: auto; white-space: nowrap; text-overflow: ellipsis; }
+  /* long: the read-outs' notes follow their values on one line (a line too long ends in an ellipsis), not on a line of
+     their own: the row has no height to spare (level 4 fits 1080 px; the notes' own line made it 1082, measured), and a
+     deck there is a cell of a set height, so its keys stand at its foot whatever its header holds */
+  .pd[data-form="long"] .dk-info :is([name="bpm"], [name="tone"]) small { display: inline; min-block-size: 0; margin: 0; }
   /* long: one row; each strip in two columns (the EQ and the filter over one another, the channel beside them) */
   .pd[data-form="long"] .pd-desk[data-strips] { grid-template-columns: minmax(0, 1fr) minmax(440px, 520px) minmax(300px, 400px) minmax(440px, 520px) minmax(0, 1fr); grid-template-areas: "a sa mix sb b"; gap: 0 32px; }
   .pd[data-form="long"] .pd-desk[data-strips] .pd-mix { grid-template-columns: minmax(0, 1fr); }
@@ -165,7 +175,7 @@
   .pd-desk :is(dj-pads, dj-drums, dj-synth) { --ports: "out:top"; --port: 50%; }
   /* The players' cables to the master are not drawn: a cable is laid round its own two modules only, and from
      under the mixer each crossed the drum machine or the pads on its way (the 1280 by 800 picture, 11 Dec 2026). */
-  .pd-desk dj-cable:is([from="pads"], [from="drums"], [from="synth"]) { display: none !important; }
+  .pd-desk dj-cable:is([from^="pads"], [from^="drums"], [from^="synth"]) { display: none !important; }
   /* laptop, stacked laptop and tall: the players under the mixer, across the whole desk; the drum machine
      across the top of them (its sixteen steps want the width), the pads and the synth side by side under it
      where each gets 440 px, else one under the other */
@@ -205,6 +215,28 @@
   .pd[data-form="long"][data-full] .pd-desk[data-fx] .pd-mix > dj-fx .dj-port:is([data-port="in"], [data-port="out"]) { --port: 50%; }
   .pd[data-form="long"][data-full] .pd-desk[data-fx] dj-master { --ports: "in:left"; --port: 75%; }
   .pd[data-form="long"] .pd-desk[data-strips][data-players] { grid-template-areas: "a sa mix sb b" "play play play play play"; row-gap: 28px; }
+
+  /* --- the watchers of level 7 (data-watch on the desk, set by main.js when the setup holds a recorder, the visuals
+     or a controller): a row of their own under everything else, across the whole desk, as many side by side as get
+     440 px each. It takes no grid area, so no form's template changes. They make no sound into the desk, so no cable
+     is drawn to them (as the players' to the master). */
+  .pd-watch { display: grid; gap: 28px; align-content: start; align-items: start; min-inline-size: 0; grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
+  .pd-desk:not([data-watch]) .pd-watch { display: none; }
+  .pd-desk dj-cable:is([to="recorder"], [to="visuals"], [to="controller"]) { display: none !important; }
+
+  /* the second screen (screen.html): the picture over the whole window, a calm bar under it */
+  .pd-screen { margin: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; block-size: 100dvh; background: var(--dj-ground); color: var(--dj-ink); }
+  .pd-screen pd-picture { max-inline-size: none; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
+  .pd-screen-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 8px 16px; }
+  .pd-screen-say { margin: 0; font-family: var(--dj-font-num); font-size: var(--dj-t-1); color: var(--dj-ink-2); }
+  .pd-screen[data-full] { grid-template-rows: minmax(0, 1fr); }
+  .pd-screen[data-full] .pd-screen-bar { display: none; }
+  /* --- the looper (level 7): one of the players, in their row; it takes them in on top and gives its loop out on top.
+     Its cables rest, as the players' do: from under the mixer they would cross the other players (see above). --- */
+  .pd-desk dj-looper { --ports: "in:top out:top"; }
+  .pd-desk dj-looper .dj-port[data-port="in"] { --port: 25%; }
+  .pd-desk dj-looper .dj-port[data-port="out"] { --port: 75%; }
+  .pd-desk dj-cable[from="looper"] { display: none !important; }
 
   /* --- the track list ----------------------------------------------------------------------------- */
   pd-tracks { position: relative; display: grid; align-content: start; gap: 10px; padding: var(--dj-pad); min-inline-size: 0; }

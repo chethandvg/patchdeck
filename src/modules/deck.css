@@ -14,12 +14,19 @@
    spare height. Every key reads its size from --dj-target; the one rule for a touch desk here
    brings the cue points closer together, so that they are 56 px wide as well as high. */
 @layer modules {
-  /* the track's details, in the header of the frame */
-  .dk-info { order: 3; flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: end; gap: 8px 22px; min-inline-size: 0; }
-  .dk-title { flex: 1 1 100%; min-inline-size: 0; margin: 0; font-family: var(--dj-font-display); font-size: var(--dj-t-4); font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; }
-  /* where whole hands work the desk, at most two lines of title, then an ellipsis (the whole title stays in
-     the track list and is what a screen reader says): a 113-character name took four lines and grew the deck */
-  [data-dj-touch] .dk-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  /* the track's details, in the header of the frame, in a layout of one height whatever they say: the rows above
+     Play hold still while a track loads and is analysed (Play moved by up to 240 px under a hand, measured). The
+     title takes two lines, then an ellipsis (the whole title stays in the track list and is what a screen reader
+     says); "No track" leaves the second line empty. A narrow deck (the base, under 440 px inside) puts its read-outs
+     one under the other, each name beside its value and note on one line (too long a line ends in an ellipsis); a
+     wider one puts them in one row, name over value over note (the middle form, below; on the long form the note
+     follows its value, app.css) */
+  .dk-info { order: 3; flex: 1 1 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-inline-size: 0; }
+  .dk-title { min-inline-size: 0; margin: 0; font-family: var(--dj-font-display); font-size: var(--dj-t-4); font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; block-size: 2lh; }
+  .dk-info dj-readout { grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 0 10px; }
+  .dk-info .dj-r-value { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* (a zero-width character: an empty value still has a line, so its baseline and its height are those of a value) */
+  .dk-info .dj-r-value::before { content: "\200B"; }
 
   .dk {
     display: grid;
@@ -40,6 +47,10 @@
   /* the desk shows the close-ups in a shared strip: the overview takes the spare height instead */
   dj-deck[without~="wave"] :is(.dk-wave, .dk-wave + .dj-m-caption) { display: none; }
   dj-deck[without~="wave"] .dk-over { flex: 1 1 60px; max-block-size: 180px; }
+  /* the Learn caption: the sentence it says over its room (deck.js), each sentence it may say, unseen, in one cell, so
+     that a track without a beat grid (the longer sentence) adds no line */
+  [data-dj-learn] .dk-main > .dj-m-caption { display: grid; }
+  .dk-main > .dj-m-caption > span { grid-area: 1 / 1; }
 
   /* the Tempo fader, lying flat: its name and value over it, its two keys at its end */
   .dk-tempo {
@@ -54,6 +65,9 @@
   .dk-tempo .dj-c-label { grid-area: label; align-self: end; }
   .dk-tempo .dj-c-value { grid-area: value; justify-self: end; align-self: end; }
   .dk-tempo .dj-c-body { grid-area: body; inline-size: 100%; block-size: var(--dj-target); }
+  /* the room for the scale's numbers under a flat run (the kit's token), from the first layout: the kit sees that the run
+     lies flat a layout later, and a deck built again (a new track) had its Tempo row 17 px lower for that moment */
+  .dk-tempo dj-fader:not([data-flat]) > .dj-run { margin-block-end: var(--dj-flat-scale); }
   .dk-tempo [name="slower"] { grid-area: slower; }
   .dk-tempo [name="faster"] { grid-area: faster; }
 
@@ -69,8 +83,10 @@
   }
   .dk[data-form="1"] .dk-low { grid-template-columns: minmax(0, 1fr); grid-template-areas: "go"; }
   /* Unload: a row of its own under the rest, across every column of the layout. (A named area that a
-     layout lacks makes the grid add a column for it, which squeezed Play, Cue and Sync on form 4.) */
+     layout lacks makes the grid add a column for it, which squeezed Play, Cue and Sync on form 4.) It stands from
+     the first layout; without a track it is out of reach and unseen, so loading a track moves nothing. */
   .dk-more { grid-column: 1 / -1; }
+  :is(.dk-more, .dk-set)[inert] { visibility: hidden; }
   .dk-now { grid-area: now; align-self: start; display: flex; flex-wrap: wrap; gap: 8px 24px; }
   .dk-go { grid-area: go; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 64px; grid-auto-rows: var(--key); gap: var(--dj-gap); }
   .dk-go [name="play"],
@@ -95,10 +111,13 @@
   .dk-cuerow :is(.dj-cell, dj-button) { min-block-size: max(56px, var(--dj-target)); }
   .dk-keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--dj-target), 1fr)); gap: 8px; }
   .dk-set-loop { row-gap: 8px; }
-  /* the tempo's readings: a row of its own across the deck, shown once the analysis offers them */
+  /* the tempo's readings: a row of its own across the deck, from the first layout (unseen until the analysis offers
+     readings). Its height is that of the most readings the analysis can give: the real choice stands over a room of
+     that many keys (.dk-room, never seen), in one cell, so four readings take the row's height as seven do. */
   .dk-set-reading { grid-column: 1 / -1; }
+  .dk-set-reading > dj-choice { grid-area: 1 / 1; }
   .dk-set-reading .dj-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); } /* keys of one width, however the row wraps */
-  .dk-set[hidden] { display: none; }
+  .dk-room { visibility: hidden; }
   .dk-keys dj-button { min-block-size: var(--key); }
   /* a narrow deck of form 4 and up (under 240 px inside; a 320 px phone's has 280): the ring goes under
      Play, Cue and Sync, which otherwise squeeze under the ring's Nudge keys */
@@ -115,6 +134,11 @@
   /* --- the middle form ------------------------------------------------------------------------- */
   @container dj-module (min-width: 440px) {
     .dk { --ring: 144px; }
+    /* the read-outs in one row, each name over its value over its note; the note keeps its line when it is empty */
+    .dk-info { grid-template-columns: repeat(3, minmax(0, max-content)); justify-content: start; align-items: start; column-gap: 22px; }
+    .dk-title { grid-column: 1 / -1; }
+    .dk-info dj-readout { grid-template-columns: minmax(0, 1fr); align-items: start; gap: 4px; }
+    .dk-info :is([name="bpm"], [name="tone"]) small { display: block; min-block-size: 1lh; margin-block-start: 4px; overflow: hidden; text-overflow: ellipsis; }
     .dk-low { grid-template-areas: "now now" "go ring" "cues ring" "loop ring"; align-items: start; gap: 14px 20px; }
     .dk-go, .dk-set { max-inline-size: 560px; } /* in a very wide deck the keys do not stretch without end */
     .dk[data-form="4"] .dk-low { grid-template-areas: "now ring" "go ring"; align-items: end; }
@@ -161,6 +185,7 @@
       gap: 6px;
     }
     .dk-tempo .dj-c-body { inline-size: 64px; block-size: auto; align-self: stretch; }
+    .dk-tempo dj-fader:not([data-flat]) > .dj-run { margin-block-end: 0; }
     .dk-tempo .dj-c-value { justify-self: center; }
     /* a deck right of the mixer (B and D): mirrored, so the fader is on the outer edge there too */
     dj-deck[data-side="right"] .dk { grid-template-columns: minmax(0, 1fr) auto; }
@@ -172,9 +197,10 @@
 
   /* --- the full form --------------------------------------------------------------------------- */
   @container dj-module (min-width: 1140px) {
-    .dk-info { order: 1; flex: 1 1 0; flex-wrap: nowrap; gap: 28px; }
-    .dk-title { flex: 1 1 0; overflow: hidden; line-height: 1.3; margin-block-end: -0.15em; text-overflow: ellipsis; white-space: nowrap; }
+    .dk-info { order: 1; flex: 1 1 0; display: flex; flex-wrap: nowrap; align-items: end; gap: 28px; }
+    .dk-title { flex: 1 1 0; display: block; block-size: auto; overflow: hidden; line-height: 1.3; margin-block-end: -0.15em; text-overflow: ellipsis; white-space: nowrap; }
     .dk-info dj-readout { flex: none; }
+    .dk-info :is([name="bpm"], [name="tone"]) small { display: inline; min-block-size: 0; margin: 0; }
 
     .dk-wave { flex-basis: 224px; }
     .dk-low {

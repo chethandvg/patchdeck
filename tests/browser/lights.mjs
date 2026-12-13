@@ -39,7 +39,7 @@ export const lightsOver = (page, seconds) => page.evaluate(async ([secs, STRIPE]
     paint.fillRect(0, 0, 1, 1);
     return lumOf(paint.getImageData(0, 0, 1, 1).data);
   };
-  const stage = document.querySelector('dj-stage');
+  const stage = document.querySelector('dj-stage') ?? document.body; // the second screen's page has no stage
   const probe = Object.assign(document.createElement('i'), { className: 'dj-lit' });
   probe.style.cssText = 'position:absolute;inline-size:1px;block-size:1px;background:var(--dj-unlit)';
   stage.append(probe);
@@ -76,14 +76,29 @@ export const lightsOver = (page, seconds) => page.evaluate(async ([secs, STRIPE]
   });
   const LIN = Float64Array.from({ length: 256 }, (_, c) => lin(c));
   const axis = (hz) => Math.log(hz / 20) / Math.log(1000);
-  /** A canvas read in stripes (their edges as shares of its width), each stripe one light: its mean luminance over what lies behind. */
-  const striped = (canvas, edges, name) => {
+  /**
+   * A canvas read in stripes (their edges as shares of its width; with `rows`, also of its height: cells), each
+   * stripe or cell one light: its mean luminance over what lies behind.
+   */
+  const striped = (canvas, edges, name, rows = [0, 1]) => {
     let el = canvas.parentElement;
     let bg = 'rgba(0, 0, 0, 0)';
     while (el && /^(rgba\(0, 0, 0, 0\)|transparent)$/.test((bg = getComputedStyle(el).backgroundColor))) el = el.parentElement;
     const box = canvas.getBoundingClientRect();
-    const n = edges.length - 1;
-    return { canvas, ctx: canvas.getContext('2d'), behind: colourLum(bg), edges, stripes: Array.from({ length: n }, (_, i) => ({ name: `${name}, stripe ${i + 1} of ${n}`, long: box.width * (edges[i + 1] - edges[i]), area: box.width * (edges[i + 1] - edges[i]) * box.height, ys: [] })) };
+    const [n, m] = [edges.length - 1, rows.length - 1];
+    const stripes = [];
+    for (let r = 0; r < m; r += 1) {
+      for (let i = 0; i < n; i += 1) {
+        const [w, h] = [box.width * (edges[i + 1] - edges[i]), box.height * (rows[r + 1] - rows[r])];
+        stripes.push({ name: m > 1 ? `${name}, cell ${i + 1} of ${n} across, ${r + 1} of ${m} down` : `${name}, stripe ${i + 1} of ${n}`, long: m > 1 ? Math.min(w, h) : w, area: w * h, ys: [] });
+      }
+    }
+    return { canvas, ctx: canvas.getContext('2d'), behind: colourLum(bg), edges, rows, stripes };
+  };
+  /** Shares of a length cut into parts of at least `size` px. */
+  const cuts = (length, size) => {
+    const n = Math.max(1, Math.floor(length / size));
+    return Array.from({ length: n + 1 }, (_, i) => i / n);
   };
   const shown = (sel) => [...stage.querySelectorAll(sel)].filter((c) => c.getClientRects().length && c.width);
   // a close-up waveform in stripes STRIPE px across; a pass strip of the EQ or the filter in its three band groups
@@ -94,6 +109,10 @@ export const lightsOver = (page, seconds) => page.evaluate(async ([secs, STRIPE]
   const passes = shown('pd-pass canvas').map((canvas) => striped(canvas, [0, axis(250), axis(2500), 1], `${canvas.closest('[module]')?.getAttribute('module')} pass strip (low, mid, high)`));
   // the effects unit's view (its repeats, tail or comb) in eight stripes, each about a repeat of an echo
   const views = shown('pd-fxview canvas').map((canvas) => striped(canvas, Array.from({ length: 9 }, (_, i) => i / 8), `${canvas.closest('[module]')?.getAttribute('module')} view`));
+  // the visuals' picture (on the desk, full screen or in the second screen's window) in cells of at least STRIPE px each
+  // way, each one light wider than 80 px; the recorder's strip in stripes STRIPE px across
+  views.push(...shown('pd-picture canvas').map((canvas) => { const b = canvas.getBoundingClientRect(); return striped(canvas, cuts(b.width, STRIPE), `${canvas.closest('[module]')?.getAttribute('module') ?? 'screen'} picture`, cuts(b.height, STRIPE)); }));
+  views.push(...shown('pd-strip canvas').map((canvas) => striped(canvas, cuts(canvas.getBoundingClientRect().width, STRIPE), `${canvas.closest('[module]')?.getAttribute('module')} strip`)));
   const times = [];
   const t0 = performance.now();
   await new Promise((done) => {
@@ -104,10 +123,15 @@ export const lightsOver = (page, seconds) => page.evaluate(async ([secs, STRIPE]
         const { width, height } = w.canvas;
         const d = w.ctx.getImageData(0, 0, width, height).data;
         const n = w.stripes.length;
+        const across = w.edges.length - 1;
         const [sums, counts] = [new Float64Array(n), new Float64Array(n)];
-        for (let y = 0; y < height; y += 2) {
-          for (let x = 0, s = 0; x < width; x += 2) {
-            while (s < n - 1 && x >= w.edges[s + 1] * width) s += 1;
+        // every other pixel, the odd ones on every other pair of rows: a pattern whose period is even (columns 10 px
+        // apart) is read at all its phases, not only at its even pixels
+        for (let y = 0, r = 0; y < height; y += 2) {
+          while (r < w.rows.length - 2 && y >= w.rows[r + 1] * height) r += 1;
+          for (let x = (y >> 1) & 1, c = 0; x < width; x += 2) {
+            while (c < across - 1 && x >= w.edges[c + 1] * width) c += 1;
+            const s = r * across + c;
             const i = (y * width + x) * 4;
             const a = d[i + 3] / 255;
             sums[s] += a * (0.2126 * LIN[d[i]] + 0.7152 * LIN[d[i + 1]] + 0.0722 * LIN[d[i + 2]]) + (1 - a) * w.behind;

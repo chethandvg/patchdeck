@@ -30,6 +30,13 @@ export const ANALYSIS_RATE = 44100;
 export const ANALYSIS_FORM = 2;
 /** Below this the key is said to be uncertain: track-analysis's KEY_CONFIDENCE_MIN. */
 export const KEY_CONFIDENCE_MIN = 0.3;
+/**
+ * The most readings a track's tempo can have: the tracker's own and track-analysis's six related tempos (its
+ * TEMPO_RATIOS: half, double, 2/3, 3/2, 3/4 and 4/3), all of them where they lie from 40 to 240 bpm (from 80 to 120 bpm).
+ * A deck lays its Tempo reading row out for this many from its first layout (modules/deck.js). The unit tests hold it to
+ * track-analysis's own tempo_alternatives.
+ */
+export const MOST_READINGS = 7;
 /** How a tempo the person has not confirmed is said: the tracker can lock onto a related tempo, and its confidence does not tell when. */
 export const AS_ANALYSED = "as analysed";
 /** How a key under KEY_CONFIDENCE_MIN is said. */
