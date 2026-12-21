@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Patchdeck</title>
+  <title data-t="app.title">Patchdeck</title>
   <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 -->
-  <meta name="description" content="A modular DJ desk that runs in the browser. Your tracks are read on your own device and never uploaded.">
+  <meta name="description" data-t-content="app.description" content="A modular DJ desk that runs in the browser. Your tracks are read on your own device and never uploaded.">
   <meta name="theme-color" content="#495339">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
@@ -18,43 +18,45 @@
     // ?all keeps what is off screen drawing too (for a picture of the whole page); before the elements are made.
     if (new URLSearchParams(location.search).has("all")) document.documentElement.dataset.djDraw = "all";
   </script>
-  <script type="module" crossorigin src="./assets/main-KbqX8nfq.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/visuals-C2KUKiO7.js">
-  <link rel="stylesheet" crossorigin href="./assets/visuals-DTdvlRkp.css">
-  <link rel="stylesheet" crossorigin href="./assets/main-C6D33RXV.css">
+  <script type="module" crossorigin src="./assets/main-iLZw8AuN.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/visuals-x6Kn1kq_.js">
+  <link rel="stylesheet" crossorigin href="./assets/visuals-Dlzy1wSC.css">
+  <link rel="stylesheet" crossorigin href="./assets/main-Bwce2ss4.css">
 </head>
 <body>
   <div class="pd" id="app">
     <header class="pd-top dj-shell">
-      <h1 class="pd-name">Patchdeck</h1>
-      <dj-choice id="level" label="Level"></dj-choice>
-      <dj-button id="edit" label="Edit desk" toggle lamp hidden></dj-button>
+      <h1 class="pd-name" data-t="app.title">Patchdeck</h1>
+      <dj-choice id="level" data-t-label="level.name" label="Level"></dj-choice>
+      <dj-button id="edit" data-t-label="edit.toggle" label="Edit desk" toggle lamp hidden></dj-button>
       <p class="pd-skill" id="skill"></p>
       <div class="pd-go">
-        <dj-button id="start" label="Start sound" size="l" lamp></dj-button>
-        <dj-button id="update" label="Update" hidden></dj-button>
-        <p class="pd-status" id="status">Sound starts with a tap on Start sound, or when you load a track.</p>
+        <dj-button id="start" data-t-label="app.start" label="Start sound" size="l" lamp></dj-button>
+        <dj-button id="turn" data-t-label="turn.key" label="Rotate" data-t-aria="turn.key.how" aria="Rotate: turn the desk to landscape" toggle lamp hidden></dj-button>
+        <dj-button id="update" data-t-label="app.update" label="Update" hidden></dj-button>
+        <p class="pd-status" id="status" data-t="app.status">Sound starts with a tap on Start sound, or when you load a track.</p>
       </div>
       <details class="pd-settings" id="settings">
-        <summary class="dj-label">Settings</summary>
+        <summary class="dj-label" data-t="settings.name">Settings</summary>
         <div class="pd-set">
-          <dj-choice id="theme" label="Body colour" options=":System|olive:Olive|putty:Putty|graphite:Graphite|clay:Clay"></dj-choice>
-          <dj-choice id="controls" label="Controls" options="sliders:Sliders|knobs:Knobs"></dj-choice>
+          <dj-choice id="theme" data-t-label="settings.theme" label="Body colour"></dj-choice>
+          <dj-choice id="controls" data-t-label="settings.controls" label="Controls"></dj-choice>
           <div class="pd-keys">
-            <dj-button id="pause" label="Pause motion" toggle lamp></dj-button>
-            <dj-button id="learn" label="Learn" aria="Learn: show what each module does" toggle lamp></dj-button>
+            <dj-button id="pause" data-t-label="settings.motion" label="Pause motion" toggle lamp></dj-button>
+            <dj-button id="learn" data-t-label="settings.learn" label="Learn" data-t-aria="settings.learn.how" aria="Learn: show what each module does" toggle lamp></dj-button>
           </div>
-          <p class="pd-system" id="system" hidden>Motion is paused by your system's setting.</p>
+          <p class="pd-system" id="system" data-t="settings.motion.system" hidden>Motion is paused by your system's setting.</p>
         </div>
       </details>
+      <pd-share id="share"></pd-share>
       <dj-legend class="pd-legend"></dj-legend>
     </header>
     <main class="pd-main">
-      <section class="pd-editbar" id="editbar" aria-label="Edit the desk" hidden>
-        <p class="pd-edit-say">Edit mode. Add a module from the list or a socket; move one by its grip (arrow keys, or drag it onto a neighbour); switch one off or remove it. The music plays on.</p>
-        <details class="pd-add"><summary class="dj-label">Add a module</summary><ul class="pd-add-list" name="add"></ul></details>
+      <section class="pd-editbar" id="editbar" data-t-aria-label="edit.bar" aria-label="Edit the desk" hidden>
+        <p class="pd-edit-say" data-t="edit.how">Edit mode. Add a module from the list or a socket; move one by its grip (arrow keys, or drag it onto a neighbour); switch one off or remove it. The music plays on.</p>
+        <details class="pd-add"><summary class="dj-label" data-t="edit.add">Add a module</summary><ul class="pd-add-list" name="add"></ul></details>
       </section>
-      <dj-stage id="desk" class="pd-desk" cables role="region" aria-label="The desk">
+      <dj-stage id="desk" class="pd-desk" cables role="region" data-t-aria-label="app.desk" aria-label="The desk">
         <pd-waves></pd-waves>
         <dj-deck module="deck:C"></dj-deck>
         <div class="pd-strip" data-deck="C">

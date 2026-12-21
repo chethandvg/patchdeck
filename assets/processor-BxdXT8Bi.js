@@ -12,7 +12,9 @@
 // the block is rendered, so loading never holds up the sound (M0 Trial B).
 //
 // A looper's layers get their memory the same way: a "room" message queues
-// one layer per block, made after the block is rendered.
+// one layer per block, made after the block is rendered. An instrument's pack
+// comes the same way as a track, once, when the instrument is chosen: its zone
+// table travels with the "load" message, its frames in the chunks.
 //
 // It also watches its own timing: the wall clock against the frames rendered
 // (currentFrame). A render that falls behind by more than 20 ms is counted as
@@ -40,6 +42,14 @@
 // for the next one. The page's own thread is not on that way, so a busy page
 // cannot delay or lose a sample. When no buffer has come back in time a new
 // one is made (counted in `grown`): a block is never dropped.
+//
+// Live inputs (a microphone, a line input, a sound card's inputs) come in on
+// the node's inputs, one for each of the engine's ports. process() copies the
+// block of every input the page has opened into the engine before it renders,
+// so an input is heard on the frames of the same block: this thread adds no
+// delay. A mono input goes to both sides. The page opens and closes a port by
+// message ('input'); a closed port hands in nothing, and the engine fades it
+// out from its last frame and in again, so neither makes a click.
 
 const HAS_PERFORMANCE = typeof performance !== 'undefined' && typeof performance.now === 'function';
 const CLOCK = HAS_PERFORMANCE ? 'performance.now' : 'Date.now';
@@ -79,6 +89,9 @@ class EngineProcessor extends AudioWorkletProcessor {
       for (let k = 0; k < o.layers; k++) if (!x.eng_reserve_layer(block, frames)) throw new Error(`no room in looper ${block}`);
     }
     this.views();
+    // The live inputs' ports: 1 for a port the page has opened (those of `live`: open from the first block, for scripts).
+    this.live = new Uint8Array(o.ports ?? 0);
+    for (const port of o.live ?? []) this.live[port] = 1;
     this.readEvery = sampleRate / o.readingsPerSecond;
     this.readAcc = 0;
     this.msPerFrame = 1000 / sampleRate;
@@ -92,7 +105,7 @@ class EngineProcessor extends AudioWorkletProcessor {
     this.layers = o.layers;
     for (const t of o.preload) { // before the first block (scripts), so all at once
       const frames = t.data.length / t.channels;
-      let ok = this.start(t.block, t.sound, frames, t.channels, t.sampleRate);
+      let ok = this.start(t.block, t.sound, frames, t.channels, t.sampleRate, t.zones);
       // A fixed step: a store that grows memory leaves this.chunk detached (length 0) until the next store.
       const step = x.eng_chunk_len();
       for (let i = 0; ok && i < t.data.length; i += step) ok = this.store(t.block, t.channels, t.data.subarray(i, i + step));
@@ -116,6 +129,9 @@ class EngineProcessor extends AudioWorkletProcessor {
     // the master of the block, left then right: the second output and the recording tap
     const master = x.eng_master_ptr();
     this.master = [0, 1].map((c) => new Float32Array(buffer, master + 512 * c, 128));
+    // the live inputs' hand-over area: one block's left channel, then its right
+    const input = x.eng_input_ptr();
+    this.ins = [0, 1].map((c) => new Float32Array(buffer, input + 512 * c, 128));
     this.chunk = new Int16Array(buffer, x.eng_chunk_ptr(), x.eng_chunk_len());
     this.readings = new Float64Array(buffer, x.eng_readings(), x.eng_readings_len());
   }
@@ -141,9 +157,19 @@ class EngineProcessor extends AudioWorkletProcessor {
     for (const [frame, block, control, value] of list) this.rejected += 1 - x.eng_event(base + frame, block, control, value);
   }
 
-  /** Starts loading a deck's track, or (with `sound`) a sound of pads or a drum machine. */
-  start(block, sound, frames, channels, rate) {
+  /**
+   * Starts loading a deck's track, (with `sound`) a sound of pads or a drum machine, or (with `zones`, a
+   * Float64Array of whole zones) an instrument's pack: its zone table is written into the engine's first.
+   */
+  start(block, sound, frames, channels, rate, zones) {
     const x = this.x;
+    if (zones !== undefined) {
+      this.fresh();
+      const count = zones.length / 8; // ZONE_STRIDE (table.js): this thread imports nothing
+      if (!Number.isInteger(count) || count > 128) return false;
+      new Float64Array(this.buffer, x.eng_zones_ptr(), zones.length).set(zones);
+      return x.eng_load_instrument(block, frames, channels, rate, count) === 1;
+    }
     return (sound === undefined ? x.eng_load(block, frames, channels, rate) : x.eng_load_sound(block, sound, frames, channels, rate)) === 1;
   }
 
@@ -239,7 +265,7 @@ class EngineProcessor extends AudioWorkletProcessor {
         this.events(m.ev, m.relative);
         break;
       case 'load': { // a newer load of a block replaces the one still arriving
-        const ok = this.start(m.block, m.sound, m.frames, m.channels, m.sampleRate);
+        const ok = this.start(m.block, m.sound, m.frames, m.channels, m.sampleRate, m.zones);
         this.loading.set(m.block, { id: m.id, frames: m.frames, channels: m.channels, got: 0, ok });
         this.queue = this.queue.filter((c) => c.block !== m.block);
         if (!ok) this.port.postMessage({ type: 'ack', id: m.id, block: m.block, got: 0, done: true, ok: false });
@@ -258,6 +284,10 @@ class EngineProcessor extends AudioWorkletProcessor {
       case 'tap': // the recording tap: on from the next block, or off after the last one rendered
         if (m.on) this.tapOn(m.port, m.frames, m.buffers);
         else this.tapOff();
+        break;
+      case 'input': // a live input's port opened or closed; the answer says from which engine frame
+        if (m.port >= 0 && m.port < this.live.length) this.live[m.port] = m.on ? 1 : 0;
+        this.port.postMessage({ type: 'input', port: m.port, on: this.live[m.port] === 1, frame: x.eng_frame() });
         break;
       case 'stall': // a known fault, to check that the watch sees it
         this.stall = { ms: m.ms, left: m.count, every: Math.round(m.everySeconds * sampleRate), next: currentFrame + Math.round(m.everySeconds * sampleRate) };
@@ -323,11 +353,21 @@ class EngineProcessor extends AudioWorkletProcessor {
     this.timing.fromWork = this.work.ms;
   }
 
-  process(_inputs, outputs) {
+  process(inputs, outputs) {
     const t = clock();
     this.watch(t);
     const x = this.x;
     this.fresh();
+    // The live inputs, before the render: an open port's block goes to the engine, a mono one to both
+    // sides. An input with nothing connected has no channels: nothing is handed in. (No array is made here.)
+    const live = this.live;
+    for (let p = 0; p < live.length; p++) {
+      const channels = inputs[p];
+      if (live[p] === 0 || channels === undefined || channels.length === 0) continue;
+      this.ins[0].set(channels[0]);
+      this.ins[1].set(channels.length > 1 ? channels[1] : channels[0]);
+      x.eng_input(p, 128);
+    }
     x.eng_render(128);
     const out = outputs[0];
     for (let c = 0; c < out.length && c < 4; c++) out[c].set(this.outs[c]);
