@@ -20,14 +20,16 @@
 
 import { DjModule, clock } from "@chethandvg/design-system";
 import { MIDI_WORDS } from "../device.js";
+import { download } from "../download.js";
 import { FORM_WORDS, sourceWords } from "../mapping.js";
 import { FORMS } from "../midi.js";
+import { att, esc, html, num, says, t } from "../text.js";
 import "./controller.css";
 
 /** How long a moved part of the outline takes to fall back from full ink (s). */
 const MOVED_S = 0.4;
 /** The caption where the browser has no Web MIDI (the class's caption is the one with it). */
-const NO_MIDI_CAPTION = "A MIDI controller can work this desk in a browser with Web MIDI: Chrome, Edge or Firefox on a computer, or Chrome on Android. There, Connect it and press Map: pick a control on the desk, then move a control on the controller, and the two are joined.";
+const NO_MIDI_CAPTION = t("control.caption.nomidi");
 
 /** The outline's parts: [id, shape, numbers]. Keys and pads are rectangles; knobs, jogs' hubs, faders' caps fill when moved. */
 const SLOTS = [
@@ -60,12 +62,10 @@ function partSVG([id, shape, a, b, c, d]) {
   return `<g class="pdc-part" data-slot="${id}">${inner}</g>`;
 }
 
-const OUTLINE = `<svg class="pdc-outline" name="outline" viewBox="0 0 400 236" role="img" aria-label="Outline of a controller">${SLOTS.map(partSVG).join("")}</svg>`;
+const OUTLINE = `<svg class="pdc-outline" name="outline" viewBox="0 0 400 236" role="img">${SLOTS.map(partSVG).join("")}</svg>`;
 
 /** A message heard, in words. @param {import("../midi.js").Message} m */
-const heardWords = (m) => `${sourceWords({ kind: m.type, channel: m.channel, number: m.number })}: ${m.type === "note" ? (m.value ? `on (${m.value})` : "off") : m.value}`;
-
-const esc = (/** @type {string} */ text) => String(text).replace(/[&<>"]/g, (ch) => `&#${ch.charCodeAt(0)};`);
+const heardWords = (m) => says(sourceWords({ kind: m.type, channel: m.channel, number: m.number }), m.type !== "note" ? num(m.value) : m.value ? t("control.heard.on", { v: m.value }) : t("control.heard.off"));
 
 /**
  * Which part of the outline stands for each bind (null: none; the outline has fewer parts than a mapping may have binds).
@@ -75,23 +75,23 @@ function slotsOf(c) {
   const free = { knob: 0, pad: 0, key: 0 };
   const take = (/** @type {"knob" | "pad" | "key"} */ kind, /** @type {number} */ most) => (free[kind] < most ? `${kind}${free[kind]++}` : null);
   return c.binds.map((bind) => {
-    const t = c.targetFor(bind);
-    if (!t) return null;
-    const { type, spec } = t.module.state;
+    const target = c.targetFor(bind);
+    if (!target) return null;
+    const { type, spec } = target.module.state;
     const side = spec.deck && "BD".includes(spec.deck) ? "B" : "A";
-    if (t.kind === "jog") return `jog${side}`;
+    if (target.kind === "jog") return `jog${side}`;
     if (type === "deck" && (bind.to.part === "play" || bind.to.part === "cue")) return `${bind.to.part}${side}`;
-    if (type === "crossfader" && t.kind === "range") return "cross";
+    if (type === "crossfader" && target.kind === "range") return "cross";
     if (type === "channel" && bind.to.part === "level") return `fader${side}`;
-    if (t.kind === "range") return take("knob", 6);
-    if (t.kind === "cell") return take("pad", 16);
+    if (target.kind === "range") return take("knob", 6);
+    if (target.kind === "cell") return take("pad", 16);
     return take("key", 8);
   });
 }
 
 class DjController extends DjModule {
-  static label = "Controller";
-  static caption = "Connect a MIDI controller and press Map: pick a control on the desk, then move a control on the controller, and the two are joined. A slider waits until the controller's control passes its place, so nothing jumps. The controller's lights follow the keys on the screen.";
+  static label = t("control.name");
+  static caption = t("control.caption");
   static ports = "";
 
   /** @type {import("../control.js").Control | null} */
@@ -108,11 +108,11 @@ class DjController extends DjModule {
   build() {
     return `<div class="pdc">${OUTLINE}
       <p class="pdc-status" name="status"></p><p class="pdc-heard" name="heard"></p>
-      <div class="pdc-keys"><dj-button name="connect" label="Connect" aria="Connect a MIDI controller"></dj-button><dj-button name="map" label="Map" toggle lamp aria="Map: join a control on the desk to one on the controller"></dj-button><dj-button name="export" label="Export" aria="Export the mapping as a file"></dj-button><dj-button name="import" label="Import" aria="Import a mapping file"></dj-button><input name="file" type="file" accept=".json,application/json" hidden></div>
-      <dj-choice name="input" label="Input" hidden></dj-choice>
-      <div class="pdc-ask" name="ask" hidden><p>This controller has a mapping already. Replace it with the file's?</p><div class="pdc-keys"><dj-button name="replace" label="Replace" aria="Replace the mapping with the file's"></dj-button><dj-button name="keep" label="Keep mine" aria="Keep the mapping, do not import the file"></dj-button></div></div>
+      <div class="pdc-keys"><dj-button name="connect" ${att("label", "control.connect")} ${att("aria", "control.connect.how")}></dj-button><dj-button name="map" ${att("label", "control.map")} toggle lamp ${att("aria", "control.map.how")}></dj-button><dj-button name="export" ${att("label", "control.export")} ${att("aria", "control.export.how")}></dj-button><dj-button name="import" ${att("label", "control.import")} ${att("aria", "control.import.how")}></dj-button><input name="file" type="file" accept=".json,application/json" hidden></div>
+      <dj-choice name="input" ${att("label", "control.input")} hidden></dj-choice>
+      <div class="pdc-ask" name="ask" hidden><p>${html("control.import.ask")}</p><div class="pdc-keys"><dj-button name="replace" ${att("label", "control.import.replace")} ${att("aria", "control.import.replace.how")}></dj-button><dj-button name="keep" ${att("label", "control.import.keep")} ${att("aria", "control.import.keep.how")}></dj-button></div></div>
       ${this.caption}
-      <p class="pdc-count" name="count"></p><ul class="pdc-list" name="list" aria-label="Mapped controls"></ul></div>`;
+      <p class="pdc-count" name="count"></p><ul class="pdc-list" name="list" ${att("aria-label", "control.list")}></ul></div>`;
   }
 
   wire(p) {
@@ -158,14 +158,12 @@ class DjController extends DjModule {
     else if (name === "import") p.file.click();
     else if (name === "export") {
       const { name: file, text } = c.exportFile();
-      const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type: "application/json" })), download: file });
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      c.say(`Exported the mapping as ${file}.`);
+      download(file, new Blob([text], { type: "application/json" }));
+      c.say(t("control.exported", { file }));
     } else if (name === "replace" || name === "keep") {
       p.ask.hidden = true;
       if (name === "replace") c.importFile(this.#pending, true);
-      else c.say("Kept your mapping; the file was not imported.");
+      else c.say(t("control.import.kept"));
       this.#pending = "";
       p.import.button.focus();
     }
@@ -194,23 +192,24 @@ class DjController extends DjModule {
     if (inputs.length >= 2) p.input.value = c?.ports?.input?.name ?? "";
     if (!c) return;
     const binds = c.binds;
-    const words = binds.map((b) => c.wordsFor(b));
-    p.count.textContent = binds.length ? `Mapped: ${binds.length} ${binds.length === 1 ? "control" : "controls"}${c.port ? ` of ${c.port}` : ""}` : "Nothing mapped yet.";
-    const rows = binds.map((b, i) => `${JSON.stringify(b)}${words[i].target}`).join("\n");
+    const said = binds.map((b) => c.wordsFor(b));
+    const n = binds.length;
+    p.count.textContent = !n ? t("control.count.none") : c.port ? t("control.count.of", { n, name: c.port }) : t("control.count", { n });
+    const rows = binds.map((b, i) => `${JSON.stringify(b)}${said[i].target}`).join("\n");
     if (rows !== this.#rows) {
       this.#rows = rows;
       p.list.innerHTML = binds
         .map((b, i) => {
-          const w = words[i];
-          const form = b.from.kind !== "cc" ? "" : `<label class="pdc-form"><span>Form</span><select data-form="${i}" aria-label="Form of ${esc(w.source)}">${FORMS.map((f) => `<option value="${f}"${(b.form ?? "absolute") === f ? " selected" : ""}>${FORM_WORDS[f]}</option>`).join("")}</select></label>`;
-          return `<li class="pdc-row"${w.here ? "" : " data-away"}><p class="pdc-pair"><span class="pdc-from">${esc(w.source)}</span> <span aria-hidden="true">→</span><span class="dj-sr">to</span> <span class="pdc-to">${esc(w.target)}</span></p>${form}<button type="button" class="pd-key" data-remove="${i}" aria-label="Remove ${esc(w.source)} to ${esc(w.target)}">Remove</button></li>`;
+          const { source, target, here } = said[i];
+          const form = b.from.kind !== "cc" ? "" : `<label class="pdc-form"><span>${html("control.form")}</span><select data-form="${i}" ${att("aria-label", "control.form.of", { source })}>${FORMS.map((f) => `<option value="${f}"${(b.form ?? "absolute") === f ? " selected" : ""}>${esc(FORM_WORDS[f])}</option>`).join("")}</select></label>`;
+          return `<li class="pdc-row"${here ? "" : " data-away"}><p class="pdc-pair"><span class="pdc-from">${esc(source)}</span> <span aria-hidden="true">→</span><span class="dj-sr">${html("control.to")}</span> <span class="pdc-to">${esc(target)}</span></p>${form}<button type="button" class="pd-key" data-remove="${i}" ${att("aria-label", "control.remove.of", { source, target })}>${html("control.remove")}</button></li>`;
         })
         .join("");
     }
     this.#slots = slotsOf(c);
     const mapped = new Set(this.#slots);
     for (const part of p.outline.querySelectorAll(".pdc-part")) part.toggleAttribute("data-mapped", mapped.has(part.getAttribute("data-slot")));
-    p.outline.setAttribute("aria-label", `Outline of a controller: ${mapped.size - (mapped.has(null) ? 1 : 0)} of its parts mapped`);
+    p.outline.setAttribute("aria-label", t("control.outline", { n: mapped.size - (mapped.has(null) ? 1 : 0) }));
   };
 
   draw() {
@@ -221,7 +220,7 @@ class DjController extends DjModule {
     const last = c.last;
     if (last && last.t !== this.#heardAt) {
       this.#heardAt = last.t;
-      p.heard.textContent = `Heard: ${heardWords(last.message)}${last.bind < 0 ? " (not mapped)" : ""}`;
+      p.heard.textContent = t(last.bind < 0 ? "control.heard.unmapped" : "control.heard", { what: heardWords(last.message) });
       const slot = last.bind >= 0 ? this.#slots[last.bind] : null;
       const el = slot && p.outline.querySelector(`[data-slot="${slot}"]`);
       if (el) this.#moved.set(slot, { el, at: now, shown: "" });

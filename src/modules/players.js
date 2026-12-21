@@ -15,35 +15,62 @@
 //                              its sound as the browser reports it.
 
 import { DjModule, announce, axis, clamp, hzAt, say, shade, surface, tone } from "@chethandvg/design-system";
-import { DRUM_ROWS, DRUM_STEPS, KEYS, LOWEST_NOTE, OCTAVES, PADS, PAD_SOUNDS, ROLL_BEATS, deckOfPad, envelopeAt, hzOfNote, plays, timeOf } from "../kinds.js";
+// The computer's keys for the keyboard's 24 keys, by their place: the engine's list, shared with its instruments.
+import { KEY_CODES as COMPUTER_KEYS } from "@chethandvg/web-audio-kit/keys.js";
+import { DRUM_PATTERNS, DRUM_ROWS, DRUM_STEPS, KEYS, LOWEST_NOTE, OCTAVES, PADS, PAD_SOUNDS, ROLL_BEATS, deckOfPad, envelopeAt, hzOfNote, plays, timeOf } from "../kinds.js";
+import { att, choices, esc, list, num, says, t } from "../text.js";
+import { bpmNumber, fraction, sayBars, sayBeats, sayShort } from "../units.js";
 import "./players.css";
-
-const esc = (/** @type {string} */ text) => String(text).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-const beatsSaid = (/** @type {number} */ b) => (b >= 1 ? `${b} beat` : `1/${1 / b} beat`);
 
 /** The pads that set the sound of the person's own: the file picker the "Your sound" key opens. */
 const ACCEPT = "audio/*,video/*,.m4a,.aiff,.aif,.flac,.ogg,.opus,.wav,.mp3";
 
 class DjPads extends DjModule {
-  static label = "Pads";
-  static caption = "A pad's light is its sound's own colour, fading as the sound fades. Snap holds a hit until the next beat or part of one, so it lands on the beat.";
+  static label = t("pads.name");
+  static caption = t("pads.caption");
   /** The pad of the second bank that "Your sound" fills: the one touched last there. */
   #own = 0;
+  /** What the faces stand for now (#face), and the mode and the bank of it. */
+  #faced = "";
+  #mode = "";
+  #bank = "";
 
-  get key() {
-    const c = this.state.controls;
-    return `${c.mode}|${c.bank}|${c.mode === "samples" && +c.bank === 1 ? this.state.sounds.slice(PADS).map((/** @type {any} */ s) => s.name).join("|") : ""}`;
+  /** After the frame's own work: a change of the desk (a deck, a sound of one's own) may have changed what the faces stand for. */
+  bindRig(later = false) {
+    super.bindRig(later);
+    if (this.state) this.#face();
   }
 
   build() {
-    return `<div class="pp"><div class="pp-top"><dj-choice name="mode" label="Mode" options="samples:Samples|cues:Cues|roll:Loop roll"></dj-choice>
-      <dj-choice name="snap" label="Snap" options="0:Off|0.25:1/4 beat|1:1 beat|4:1 bar"></dj-choice></div>
-      <dj-grid name="pads" label="Pads" mode="pads"></dj-grid>${this.caption}
-      <div class="pp-foot"><dj-choice name="bank" label="Bank" options="0:Built-in|1:Your sounds"></dj-choice>
-      <dj-knob name="level" label="Level" scale="level" default="0.8"></dj-knob>
-      <dj-button name="own" label="Your sound" aria="Load a sound of your own into pad ${this.#own + 1} of bank 2"></dj-button>
-      <p class="pp-own" name="into">Into pad ${this.#own + 1}, the pad touched last. Files are read on this device and kept for this visit.</p>
+    return `<div class="pp"><div class="pp-top"><dj-choice name="mode" ${att("label", "pads.mode")} ${choices([["samples", "pads.mode.samples"], ["cues", "pads.mode.cues"], ["roll", "pads.mode.roll"]])}></dj-choice>
+      <dj-choice name="snap" ${att("label", "pads.snap")}></dj-choice></div>
+      <dj-grid name="pads" ${att("label", "pads.name")} mode="pads"></dj-grid>${this.caption}
+      <div class="pp-foot"><dj-choice name="bank" ${att("label", "pads.bank")} ${choices([["0", "pads.bank.builtin"], ["1", "pads.bank.own"]])}></dj-choice>
+      <dj-knob name="level" ${att("label", "pads.level")} scale="level" default="0.8"></dj-knob>
+      <dj-button name="own" ${att("label", "pads.own")} ${att("aria", "pads.own.load", { number: this.#own + 1 })}></dj-button>
+      <p class="pp-own" name="into">${esc(this.#into)}</p>
       <input name="file" type="file" accept="${ACCEPT}" hidden></div></div>`;
+  }
+
+  /** Which pad the next sound of one's own goes into, said beside its key. */
+  get #into() {
+    return t("pads.own.into", { number: this.#own + 1 });
+  }
+
+  /**
+   * The pads' faces, and the key for a sound of one's own, made again once what they stand for is another: the mode, the bank
+   * (whoever set it), the names of one's own sounds, the decks there are. The rest of the module stays, and so does the focus.
+   */
+  #face() {
+    const { parts: p, state } = this;
+    const { mode, bank } = state.controls;
+    const own = mode === "samples" && +bank === 1;
+    const faced = `${mode}|${bank}|${own ? state.sounds.slice(PADS).map((/** @type {any} */ s) => s.name).join("|") : [...this.rig.modules.values()].map((m) => (m.type === "deck" ? m.spec.deck : "")).join("")}`;
+    [this.#mode, this.#bank] = [mode, bank];
+    if (faced === this.#faced) return;
+    this.#faced = faced;
+    p.pads.cells = this.#cells();
+    p.own.hidden = p.into.hidden = !own;
   }
 
   /** What each pad shows, by mode: its sound, or its deck's cue point, or its deck's roll length. */
@@ -53,20 +80,25 @@ class DjPads extends DjModule {
     return Array.from({ length: PADS }, (_x, i) => {
       if (mode === "samples") {
         const s = this.state.sounds[+bank * PADS + i];
-        return s.mine ? { name: s.name ? s.name.slice(0, 10) : "Empty", label: s.name ? `Pad ${i + 1}: ${s.name}` : `Pad ${i + 1}: empty`, f: s.f } : { name: s.name, f: s.f };
+        return s.mine ? { name: s.name ? s.name.slice(0, 10) : t("pads.empty"), label: s.name ? t("pads.pad.sound", { number: i + 1, name: s.name }) : t("pads.pad.empty", { number: i + 1 }), f: s.f } : { name: s.name, f: s.f };
       }
       const deck = deckOfPad(i);
-      if (!decks.has(deck)) return { name: "", label: `Pad ${i + 1}: no deck ${deck} on this desk`, f: 0.5 };
-      const what = mode === "cues" ? `Cue ${(i % 4) + 1}` : beatsSaid(ROLL_BEATS[i % 4]);
-      return { name: `${deck} ${mode === "cues" ? (i % 4) + 1 : what.replace(" beat", "")}`, label: `Deck ${deck}, ${mode === "cues" ? what : `loop roll ${what}`}`, f: 0.5 };
+      if (!decks.has(deck)) return { name: "", label: t("pads.pad.nodeck", { number: i + 1, deck }), f: 0.5 };
+      const k = i % 4;
+      if (mode === "cues") return { name: t("pads.face.cue", { deck, number: k + 1 }), label: t("pads.pad.cue", { deck, number: k + 1 }), f: 0.5 };
+      return { name: t("pads.face.roll", { deck, length: fraction(ROLL_BEATS[k]) }), label: t("pads.pad.roll", { deck, length: sayBeats(ROLL_BEATS[k]) }), f: 0.5 };
     });
   }
 
   wire(p) {
+    p.snap.options = [["0", t("pads.snap.off")], ["0.25", sayBeats(0.25)], ["1", sayBeats(1)], ["4", sayBars(1)]];
     for (const name of ["mode", "snap", "bank"]) this.bind(p[name], name);
+    // the faces follow Mode and Bank as they are chosen, not a frame later: a pad pressed right after has its new face, and is
+    // not let go when the faces are made again (draw() catches a change made elsewhere, such as a kept desk)
+    for (const name of ["mode", "bank"]) p[name].addEventListener("input", () => this.#face());
     this.bind(p.level, "level", say.level);
-    p.pads.cells = this.#cells();
-    p.own.hidden = p.into.hidden = this.state.controls.mode !== "samples" || +this.state.controls.bank !== 1;
+    this.#faced = "";
+    this.#face();
     p.pads.addEventListener("dj-cell", (/** @type {CustomEvent} */ e) => {
       const { index, on, bare } = e.detail;
       // A bare click (a screen reader, a switch or the voice) cannot hold a pad: in Loop roll it starts the roll,
@@ -75,14 +107,14 @@ class DjPads extends DjModule {
       if (!on) return latch ? undefined : this.state.lift(index);
       if (latch && this.state.rolling(index)) {
         this.state.lift(index);
-        return announce(`${this.label}: loop roll of deck ${deckOfPad(index)} stopped`);
+        return announce(says(this.label, t("pads.roll.off", { deck: deckOfPad(index) })));
       }
       if (this.state.controls.mode === "samples" && +this.state.controls.bank === 1) this.#own = index;
       const said = this.state.press(index);
-      if (said) announce(`${this.label}: ${said}`);
-      else if (latch && this.state.rolling(index)) announce(`${this.label}: loop roll of deck ${deckOfPad(index)} on until you press the pad again`);
-      p.own.text = `Load a sound of your own into pad ${this.#own + 1} of bank 2`;
-      p.into.textContent = `Into pad ${this.#own + 1}, the pad touched last. Files are read on this device and kept for this visit.`;
+      if (said) announce(says(this.label, said));
+      else if (latch && this.state.rolling(index)) announce(says(this.label, t("pads.roll.on", { deck: deckOfPad(index) })));
+      p.own.button.setAttribute("aria-label", (p.own.text = t("pads.own.load", { number: this.#own + 1 })));
+      p.into.textContent = this.#into;
     });
     p.file.addEventListener("change", () => {
       const file = p.file.files?.[0];
@@ -98,6 +130,7 @@ class DjPads extends DjModule {
 
   draw() {
     const { state, parts: p } = this;
+    if (state.controls.mode !== this.#mode || state.controls.bank !== this.#bank) this.#face();
     const gate = this.gate(1);
     const base = state.controls.mode === "samples" ? +state.controls.bank * PADS : -1;
     for (let i = 0; i < PADS; i += 1) p.pads.light(i, base < 0 ? 0 : state.lights[base + i] * gate);
@@ -107,36 +140,37 @@ class DjPads extends DjModule {
 class DjDrums extends DjModule {
   /** The play column shown. */
   #now = -2;
-  static label = "Drum machine";
-  static caption = "The play column crosses with the beat; each hit lights in its row's colour. Swing makes every second step late; Fill plays the snare on every step.";
+  static label = t("drums.name");
+  static caption = t("drums.caption");
 
   build() {
-    const rows = DRUM_ROWS.map((r, i) => `<dj-button name="mute-${i}" label="${r.name}" aria="Mute ${r.name}" toggle lamp f="${axis(r.hz).toFixed(3)}"></dj-button>`).join("");
-    return `<div class="dm"><div class="dm-rows"><div class="dm-names">${rows}</div><dj-grid name="steps" label="Steps: ${DRUM_ROWS.map((r) => r.name).join(", ")}" mode="steps"></dj-grid></div>${this.caption}
-      <div class="dm-foot"><dj-button name="play" label="Play" toggle lamp size="l"></dj-button><dj-choice name="pattern" label="Pattern" options="0:1|1:2|2:3|3:4"></dj-choice>
-      <dj-knob name="swing" label="Swing"></dj-knob><dj-button name="fill" label="Fill" toggle lamp></dj-button>
-      <dj-knob name="level" label="Level" scale="level" default="0.8"></dj-knob>
-      <dj-readout name="tempo" label="Tempo" unit="BPM"></dj-readout></div></div>`;
+    const rows = DRUM_ROWS.map((r, i) => `<dj-button name="mute-${i}" label="${esc(r.name)}" ${att("aria", "drums.mute", { sound: r.name })} toggle lamp f="${axis(r.hz).toFixed(3)}"></dj-button>`).join("");
+    return `<div class="dm"><div class="dm-rows"><div class="dm-names">${rows}</div><dj-grid name="steps" ${att("label", "drums.steps", { sounds: list(DRUM_ROWS.map((r) => r.name)) })} mode="steps"></dj-grid></div>${this.caption}
+      <div class="dm-foot"><dj-button name="play" ${att("label", "drums.play")} toggle lamp size="l"></dj-button><dj-choice name="pattern" ${att("label", "drums.pattern")}></dj-choice>
+      <dj-knob name="swing" ${att("label", "drums.swing")}></dj-knob><dj-button name="fill" ${att("label", "drums.fill")} toggle lamp></dj-button>
+      <dj-knob name="level" ${att("label", "drums.level")} scale="level" default="0.8"></dj-knob>
+      <dj-readout name="tempo" ${att("label", "drums.tempo")} ${att("unit", "deck.bpm")}></dj-readout></div></div>`;
   }
 
   wire(p) {
-    this.bind(p.swing, "swing", (/** @type {number} */ v) => (v ? `${Math.round(v * 100)} % (every second step ${Math.round((v / 3) * 100)} % of a step late)` : "Straight"));
+    this.bind(p.swing, "swing", (/** @type {number} */ v) => (v ? t("drums.swing.late", { swing: say.share(v), late: say.share(v / 3) }) : t("drums.swing.none")));
     this.bind(p.level, "level", say.level);
     this.bind(p.fill, "fill");
     this.bind(p.play, "play");
+    p.pattern.options = DRUM_PATTERNS.map((_rows, i) => [String(i), num(i + 1)]);
     p.pattern.value = this.state.controls.pattern;
     p.pattern.addEventListener("input", () => {
       this.state.load(+p.pattern.value);
-      announce(`${this.label}: pattern ${+p.pattern.value + 1}`);
+      announce(says(this.label, t("drums.pattern.said", { number: +p.pattern.value + 1 })));
     });
-    p.steps.cells = DRUM_ROWS.flatMap((r) => Array.from({ length: DRUM_STEPS }, (_x, k) => ({ name: "", label: `${r.name}, step ${k + 1}`, f: axis(r.hz) })));
+    p.steps.cells = DRUM_ROWS.flatMap((r) => Array.from({ length: DRUM_STEPS }, (_x, k) => ({ name: "", label: t("drums.step", { sound: r.name, number: k + 1 }), f: axis(r.hz) })));
     p.steps.addEventListener("dj-cell", (/** @type {CustomEvent} */ e) => this.state.toggle(Math.floor(e.detail.index / DRUM_STEPS), e.detail.index % DRUM_STEPS));
     DRUM_ROWS.forEach((r, i) =>
       p[`mute-${i}`].addEventListener("click", () => {
         const mutes = [...this.state.controls.mutes];
         mutes[i] = p[`mute-${i}`].pressed;
         this.rig.set(this.state.id, "mutes", mutes);
-        announce(`${this.label}: ${r.name} ${mutes[i] ? "muted" : "on"}`);
+        announce(says(this.label, t(mutes[i] ? "drums.muted" : "drums.unmuted", { sound: r.name })));
       }),
     );
     this.#now = -2;
@@ -163,63 +197,48 @@ class DjDrums extends DjModule {
       for (let k = 0; k < DRUM_STEPS; k += 1) p.steps.light(r * DRUM_STEPS + k, k === state.step && states[r * DRUM_STEPS + k] ? light : 0);
     }
     const follows = rig?.sound?.leadName?.() ?? "";
-    p.tempo.set(rig ? rig.bpm.toFixed(1) : "");
-    p.tempo.note(follows ? `from deck ${follows}` : "the desk's own");
+    p.tempo.set(rig ? bpmNumber(rig.bpm) : "");
+    p.tempo.note(follows ? t("drums.tempo.deck", { deck: follows }) : t("drums.tempo.own"));
   }
 }
 
 /** The keys' names, an octave from C. */
-const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+const NOTE_NAMES = [t("note.c"), t("note.cs"), t("note.d"), t("note.ds"), t("note.e"), t("note.f"), t("note.fs"), t("note.g"), t("note.gs"), t("note.a"), t("note.as"), t("note.b")];
 const BLACK = new Set([1, 3, 6, 8, 10]);
-/**
- * The computer's keys for the keyboard's 24 keys, by their place (KeyboardEvent.code, the same on every layout): the
- * lower octave on the bottom row of letters (Z to M on an English keyboard, S to J between), the upper on the row of
- * Q to U (2 to 7 between). On a German keyboard the key in Z's place types "y" and still plays the lowest key.
- */
-export const COMPUTER_KEYS = ["KeyZ", "KeyS", "KeyX", "KeyD", "KeyC", "KeyV", "KeyG", "KeyB", "KeyH", "KeyN", "KeyJ", "KeyM", "KeyQ", "Digit2", "KeyW", "Digit3", "KeyE", "KeyR", "Digit5", "KeyT", "Digit6", "KeyY", "Digit7", "KeyU"];
 /** A computer key's name on an English keyboard ("KeyZ" is Z). @param {string} code */
 const keyName = (code) => code.replace(/^(Key|Digit)/, "");
 /** How long a bare click on a key (a screen reader, a switch) holds its note, in ms. */
 const BARE_NOTE_MS = 500;
 
 class DjSynth extends DjModule {
-  static label = "Synth";
-  static caption = "Every key lights in the colour of its pitch. The computer's keys play it too, by their place on an English keyboard: Z to M with S to J for the lower octave, Q to U with 2 to 7 for the upper.";
+  static label = t("synth.name");
+  static caption = t("synth.caption");
   /** @type {Map<string, number>} computer keys held -> keyboard key */
   #held = new Map();
 
-  get key() {
-    return `${this.state.controls.octave}`;
-  }
+  /** The octave the keyboard shows (#keyboard). */
+  #shown = NaN;
 
   build() {
-    return `<div class="sy"><div class="sy-top"><dj-choice name="wave" label="Wave" options="sine:Sine|saw:Saw|square:Square|triangle:Triangle"></dj-choice>
-      <canvas class="sy-wave" name="shape" role="img" aria-label="The wave"></canvas></div>
-      <div class="sy-knobs"><dj-knob name="cutoff" label="Cutoff" bands="all"></dj-knob><dj-knob name="edge" label="Edge"></dj-knob></div>
-      <div class="sy-env"><dj-knob name="attack" label="Attack"></dj-knob><dj-knob name="decay" label="Decay"></dj-knob><dj-knob name="sustain" label="Sustain"></dj-knob><dj-knob name="release" label="Release"></dj-knob>
-      <canvas class="sy-adsr" name="adsr" role="img" aria-label="The envelope: attack, decay, sustain and release"></canvas></div>
-      <dj-grid name="keys" label="Keyboard, two octaves" mode="pads"></dj-grid>${this.caption}
-      <div class="sy-foot"><dj-button name="down" label="Octave down" aria="Octave down"></dj-button><dj-readout name="octave" label="Octave"></dj-readout><dj-button name="up" label="Octave up" aria="Octave up"></dj-button>
-      <dj-knob name="level" label="Level" scale="level" default="0.8"></dj-knob><p class="sy-delay" name="delay"></p></div></div>`;
+    return `<div class="sy"><div class="sy-top"><dj-choice name="wave" ${att("label", "synth.wave")} ${choices([["sine", "synth.wave.sine"], ["saw", "synth.wave.saw"], ["square", "synth.wave.square"], ["triangle", "synth.wave.triangle"]])}></dj-choice>
+      <canvas class="sy-wave" name="shape" role="img" ${att("aria-label", "synth.wave.view")}></canvas></div>
+      <div class="sy-knobs"><dj-knob name="cutoff" ${att("label", "synth.cutoff")} bands="all"></dj-knob><dj-knob name="edge" ${att("label", "synth.edge")}></dj-knob></div>
+      <div class="sy-env"><dj-knob name="attack" ${att("label", "synth.attack")}></dj-knob><dj-knob name="decay" ${att("label", "synth.decay")}></dj-knob><dj-knob name="sustain" ${att("label", "synth.sustain")}></dj-knob><dj-knob name="release" ${att("label", "synth.release")}></dj-knob>
+      <canvas class="sy-adsr" name="adsr" role="img" ${att("aria-label", "synth.envelope.view")}></canvas></div>
+      <dj-grid name="keys" ${att("label", "synth.keys")} mode="pads"></dj-grid>${this.caption}
+      <div class="sy-foot"><dj-button name="down" ${att("label", "synth.octave.down")}></dj-button><dj-readout name="octave" ${att("label", "synth.octave")}></dj-readout><dj-button name="up" ${att("label", "synth.octave.up")}></dj-button>
+      <dj-knob name="level" ${att("label", "synth.level")} scale="level" default="0.8"></dj-knob><p class="sy-delay" name="delay"></p></div></div>`;
   }
 
   wire(p) {
-    const ms = (/** @type {number} */ v) => {
-      const t = timeOf(v);
-      return t < 1 ? `${Math.round(t * 1000)} ms` : `${t.toFixed(2)} s`;
-    };
     this.bind(p.wave, "wave");
-    this.bind(p.cutoff, "cutoff", (/** @type {number} */ v) => (v >= 0.999 ? "Open" : `Low pass ${say.hz(hzAt(v))}`));
+    this.bind(p.cutoff, "cutoff", (/** @type {number} */ v) => (v >= 0.999 ? t("kit.unit.filter.open") : say.lowPass(hzAt(v))));
     this.bind(p.edge, "edge");
-    for (const name of ["attack", "decay", "release"]) this.bind(p[name], name, ms);
-    this.bind(p.sustain, "sustain", (/** @type {number} */ v) => `${Math.round(v * 100)} %`);
+    for (const name of ["attack", "decay", "release"]) this.bind(p[name], name, (/** @type {number} */ v) => sayShort(timeOf(v)));
+    this.bind(p.sustain, "sustain", (/** @type {number} */ v) => say.share(v));
     this.bind(p.level, "level", say.level);
-    const octave = this.state.controls.octave;
-    p.keys.cells = Array.from({ length: KEYS }, (_x, i) => {
-      const note = LOWEST_NOTE + i + 12 * octave;
-      return { name: `${NOTE_NAMES[note % 12]}${Math.floor(note / 12) - 1}`, note: keyName(COMPUTER_KEYS[i]), f: axis(hzOfNote(note)) };
-    });
-    p.keys.list.forEach((/** @type {any} */ c, /** @type {number} */ i) => c.button.toggleAttribute("data-black", BLACK.has(i % 12)));
+    this.#shown = NaN;
+    this.#keyboard();
     p.keys.addEventListener("dj-cell", (/** @type {CustomEvent} */ e) => {
       const { index, on, bare } = e.detail;
       if (on) return this.state.press(index, e.timeStamp);
@@ -228,7 +247,6 @@ class DjSynth extends DjModule {
       const n = this.state.notes.get(index);
       setTimeout(() => this.state?.notes.get(index) === n && this.state.lift(index), BARE_NOTE_MS);
     });
-    p.octave.set(octave > 0 ? `+${octave}` : `${octave}`);
     this.waveSf = surface(p.shape);
     this.adsrSf = surface(p.adsr);
     document.addEventListener("keydown", this.#keys);
@@ -241,9 +259,28 @@ class DjSynth extends DjModule {
     document.removeEventListener("keydown", this.#keys);
     document.removeEventListener("keyup", this.#keys);
     removeEventListener("blur", this.#letGo);
+    this.#silence();
+  }
+
+  /** The keyboard is made again (the octave) or goes: the keys held, by the computer's keys or by a pointer, are gone with it, so their notes are let go. */
+  #silence() {
     this.#letGo();
-    // the keyboard is built again (the octave) or goes: a key held by a pointer is gone with it, so its note is let go
     for (const [key, n] of this.state?.notes ?? []) if (n.held) this.state.lift(key);
+  }
+
+  /** The keys of the octave chosen, each with its note's name, the computer's key that plays it and the colour of its pitch, made again once it is another one; the rest of the module stays, and so does the focus. */
+  #keyboard() {
+    const { parts: p } = this;
+    const { octave } = this.state.controls;
+    if (octave === this.#shown) return;
+    this.#shown = octave;
+    this.#silence();
+    p.keys.cells = Array.from({ length: KEYS }, (_x, i) => {
+      const note = LOWEST_NOTE + i + 12 * octave;
+      return { name: `${NOTE_NAMES[note % 12]}${num(Math.floor(note / 12) - 1)}`, note: keyName(COMPUTER_KEYS[i]), f: axis(hzOfNote(note)) };
+    });
+    p.keys.list.forEach((/** @type {any} */ c, /** @type {number} */ i) => c.button.toggleAttribute("data-black", BLACK.has(i % 12)));
+    p.octave.set(num(octave, { sign: true }));
   }
 
   /** The page loses the keys (another window): every note held by a computer key is let go. */
@@ -282,14 +319,15 @@ class DjSynth extends DjModule {
     if (name !== "down" && name !== "up") return;
     const o = clamp(this.state.controls.octave + (name === "up" ? 1 : -1), -OCTAVES, OCTAVES);
     if (o === this.state.controls.octave) return;
-    this.#letGo();
     this.rig.set(this.state.id, "octave", o);
-    announce(`${this.label}: octave ${o > 0 ? `+${o}` : o}`);
+    this.#keyboard();
+    announce(says(this.label, t("synth.octave.said", { v: num(o, { sign: true }) })));
   }
 
   draw() {
     const { state, parts: p } = this;
     const c = state.controls;
+    this.#keyboard(); // the octave may have been set elsewhere (a desk kept, a controller)
     const gate = this.gate(3);
     for (let i = 0; i < KEYS; i += 1) p.keys.light(i, (state.notes.get(i)?.level ?? 0) * (state.on ? 1 : 0) * gate);
     p.cutoff.glow(state.wide, this.gate(1));
@@ -299,7 +337,7 @@ class DjSynth extends DjModule {
     this.#drawEnvelope(c, Math.max(state.wide.low, state.wide.mid, state.wide.high) * this.gate(2));
     // the middle value of the last presses: a browser's clocks give each single one a few milliseconds either way
     const d = state.delays?.length ? [...state.delays].sort((a, b) => a - b)[(state.delays.length - 1) >> 1] : null;
-    const text = d == null ? "Key to sound: press a key to measure it" : `Key to sound: ${Math.max(0, Math.round(d))} ms, the middle of the last ${state.delays.length} keys, as this browser reports its output`;
+    const text = d == null ? t("synth.delay.none") : t("synth.delay", { time: t("unit.ms", { v: Math.max(0, Math.round(d)) }), n: state.delays.length });
     if (p.delay.textContent !== text) p.delay.textContent = text;
   }
 

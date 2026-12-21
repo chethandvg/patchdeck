@@ -37,14 +37,15 @@
 import { BAND_NAMES, BEATS_PER_BAR, clamp, follow, gainOf, peakOf } from "@chethandvg/design-system/core.js";
 import { KINDS as BLOCK_KINDS } from "@chethandvg/web-audio-kit/table.js";
 import { Rig as Blocks } from "@chethandvg/web-audio-kit/rig.js";
-import { AS_ANALYSED } from "./analysis.js";
 import { ROUTES, heardAt, loopBars, loopRoom, resample, tooLateToCue } from "./device.js";
 import { DELAYS_KEPT, DRUM_ROWS, FX_EFFECTS, PADS, PAD_SOUNDS, WAVE_NAMES, followLoop, paint, stepNotes, timeOf } from "./kinds.js";
 import { lightOfLevel, widen } from "./levels.js";
 import { OVERVIEW_PER_SECOND, overview } from "./overview.js";
 import { CUTS, filterControl } from "./response.js";
-import { bands, deckRate, leaderOf, matchRate, phaseShift, tempoBpm, tempoOf, wrapLoop } from "./rig.js";
+import { bands, deckRate, leaderOf, matchGain, matchRate, phaseShift, tempoBpm, tempoOf, wrapLoop } from "./rig.js";
 import { COLUMNS_PER_BEAT } from "./signal.js";
+import { joined, says, t } from "./text.js";
+import { bpmNumber, sayBpm, sayLength } from "./units.js";
 
 /**
  * @typedef {import("./rig.js").Module} Module
@@ -64,7 +65,8 @@ const lamp = (now, rms, seconds) => follow(now, lightOfLevel(rms), seconds);
 
 /** @type {Record<string, Half>} */
 export const HALVES = {
-  // The deck: its transport and speed, Keep key, and its loop in frames of its track (any fraction, so
+  // The deck: its transport and speed, Keep key, Match (the gain that brings its track to the one loudness,
+  // 1 while Match is off or the loudness is not known), and its loop in frames of its track (any fraction, so
   // the loop is exact to the sample). In and out go before the switch, so a loop turned on has its ends.
   deck: {
     chain: ["deck"],
@@ -77,6 +79,7 @@ export const HALVES = {
         [0, "play", m.deck?.playing ? 1 : 0],
         [0, "rate", deckRate(m)],
         [0, "keep", m.controls.keep ? 1 : 0],
+        [0, "gain", m.controls.match ? matchGain(m.deck?.track?.analysis) : 1],
         ...(/** @type {Value[]} */ (on ? [[0, "loop_in", loop.from * rate], [0, "loop_out", loop.to * rate]] : [])),
         [0, "loop", on ? 1 : 0],
       ];
@@ -219,7 +222,7 @@ export const HALVES = {
       // (a reading from before the last action landed tells nothing of it)
       if (r.frame > m.grace) {
         const lost = followLoop(m, pos, r.frame, r.state, sound.deskBpm);
-        if (lost) sound.onsay?.(`Looper${m.n > 1 ? ` ${m.n}` : ""}: ${lost}`);
+        if (lost) sound.onsay?.(says(m.n > 1 ? t("kit.module.named", { name: t("looper.name"), which: m.n }) : t("looper.name"), lost));
       }
       const now = sound.now();
       m.wait = pos > r.frame ? Math.max(0, (pos - now) / sr) : 0; // a take waits for its bar or turn
@@ -276,7 +279,7 @@ export const HALVES = {
 };
 
 /** A deck with no track. */
-export const NO_TRACK = Object.freeze({ id: "", title: "No track", loaded: false, bpm: 60, t0: 0, from: 0, beats: 1, bars: 1, columns: 0, seconds: 0, sampleRate: 48000, low: new Float32Array(0), mid: new Float32Array(0), high: new Float32Array(0), grid: false, analysed: false, analysis: null, tempo: null, key: "", keyInfo: null });
+export const NO_TRACK = Object.freeze({ id: "", title: t("deck.notrack"), loaded: false, bpm: 60, t0: 0, from: 0, beats: 1, bars: 1, columns: 0, seconds: 0, sampleRate: 48000, low: new Float32Array(0), mid: new Float32Array(0), high: new Float32Array(0), grid: false, analysed: false, analysis: null, tempo: null, keyInfo: null });
 
 /**
  * The columns of a track's waveform from an analysis's band peaks: `columns` spread evenly from `t0`
@@ -375,6 +378,8 @@ export function envelopeOf(x, rate) {
 
 /** How far ahead (seconds) a message is sent that must land on an exact frame (the desk's clock, a roll's jumps). */
 const AHEAD = 0.12;
+/** The engine's codes for a wait that ran out (web-audio-kit's refusals), and the words a load says for each. @type {Readonly<Record<string, import("./text.js").TextKey>>} */
+const ENGINE_WORDS = Object.freeze({ "load-late": "load.late", "engine-silent": "load.silent" });
 
 /** The limit (web-audio-kit's Limits, device.js's engineLimits) that holds each kind of engine block. */
 const LIMIT_OF = Object.freeze({ deck: "decks", tone: "tones", gain: "gains", split: "splits", crossfader: "crossfaders", limiter: "limiters", filter: "filters", fx: "fx", pads: "pads", drums: "drums", synth: "synths", looper: "loopers" });
@@ -1028,7 +1033,7 @@ export class Sound {
     const count = module.type === "pads" ? PADS : DRUM_ROWS.length;
     for (let n = 0; n < count; n += 1) {
       const frames = this.page.eng_kit(n, this.ctx.sampleRate);
-      const x = new Float32Array(this.page.memory.buffer, this.page.eng_kit_ptr(), frames).slice();
+      const x = new Float32Array(this.page.memory.buffer, this.page.eng_made_ptr(), frames).slice();
       this.envelopes.set(`${module.id}|${n}`, envelopeOf(x, this.ctx.sampleRate));
       this.#loadSound(module, n, { sampleRate: this.ctx.sampleRate, channels: [x] });
     }
@@ -1117,8 +1122,8 @@ export class Sound {
    */
   roll(deck, beats, pads) {
     const d = deck.deck;
-    if (!(d instanceof TrackDeck) || !d.playing) return `Loop roll needs deck ${deck.spec.deck} playing`;
-    if (!d.track.grid) return `Loop roll needs a beat grid on deck ${deck.spec.deck}`;
+    if (!(d instanceof TrackDeck) || !d.playing) return t("pads.roll.stopped", { deck: deck.spec.deck });
+    if (!d.track.grid) return t("pads.roll.nogrid", { deck: deck.spec.deck });
     this.unroll(deck);
     const frames = ((beats * 60) / (d.track.bpm * deckRate(deck))) * this.ctx.sampleRate; // engine frames of `beats` of the deck
     const start = this.nextBeatFrame(beats);
@@ -1146,9 +1151,11 @@ export class Sound {
     for (const [id, roll] of this.rolls) {
       const deck = this.rig?.get(id);
       const pads = this.rig?.get(roll.by);
-      // a roll ends with its deck's playing, and with the pads (switched off, out of Loop roll, gone with the level)
+      // a roll ends with its deck's playing, and with the pads (switched off, out of Loop roll, gone with the level); a deck
+      // that left the desk takes its roll with it, so a deck that comes back with its name starts with none
       if (!deck?.deck?.playing || !pads?.on || pads.controls.mode !== "roll") {
-        this.unroll(deck);
+        if (deck) this.unroll(deck);
+        else this.rolls.delete(id);
         continue;
       }
       while (roll.next < soon) {
@@ -1191,7 +1198,7 @@ export class Sound {
   /**
    * Sync (DESIGN.md section 8, the deck): the deck takes the tempo of the deck it follows (leaderOf),
    * from both beat grids, and holds it while Sync is on; when both play, its beats are moved onto the
-   * other's. Resolves with what to say after the deck's name; Sync stays off when it cannot work.
+   * other's. Resolves with what the deck says (says() puts its name before it); Sync stays off when it cannot work.
    * @param {Module} module
    * @returns {Promise<string>}
    */
@@ -1199,22 +1206,21 @@ export class Sound {
     const rig = /** @type {AppRig} */ (this.rig);
     const { track } = module.deck;
     const off = (/** @type {string} */ why) => (rig.set(module.id, "sync", false), why);
-    if (!track.loaded) return off(": Sync needs a track on this deck");
-    if (!track.grid) return off(track.analysed ? ": Sync needs a beat grid, and no steady beat was found in this track" : track.analysing ? ": Sync needs a beat grid, and this track is still being analysed" : ": Sync needs a beat grid, and this track could not be analysed");
+    if (!track.loaded) return off(t("deck.sync.notrack"));
+    if (!track.grid) return off(t(track.analysed ? "deck.sync.nobeat" : track.analysing ? "deck.sync.analysing" : "deck.sync.notanalysed"));
     const leader = leaderOf(rig, module);
-    if (!leader) return off(": Sync needs another deck with a track that has a beat grid");
-    const other = `deck ${leader.spec.deck ?? leader.id}`;
+    if (!leader) return off(t("deck.sync.alone"));
+    const letter = (/** @type {Module} */ m) => m.spec.deck ?? m.id;
     const match = matchRate(track.bpm, tempoBpm(leader));
-    if (!match) return off(`: ${other} plays at ${tempoBpm(leader).toFixed(1)} BPM, too far from this track's ${track.bpm.toFixed(1)} for the Tempo fader (8 % either way)`);
+    if (!match) return off(t("deck.sync.far", { deck: letter(leader), theirs: sayBpm(tempoBpm(leader)), ours: bpmNumber(track.bpm) }));
     rig.set(module.id, "sync", true);
     rig.set(module.id, "tempo", tempoOf(match.rate));
     const moved = await this.align(module);
     // a tempo the person has not chosen is the analysis's reading, which can be a related tempo
-    const read = [module, leader].filter((m) => !(m.deck.track.tempo?.chosen >= 0)).map((m) => `deck ${m.spec.deck ?? m.id}`);
-    const beats = moved == null ? "; the beats line up once both play" : "; beats lined up";
-    const how = match.times === 1 ? "" : match.times === 2 ? " (at twice its tempo)" : " (at half its tempo)";
-    const said = read.length === 1 ? `. The tempo of ${read[0]} is ${AS_ANALYSED}` : read.length ? `. The tempos of ${read.join(" and ")} are ${AS_ANALYSED}` : "";
-    return `: Sync to ${other}${how}, ${(track.bpm * match.rate).toFixed(1)} BPM${beats}${said}`;
+    const read = [module, leader].filter((m) => !(m.deck.track.tempo?.chosen >= 0)).map(letter);
+    const beats = t(moved == null ? "deck.sync.beats.later" : "deck.sync.beats.now");
+    const said = t(match.times === 1 ? "deck.sync.to" : match.times === 2 ? "deck.sync.to.twice" : "deck.sync.to.half", { deck: letter(leader), bpm: sayBpm(track.bpm * match.rate), beats });
+    return joined([said, read.length === 1 ? t("deck.sync.read.one", { deck: read[0] }) : read.length === 2 && t("deck.sync.read.two", { a: read[0], b: read[1] })]);
   }
 
   /**
@@ -1319,16 +1325,21 @@ export class Sound {
     await this.follow();
     const block = this.made.get(module.id)?.blocks[0];
     const deck = module.deck;
-    if (block === undefined || !(deck instanceof TrackDeck)) throw new Error(`${module.id} is not a deck on the desk`);
+    if (block === undefined || !(deck instanceof TrackDeck)) throw new Error(t("load.nodeck", { deck: module.spec.deck ?? "" }));
     if (deck.playing) {
       deck.playing = false;
       await this.settle();
     }
-    deck.take({ ...NO_TRACK, id: about.id, title: about.title, loading: true });
-    const [sent, view] = await Promise.all([this.engine.load(block, decoded, { chunkSamples: this.row.chunkSamples, window: this.row.loadWindow }), analysis || coming ? null : overview(this.wasm.module, decoded)]);
-    if (!sent.ok) {
-      deck.take(NO_TRACK);
-      throw new Error(sent.replaced ? "another track was loaded onto this deck meanwhile" : "the deck refused the track");
+    const reading = { ...NO_TRACK, id: about.id, title: about.title, loading: true };
+    deck.take(reading);
+    let view;
+    try {
+      const [sent, drawn] = await Promise.all([this.engine.load(block, decoded, { chunkSamples: this.row.chunkSamples, window: this.row.loadWindow }), analysis || coming ? null : overview(this.wasm.module, decoded)]);
+      if (!sent.ok) throw new Error(t(sent.replaced ? "load.replaced" : "load.refused"));
+      view = drawn;
+    } catch (/** @type {any} */ err) {
+      if (deck.track === reading) deck.take(NO_TRACK); // a track loaded onto it meanwhile stays
+      throw ENGINE_WORDS[err.code] ? new Error(t(ENGINE_WORDS[err.code], { time: sayLength(err.values.seconds) })) : err;
     }
     const frames = decoded.channels[0].length;
     const seconds = frames / decoded.sampleRate;
@@ -1445,8 +1456,9 @@ export class TrackDeck {
   }
 
   /**
-   * The same track with its analysis (a beat grid, a waveform): the deck stays where it is in the music,
-   * and its cue point too; the desk rebuilds the deck.
+   * The same track with its analysis (a beat grid, a waveform, its loudness): the deck stays where it is in the
+   * music, and its cue point too; the engine takes what the analysis changes (Match's gain, which glides on a
+   * deck that is heard); the desk rebuilds the deck.
    * @param {any} track
    */
   regrid(track) {
@@ -1455,6 +1467,7 @@ export class TrackDeck {
     this.beat = this.#base = (time - track.t0) / this.#per;
     this.cue = (cue - track.t0) / this.#per;
     this.#baseAt = performance.now();
+    this.rig.sound?.push(this.module);
     this.rig.changed("track", this.module.id);
   }
 

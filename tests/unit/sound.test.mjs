@@ -74,6 +74,34 @@ test('a loaded track plays, its place moves, the master level and power arrive, 
   }
 });
 
+test('a load the engine does not take in time says so in words and leaves the deck with no track; one that a newer track overtook leaves that track on the deck', async () => {
+  const d = await desk(1);
+  try {
+    const { sound, rig, engine } = d;
+    const deck = rig.get('deck:A');
+    const take = engine.load.bind(engine);
+    const late = Object.assign(new Error('the engine did not take the track in 120 s'), { code: 'load-late', values: { seconds: 120 } });
+    engine.load = () => Promise.reject(late);
+    await assert.rejects(sound.load(deck, tone(440, 1), { id: 'a', title: 'A' }, null, true), { message: 'the sound engine did not take it in 2 min' });
+    assert.deepEqual([deck.deck.track.title, deck.deck.track.loading ?? false], ['No track', false], 'the title does not stay "Reading A"');
+    // the kit's Engine ends the older load of a deck when a newer one begins (host.js, load): replaced
+    let replaced;
+    engine.load = () => new Promise((resolve) => (replaced = () => resolve({ ok: false, replaced: true })));
+    const older = sound.load(deck, tone(440, 1), { id: 'a', title: 'A' }, null, true);
+    await until(() => replaced);
+    engine.load = async (...of) => (replaced(), await new Promise((r) => setTimeout(r, 20)), take(...of));
+    const titles = [];
+    const newer = sound.load(deck, tone(880, 1), { id: 'b', title: 'B' }, null, true);
+    await assert.rejects(older, { message: 'another track was loaded onto this deck meanwhile' });
+    titles.push(deck.deck.track.title);
+    await newer;
+    titles.push(deck.deck.track.title);
+    assert.deepEqual(titles, ['B', 'B'], 'the deck says the newer track from the moment it is read');
+  } finally {
+    d.close();
+  }
+});
+
 test('levels 1 -> 2 -> 1 while a deck plays: the blocks follow and nothing clicks', async (t) => {
   const { engine, rig, sound, close } = await desk(1);
   try {
@@ -254,11 +282,11 @@ test('every change between levels 1 to 7 and Free while both decks play makes no
     { cross: 0.5, levels: [3, 2], channel: { gain: 1, level: 0.4 } },
     { cross: 0.5, levels: [4, 1], channel: { gain: 1, level: 0.4 } },
     { cross: 0.5, levels: [4, 6, 3, 6, 1] }, // level 6 adds the players, and sums the master's inputs with two gains
-    // levels 5 and 6 (joined, wave 4): the form-5 decks, the effects unit, the headphones; then the players
+    // levels 5 and 6: the form-5 decks, the effects unit, the headphones; then the players
     { cross: 0.5, levels: [5, 6, 5, 4, 5, 3, 6, 2, 5, 1] },
     { cross: 0, levels: [6, 1] },
     { cross: 0.5, levels: [5, 2], channel: { gain: 1, level: 0.4 } },
-    // level 7 (joined, wave 5): four decks, the second effects unit, the looper, the watchers; and Free
+    // level 7: four decks, the second effects unit, the looper, the watchers; and Free
     { cross: 0.5, levels: [6, 7, 0, 7, 5, 0, 3, 7, 1] },
     { cross: 0, levels: [7, 2, 0, 1] },
     { cross: 0.5, levels: [7, 4], channel: { gain: 1, level: 0.4 } },
@@ -699,7 +727,7 @@ test('level 5: a Cue key, the blend, the Phones level, the route and levels 4 an
 
 test('level 5: a deck cued and on the master is heard in line with itself at the default blend, through the master\'s limiter', async (t) => {
   // The master's limiter delays it by its look-ahead (1.5 ms); the engine delays the cue mix as much. Without
-  // that, a deck cued and heard in the master cancelled in the headphones at 333 Hz and 1000 Hz (the review).
+  // that, a deck cued and heard in the master cancelled in the headphones at 333 Hz and 1000 Hz.
   for (const hz of [333.3333, 666.6667, 1000]) {
     const { engine, rig, sound, close } = await desk(5);
     try {

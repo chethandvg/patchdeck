@@ -22,10 +22,12 @@
 
 import { BANDS, BAND_NAMES, BEATS_PER_BAR, clamp, follow, gainOf, hzAt, levelOf } from "@chethandvg/design-system/core.js";
 import { TEMPO_RANGE } from "@chethandvg/design-system/units.js";
+import { LIMITER_CEILING_DB } from "@chethandvg/web-audio-kit/table.js";
 import { DEFAULT_ROUTE } from "./device.js";
 import { widen } from "./levels.js";
 import { filterPass } from "./response.js";
 import { Deck, makeTrack } from "./signal.js";
+import { num, t } from "./text.js";
 
 /**
  * @typedef {{ low: number, mid: number, high: number }} Bands
@@ -64,7 +66,7 @@ import { Deck, makeTrack } from "./signal.js";
  * @property {(module: Module, at?: number) => void} push Sends the module's controls and power switch to the engine (with `at`, with a jump that lands on engine frame `at`).
  * @property {(module: Module, frames: number, at?: number) => void} seek Moves a deck to a place in its track, in track frames (at engine frame `at`, or at once).
  * @property {(module: Module, frames: number, at?: number) => void} shift Moves a deck's place by this many track frames (at engine frame `at`, or at once).
- * @property {(module: Module) => Promise<string>} sync Sync on: resolves with what to say after the deck's name.
+ * @property {(module: Module) => Promise<string>} sync Sync on: resolves with what the deck says ("Sync on"; says() puts its name before it).
  * @property {() => number} now The engine frame now, as the page can tell.
  * @property {{ sampleRate: number }} ctx The audio context.
  * @property {(module: Module, n: number) => void} hit Pads: sound `n`, at once or on the desk's next snapped beat.
@@ -373,8 +375,18 @@ export function removeModule(setup, id) {
   const gone = setup.modules.find((m) => m.id === id);
   if (!gone || FIXED.has(gone.type)) return null;
   const leaving = new Map((gone.type === "deck" ? setup.modules.filter((m) => m === gone || (STRIP.has(m.type) && m.deck === gone.deck)) : [gone]).map((m) => [m.id, m]));
-  /** What a reader of leaving module `m` takes in its place, past every other module that leaves. @param {Spec} m @returns {string[]} */
-  const instead = (m) => (KINDS.get(m.type)?.listens ? [] : inputsOf(m).flatMap((i) => (leaving.has(i) ? instead(/** @type {Spec} */ (leaving.get(i))) : [i])));
+  /**
+   * What a reader of leaving module `m` takes in its place, past every other module that leaves; `on`: the leaving modules on
+   * the way there, so a sound that reaches itself (a file may say so; problemsOf refuses it) ends the walk.
+   * @param {Spec} m @param {Set<string>} [on] @returns {string[]}
+   */
+  const instead = (m, on = new Set()) => {
+    if (KINDS.get(m.type)?.listens || on.has(m.id)) return [];
+    on.add(m.id);
+    const out = inputsOf(m).flatMap((i) => (leaving.has(i) ? instead(/** @type {Spec} */ (leaving.get(i)), on) : [i]));
+    on.delete(m.id);
+    return out;
+  };
   let modules = setup.modules.filter((m) => !leaving.has(m.id));
   for (const m of leaving.values()) modules = modules.map((spec) => rewire(spec, m.id, instead(m)));
   return { ...setup, modules: /** @type {Spec[]} */ (arrange(modules)) };
@@ -528,6 +540,70 @@ export const CUE_POINTS = 8;
 export const LOOP_FORM = 5;
 /** A deck's form from its spec (setups.js); a deck a setup gives no form (a desk of one's own) is the full one. @param {Spec} spec */
 export const formOf = (spec) => +(spec.form ?? LOOP_FORM);
+
+/**
+ * The loudness Match brings every track to, in LUFS: the reference level of ReplayGain 2.0. Music mastered loud reads
+ * well above it, so most tracks are turned down, and two to four decks and the players, summed, leave the master's
+ * limiter little to do. (The target and the most it adds are for the owner's ear: DESIGN.md section 11.)
+ */
+export const MATCH_TARGET_LUFS = -18;
+/** The most Match turns a quiet track up, in dB, so that a track that is quiet on purpose stays quieter. */
+export const MATCH_MAX_BOOST_DB = 6;
+
+/**
+ * How Match moves a track, from its analysis (its loudness and its sample peak, analysis.js): `db`, the decibels it
+ * moves it by, down or up to MATCH_TARGET_LUFS; and `held`, what holds a quiet track below the target: "most" (it is
+ * turned up by MATCH_MAX_BOOST_DB) or "peaks" (it is turned up only until its peaks reach the master limiter's ceiling,
+ * LIMITER_CEILING_DB: ReplayGain 2.0's clipping prevention, so the limiter has no sample of the track's own to hold
+ * down); "" when nothing does. A track whose peaks pass the ceiling already is not turned up, and not turned down for
+ * them either: the limiter takes them as it does with Match off. 0 and "" where the loudness is not known (the track
+ * then plays as it is).
+ * @param {{ loudness?: number | null, peakDbfs?: number | null } | null | undefined} a
+ * @returns {{ db: number, held: "" | "most" | "peaks" }}
+ */
+export function matchMove(a) {
+  if (a?.loudness == null) return { db: 0, held: "" };
+  const want = MATCH_TARGET_LUFS - a.loudness;
+  const room = a.peakDbfs == null ? Infinity : Math.max(0, LIMITER_CEILING_DB - a.peakDbfs);
+  const db = Math.min(want, MATCH_MAX_BOOST_DB, room);
+  return { db, held: db >= want ? "" : room < MATCH_MAX_BOOST_DB ? "peaks" : "most" };
+}
+
+/** The gain of that move, as the engine's deck takes it (an amplitude; 1 where the loudness is not known). @param {Parameters<typeof matchMove>[0]} a */
+export const matchGain = (a) => 10 ** (matchMove(a).db / 20);
+
+/** The Match line shows tenths of a decibel: a move under half of one is said to be none. */
+const MATCH_NONE_DB = 0.05;
+
+/**
+ * What a deck's Match says beside its key, and when it is pressed (deck.js): what it does to the track (and what holds a
+ * quiet one below the target), or why it cannot be switched on yet.
+ * @param {ReturnType<typeof matchOf>} match
+ */
+export function matchSaid({ on, db, held, why }) {
+  if (why) return on ? t("match.on.waits") : t(why === "track" ? "match.needs.track" : why === "analysis" ? "match.needs.analysis" : "match.needs.loudness");
+  if (!on) return t("match.off");
+  const v = num(Math.abs(db), { digits: 1 });
+  const none = Math.abs(db) < MATCH_NONE_DB;
+  if (held === "most") return t("match.on.most", { db: v });
+  if (held === "peaks") return none ? t("match.on.peaks.none") : t("match.on.peaks", { db: v });
+  return none ? t("match.on.level") : t(db > 0 ? "match.on.up" : "match.on.down", { db: v });
+}
+
+/**
+ * Match on a deck as it stands: `on` (controls.match); `db` and `held`, how it moves the deck's track while it is on
+ * (matchMove; 0 where the loudness is not known); and `why` the loudness is not known: "" (it is), "track" (no track
+ * on the deck), "analysis" (its analysis is still to come) or "loudness" (it has none: the track could not be
+ * analysed, or is silent).
+ * @param {any} module A deck module.
+ * @returns {{ on: boolean, db: number, held: "" | "most" | "peaks", why: "" | "track" | "analysis" | "loudness" }}
+ */
+export function matchOf(module) {
+  const track = module.deck?.track;
+  const a = track?.analysis;
+  return { on: !!module.controls.match, ...matchMove(a), why: a?.loudness != null ? "" : !track?.loaded ? "track" : track.analysing ? "analysis" : "loudness" };
+}
+
 /** The loop lengths a deck offers from its track's beat grid, in beats. */
 export const LOOP_BEATS = Object.freeze([0.25, 0.5, 1, 2, 4, 8, 16]);
 /** Halving and doubling keep a loop within these lengths, in beats (without a grid a "beat" is a second). */
@@ -575,9 +651,13 @@ const twinsOf = (rig, module) => {
 //   loopOn(on, at)   leaves the loop, or goes back into the last one (with `at`: with a jump that lands on engine frame `at`)
 //                 Each loop call returns the loop, or null when there is none to act on.
 //   keepKey(on)   Keep key on or off; false when this device keeps the key of no more decks (rig.keepKeyDecks)
+//   matching(on)  Match on or off (controls.match): the deck's track is brought to the one loudness every matched
+//                 track gets (matchMove; the engine's deck takes the gain, sound.js). False when it is asked
+//                 on and the track's loudness is not known (matchOf says why). Once on it stays on, for the next
+//                 tracks too and at every level, as Keep key does: a track plays as it is until its loudness is known
 //   bend, nudge(way)   a nudge: while way is 1 (or -1) the speed is NUDGE faster (or slower); 0 lets
 //                 go, and the speed is the Tempo fader's again, exactly (deckRate)
-//   sync(on)      Sync on or off; resolves with what to say after the deck's name
+//   sync(on)      Sync on or off; resolves with what the deck says (says() puts its name before it)
 // Marks are set on the beat where the deck has a beat grid (deck.grid), else at the exact place.
 // Below form 5 (a level without the loop keys) a deck leaves its loop as the level changes (respec); Keep key
 // stays as it is, as the tempo and Sync do below level 4 (a level change never changes what is heard).
@@ -587,10 +667,10 @@ const twinsOf = (rig, module) => {
 // (rig.bpm); a deck with a real track at the tempo of the deck it follows (leaderOf; sound.js), with
 // its beats moved onto that deck's. Whoever moves the Tempo fader by hand sets it false first.
 define("deck", {
-  controls: { tempo: 0.5, sync: false, keep: false },
+  controls: { tempo: 0.5, sync: false, keep: false, match: false },
   setup(module, rig) {
-    const { deck: letter = "A", seed = 1, bpm = 124, title = "Track", key, start = 0 } = module.spec;
-    const deck = (module.deck = rig.makeDeck?.(module, rig) ?? new Deck(letter, makeTrack(seed, { bpm, title, key }), { beat: start, playing: module.spec.playing ?? true }));
+    const { deck: letter = "A", seed = 1, bpm = 124, title, start = 0 } = module.spec;
+    const deck = (module.deck = rig.makeDeck?.(module, rig) ?? new Deck(letter, makeTrack(seed, { bpm, title }), { beat: start, playing: module.spec.playing ?? true }));
     const here = () => (deck.grid ? Math.round(deck.beat) : deck.beat);
     const at = (/** @type {number} */ beat) => secondsOf(deck, beat);
     /** @param {number} [frame] */
@@ -619,11 +699,11 @@ define("deck", {
     module.sync = async (on = !module.controls.sync) => {
       if (!on) {
         rig.set(module.id, "sync", false);
-        return ": Sync off";
+        return t("deck.sync.off");
       }
       if (rig.sound) return rig.sound.sync(module);
       rig.set(module.id, "sync", true);
-      return ": Sync on";
+      return t("deck.sync.on");
     };
     module.play = (on = !deck.playing) => (deck.playing = !!on);
     module.cue = () => {
@@ -694,6 +774,11 @@ define("deck", {
       const others = [...rig.modules.values()].filter((m) => m !== module && m.type === "deck" && m.controls.keep).length;
       if (on && others >= rig.keepKeyDecks) return false;
       rig.set(module.id, "keep", !!on);
+      return true;
+    };
+    module.matching = (/** @type {boolean} */ on) => {
+      if (on && matchOf(module).why) return false;
+      rig.set(module.id, "match", !!on);
       return true;
     };
   },

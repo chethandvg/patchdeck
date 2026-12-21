@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// Small things kept on the device, in IndexedDB: the track list (each track's name, length and
-// fingerprint, and a kept file or folder handle where the browser has one), the tracks the person
-// removed while a folder was kept, each track's analysis (tempo, beat grid, key and the waveform's
-// band peaks, about 360 kB for five minutes) and its cue points beside it, and the person's settings.
-// No music is stored: the files stay where they are.
+// Small things kept on the device, in IndexedDB: the Library's records (each track's name, length and
+// fingerprint, the size of its kept copy, and a kept file or folder handle where the browser has one),
+// the person's own lists of tracks (crates), the tracks the person removed while a folder was kept, each
+// track's analysis (tempo, beat grid, key and the waveform's band peaks, about 360 kB for five minutes)
+// and its cue points beside it, and the person's settings. The music itself is not kept here: the
+// Library's copies are files in the origin's private storage (room.js, library/<fingerprint>), and a
+// track without a copy stays where it is on the device.
 
 const NAME = "patchdeck";
-const VERSION = 4; // 2: the "removed" store; 3: the "analysis" store; 4: the "cues" store
-/** The stores: tracks by fingerprint, kept folders by name, removed fingerprints, analyses and cue points by fingerprint, settings by name. */
-export const STORES = /** @type {const} */ (["tracks", "folders", "removed", "analysis", "cues", "settings"]);
+const VERSION = 5; // 2: the "removed" store; 3: the "analysis" store; 4: the "cues" store; 5: the "crates" store
+/** The stores: tracks by fingerprint, kept folders by name, removed fingerprints, analyses and cue points by fingerprint, settings by name, crates by their id. */
+export const STORES = /** @type {const} */ (["tracks", "folders", "removed", "analysis", "cues", "settings", "crates"]);
 
 /**
  * One database, opened once. Where IndexedDB is not there (or blocked), everything still works for

@@ -18,12 +18,18 @@
   }
   pd-picture canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
   pd-picture:fullscreen { max-inline-size: none; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
+  /* full screen on a desk the page turned itself (rotate.js, way b): the screen stays upright, so the picture inside it is
+     laid out as wide as the screen is high and turned a quarter, as the desk is (the browser keeps the full-screen box itself
+     upright and as large as the screen) */
+  :root[data-pd-turn] pd-picture:fullscreen canvas { inset: 0 auto auto 0; inline-size: 100dvh; block-size: 100dvw; transform-origin: 0 0; transform: rotate(90deg) translateY(-100%); }
   .vs-run { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--dj-gap); align-items: end; }
   @container dj-module (min-width: 420px) {
     .vs-run { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); column-gap: 20px; }
   }
   .vs-keys { display: flex; flex-wrap: wrap; gap: 10px; }
-  .vs-keys dj-button { flex: 1 1 140px; min-block-size: var(--dj-target); }
+  /* each key as wide as its words at least, two to a row where they fit: at 140 px each, "Second screen" ran 2 px past the
+     module at 360 by 780 with a finger (its words are 169 px wide; level 7, Chromium, measured 21 Dec 2026) */
+  .vs-keys dj-button { flex: 1 1 auto; min-block-size: var(--dj-target); }
   .vs-say { margin: 0; font-family: var(--dj-font-num); font-size: var(--dj-t-1); line-height: 1.45; color: var(--dj-ink-2); }
   .vs-say:empty { display: none; }
 }

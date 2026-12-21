@@ -5,12 +5,13 @@
 // channel between pages of this site (modules/visuals.js). The desk sends its source's readings as they come
 // from the engine, also while its own tab is hidden; this page takes each band's level over every reading since
 // its last frame and gives it the calm light of a wide light, as the desk's lights do (web-audio-kit's Peaks,
-// levels.js lightOfLevel and widen), so the picture keeps the same flashing limits. Its look (theme, ramp,
+// levels.js lightOfLevel and widen), so the picture keeps the same flashing limits. Its look (theme, own body colour, ramp,
 // less motion) follows the desk's. Full screen needs a tap here: a page may go full screen only from a tap.
+import { t } from "./text.js"; // first: the words, before any element is made
 import "@chethandvg/design-system/tokens.css";
 import "@chethandvg/design-system/kit.css";
 import "./app.css";
-import { BAND_NAMES, setMotion, setRamp, setTheme } from "@chethandvg/design-system";
+import { BAND_NAMES, setMotion, setRamp, setSeeds, setTheme } from "@chethandvg/design-system";
 import { Peaks } from "@chethandvg/web-audio-kit/host.js";
 import { capabilities } from "./device.js";
 import { lightOfLevel, widen } from "./levels.js";
@@ -41,11 +42,12 @@ ch.onmessage = ({ data }) => {
     hooks.readings += 1;
     if (say.dataset.state !== "on") {
       say.dataset.state = "on";
-      say.textContent = "The picture follows the desk.";
+      say.textContent = t("screen.on");
     }
   } else if (data?.type === "look") {
     look = { ...look, ...data };
     setTheme(data.theme);
+    setSeeds(data.seeds ?? null); // a body colour of the person's own (Save and share), over the theme
     setRamp(data.ramp || "spectrum");
     setMotion(!!data.reduced);
   }
@@ -60,7 +62,7 @@ picture.feed = (/** @type {number} */ seconds) => {
   widen(source, out, seconds);
   if (!live && say.dataset.state === "on" && performance.now() - heard > 2000) {
     say.dataset.state = "";
-    say.textContent = "Waiting for the desk: open Patchdeck's visuals in the other window.";
+    say.textContent = t("screen.waiting");
   }
   return { light: source.wide, beat: clockOf.beat + ((performance.now() - clockOf.at) / 1000) * (clockOf.bpm / 60), preset: look.preset, strength: look.strength, reduced: look.reduced, source: look.source };
 };

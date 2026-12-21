@@ -23,6 +23,7 @@
 // tapping on an arrow key cannot make any part flash more than once a second. A part that goes dark fades out
 // (its alpha), so it ends at the well behind it, not at the colour of an unlit lamp.
 import { BANDS, BAND_NAMES, bandOf, clamp, follow, hzAt } from "@chethandvg/design-system/core.js";
+import { words } from "./text.js";
 
 /**
  * The kit's drawing helpers (design-system: shade, tone, slot), handed in by the element that draws, so this file
@@ -31,7 +32,7 @@ import { BANDS, BAND_NAMES, bandOf, clamp, follow, hzAt } from "@chethandvg/desi
  */
 
 export const PRESETS = Object.freeze(["rings", "field", "ribbons"]);
-export const PRESET_NAMES = Object.freeze({ rings: "Rings", field: "Field", ribbons: "Ribbons" });
+export const PRESET_NAMES = words({ rings: "visuals.rings", field: "visuals.field", ribbons: "visuals.ribbons" });
 /** A source whose light is under this is silent: the picture does not move. */
 export const STILL_BELOW = 0.02;
 /** Columns of the ribbons a beat. */

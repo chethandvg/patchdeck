@@ -13,16 +13,17 @@
 import { DjModule, say, slot, surface, tone } from "@chethandvg/design-system";
 import { RECORD_FORMATS } from "../device.js";
 import { FORMAT_WORDS, STOP_WORDS } from "../recorder.js";
-import { sayBytes, sayLength, sizeWords } from "../take.js";
+import { att, esc, html, joined, says, t, words } from "../text.js";
+import { sayBytes, sizeWords } from "../units.js";
 import "./recorder.css";
 
 /** Width of one second of the strip, in CSS px. */
 const COLUMN = 4;
 /** How long a word of the module's own (a reason, a failure) stays in its line (ms). */
 const NOTE_MS = 4000;
-const NAMES = Object.freeze({ f32: "Exact", s16: "16-bit", small: "Small" });
-const STATE_WORDS = Object.freeze({ recording: "recording", done: "", stopped: "stopped by itself", recovered: "mended after the page closed" });
-const esc = (/** @type {string} */ s) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+const NAMES = words({ f32: "recorder.format.exact", s16: "recorder.format.16bit", small: "recorder.format.small" });
+/** How a take ended, said where it did not end by the person's hand. */
+const STATE_WORDS = words({ recording: "recorder.is.recording", stopped: "recorder.is.stopped", recovered: "recorder.is.mended" });
 
 /** The strip of what was recorded. */
 class PdStrip extends HTMLElement {
@@ -30,7 +31,7 @@ class PdStrip extends HTMLElement {
     if (this.sf) return;
     this.innerHTML = "<canvas></canvas>";
     this.setAttribute("role", "img");
-    this.setAttribute("aria-label", "The strip of what was recorded");
+    this.setAttribute("aria-label", t("recorder.strip"));
     this.sf = surface(/** @type {HTMLCanvasElement} */ (this.querySelector("canvas")));
     document.addEventListener("dj-themechange", () => this.sf && (this.sf.key = ""));
   }
@@ -67,18 +68,18 @@ class PdStrip extends HTMLElement {
 if (!customElements.get("pd-strip")) customElements.define("pd-strip", PdStrip);
 
 class DjRecorder extends DjModule {
-  static label = "Recorder";
-  static caption = "Record keeps the master exactly as it is heard, written to this device as it plays, with the list of what was played and your markers beside it. Exact is the master sample for sample; 16-bit is half the size; Small is the browser's own compressed file, not exact.";
+  static label = t("recorder.name");
+  static caption = t("recorder.caption");
   static ports = "in:top";
 
   build() {
     return `<div class="rc">
-      <div class="rc-run"><dj-button name="record" label="Record" aria="Record the master" size="l" toggle lamp></dj-button><dj-button name="marker" label="Marker" aria="Place a marker in the take" size="l"></dj-button><dj-readout name="time" label="Time" big></dj-readout></div>
+      <div class="rc-run"><dj-button name="record" ${att("label", "recorder.record")} ${att("aria", "recorder.record.how")} size="l" toggle lamp></dj-button><dj-button name="marker" ${att("label", "recorder.marker")} ${att("aria", "recorder.marker.how")} size="l"></dj-button><dj-readout name="time" ${att("label", "recorder.time")} big></dj-readout></div>
       <p class="rc-size" name="size"></p>
       <pd-strip name="strip"></pd-strip>${this.caption}
-      <dj-choice name="format" label="Format" options="${RECORD_FORMATS.map((f) => `${f}:${NAMES[/** @type {keyof typeof NAMES} */ (f)]}`).join("|")}"></dj-choice>
+      <dj-choice name="format" ${att("label", "recorder.format")} options="${esc(RECORD_FORMATS.map((f) => `${f}:${NAMES[/** @type {keyof typeof NAMES} */ (f)]}`).join("|"))}"></dj-choice>
       <p class="rc-say" name="say" aria-live="off"></p>
-      <h3 class="rc-head" tabindex="-1">Takes</h3>
+      <h3 class="rc-head" tabindex="-1">${html("recorder.takes")}</h3>
       <ul class="rc-takes" name="takes"></ul>
     </div>`;
   }
@@ -132,7 +133,7 @@ class DjRecorder extends DjModule {
       const on = this.parts.record.pressed;
       this.dispatchEvent(new CustomEvent("pd-record", { bubbles: true, detail: { on, format: this.parts.format.value } }));
     } else if (name === "marker") {
-      if (!r?.mark()) this.#tell("A marker goes into a take: press Record first.");
+      if (!r?.mark()) this.#tell(t("recorder.marker.none"));
     }
   }
 
@@ -157,14 +158,14 @@ class DjRecorder extends DjModule {
         }
         this.#sure = "";
         clearTimeout(this.#sureTimer); // the ask is answered: its time-out would draw the list again under the hand
-        const at = r.list.findIndex((t) => t.name === take);
+        const at = r.list.findIndex((/** @type {any} */ one) => one.name === take);
         await r.remove(take);
         // the hand goes on from where it was: the next take's Delete key (the one before, at the end), else the heading
         const keys = /** @type {HTMLElement[]} */ ([...this.querySelectorAll('button[data-act="delete"]')]);
         (keys[Math.min(at, keys.length - 1)] ?? /** @type {HTMLElement | null} */ (this.querySelector(".rc-head")))?.focus();
       }
     } catch (err) {
-      if (/** @type {any} */ (err)?.name !== "AbortError") this.#tell(`That did not work: ${/** @type {any} */ (err)?.message ?? err}.`);
+      if (/** @type {any} */ (err)?.name !== "AbortError") this.#tell(t("recorder.notdone", { why: String(/** @type {any} */ (err)?.message ?? err) }));
     }
   }
 
@@ -180,7 +181,7 @@ class DjRecorder extends DjModule {
     const ul = this.parts?.takes;
     if (!ul) return;
     const list = r?.list ?? [];
-    const key = JSON.stringify([list.map((t) => [t.name, t.state, Math.round(t.seconds), t.bytes]), this.#sure, r?.take?.name]);
+    const key = JSON.stringify([list.map((/** @type {any} */ one) => [one.name, one.state, Math.round(one.seconds), one.bytes]), this.#sure, r?.take?.name]);
     if (key === this.#shown && !force) return;
     this.#shown = key;
     const save = !!r?.caps.folderSave;
@@ -188,17 +189,24 @@ class DjRecorder extends DjModule {
     const had = /** @type {HTMLElement | null} */ (ul.contains(document.activeElement) ? document.activeElement : null);
     ul.innerHTML = list.length
       ? list
-          .map((t) => {
-            const live = t.name === r?.take?.name;
-            const state = live ? "recording" : STATE_WORDS[/** @type {keyof typeof STATE_WORDS} */ (t.state)] ?? "";
-            const n = esc(t.name);
+          .map((/** @type {any} */ take) => {
+            const live = take.name === r?.take?.name;
+            const of = { take: take.name };
+            const sure = this.#sure === take.name;
+            const key = (/** @type {string} */ act, /** @type {string} */ face, /** @type {string} */ spoken) => `<button class="pd-key" data-act="${act}" data-take="${esc(take.name)}" ${spoken}>${face}</button>`;
             const keys = live
               ? ""
-              : `<button class="pd-key" data-act="download" data-take="${n}" aria-label="Download ${n}">Download</button><button class="pd-key" data-act="list" data-take="${n}" aria-label="Download the played list of ${n}">Played list</button>${save ? `<button class="pd-key" data-act="save" data-take="${n}" aria-label="Save ${n} into a folder">Save</button>` : ""}<button class="pd-key" data-act="delete" data-take="${n}" aria-label="${this.#sure === t.name ? `Delete ${n}: press again to delete it` : `Delete ${n}`}">${this.#sure === t.name ? "Sure? Delete" : "Delete"}</button>`;
-            return `<li><span class="rc-name">${n}</span><span class="rc-len">${say.time(t.seconds)} · ${NAMES[/** @type {keyof typeof NAMES} */ (t.format)] ?? t.format} · ${sayBytes(t.bytes)}${state ? ` · ${state}` : ""}</span><span class="rc-acts">${keys}</span></li>`;
+              : [
+                  key("download", html("recorder.download"), att("aria-label", "recorder.download.of", of)),
+                  key("list", html("recorder.played"), att("aria-label", "recorder.played.of", of)),
+                  save ? key("save", html("recorder.save"), att("aria-label", "recorder.save.of", of)) : "",
+                  key("delete", html(sure ? "recorder.delete.sure" : "recorder.delete"), att("aria-label", sure ? "recorder.delete.again" : "recorder.delete.of", of)),
+                ].join("");
+            const facts = [say.time(take.seconds), NAMES[/** @type {keyof typeof NAMES} */ (take.format)] ?? take.format, sayBytes(take.bytes), STATE_WORDS[/** @type {keyof typeof STATE_WORDS} */ (live ? "recording" : take.state)]].filter(Boolean);
+            return `<li><span class="rc-name" translate="no">${esc(take.name)}</span><span class="rc-len">${esc(joined(facts, "recorder.facts"))}</span><span class="rc-acts">${keys}</span></li>`;
           })
           .join("")
-      : '<li class="rc-none">No takes yet. Takes stay in this browser\'s storage on this device until you delete them.</li>';
+      : `<li class="rc-none">${html("recorder.takes.none")}</li>`;
     if (had?.dataset.act) /** @type {HTMLElement | null} */ (ul.querySelector(`button[data-act="${had.dataset.act}"][data-take="${CSS.escape(had.dataset.take ?? "")}"]`))?.focus();
   }
 
@@ -218,14 +226,14 @@ class DjRecorder extends DjModule {
     }
     const format = recording ? r.take.format : p.format.value;
     const rate = r?.sound?.ctx.sampleRate ?? 48000;
-    const size = recording ? r.sizeSaid : `${NAMES[/** @type {keyof typeof NAMES} */ (format)] ?? ""}: ${sizeWords(format, rate, r?.row.smallBitsPerSecond)}`;
+    const size = recording ? r.sizeSaid : says(NAMES[/** @type {keyof typeof NAMES} */ (format)] ?? "", sizeWords(format, rate, r?.row.smallBitsPerSecond));
     if (p.size.textContent !== size) p.size.textContent = size;
     const why = r?.can(format) ?? "";
-    const stopped = !recording && r?.state.reason ? `The last take stopped by itself: ${STOP_WORDS[/** @type {keyof typeof STOP_WORDS} */ (r.state.reason)] ?? r.state.reason}. What was written is kept.` : "";
+    const stopped = !recording && r?.state.reason ? t("recorder.last.stopped", { why: STOP_WORDS[/** @type {keyof typeof STOP_WORDS} */ (r.state.reason)] ?? r.state.reason }) : "";
     // a problem in plain words (recorder.js plainly), unless it is the stop just said
-    const problem = r?.state.problem && !(stopped && r.state.problem === STOP_WORDS[/** @type {keyof typeof STOP_WORDS} */ (r.state.reason)]) ? `A problem: ${r.state.problem}.` : "";
+    const problem = r?.state.problem && !(stopped && r.state.problem === STOP_WORDS[/** @type {keyof typeof STOP_WORDS} */ (r.state.reason)]) ? t("recorder.problem", { why: r.state.problem }) : "";
     const note = performance.now() < this.#note.until ? this.#note.text : "";
-    const said = [note, stopped, why || FORMAT_WORDS[/** @type {keyof typeof FORMAT_WORDS} */ (format)] || "", problem].filter(Boolean).join(" ");
+    const said = joined([note, stopped, why || FORMAT_WORDS[/** @type {keyof typeof FORMAT_WORDS} */ (format)], problem], "kit.sentences.stopped");
     if (p.say.textContent !== said) p.say.textContent = said;
     p.strip.show(r?.strip ?? null, r?.markers ?? [], this.gate(2));
     if (recording) this.#list();

@@ -6,7 +6,8 @@
 // form), so they run in Node. Every edit gives a new setup, and the page loads it through Rig.load: the
 // one path that is tested for no click (sound.js), the silenced-deck pause and a deck's respec.
 //   KINDS          what a free desk takes, per kind: its element, its group on the desk, the settings
-//                  table's limit that holds it, whether it is numbered ("Effects 2") or one to a desk, and
+//                  table's limit that holds it, whether it is numbered ("Effects 2") or one to a desk, for a
+//                  player the words of its key in the empty socket (a key of the text table), and
 //                  whether it only listens to the sound it takes (the looper records the players, the recorder
 //                  and the visuals take the master; the sound goes on its way without them)
 //   problemsOf     what makes a desk not whole, in words: every sound is taken by exactly one module that passes
@@ -33,19 +34,22 @@
 //   moveModule     a grip's move: past a neighbour of its group it neither feeds nor takes from; the sound
 //                  never changes (decks and strips stand by their letter, so they do not move)
 //   freeOf         the free desk made from a level's desk: decks of the full form, the headphones on
-//   toSaved, fromSaved   a free desk as a file (SETUP_SCHEMA), and back, with every problem in words
+//   toSaved, fromSaved   a desk as a file (SETUP_SCHEMA; only what differs from a new module of its kind), and back, every
+//                  left-out control at its default; what this app or device cannot run left out with why, every problem in words
 
 import { DRUM_PATTERNS, FX_EFFECTS, FX_TIMES, LOOP_BARS, OCTAVES, SNAPS, WAVE_NAMES } from "./kinds.js";
+import { controlWords, idOf, kindWords, moduleWords } from "./names.js";
 import { PRESETS } from "./picture.js";
 import { STILL, STRIP_KINDS, arrange, inputsOf, kindOf, numberOf, removeModule, rewire } from "./rig.js";
-import { check } from "./schema.js";
-import { FREE } from "./setups.js";
+import { check, same } from "./schema.js";
+import { FREE, LEVELS, setupOf } from "./setups.js";
 import { blocksAtPeak, blocksNeeded } from "./sound.js";
+import { joined, t } from "./text.js";
 
 /**
  * @typedef {import("./rig.js").Spec} Spec
  * @typedef {{ level?: number, name?: string, skill?: string, modules: Spec[] }} Setup
- * @typedef {{ tag: string, group: "deck" | "strip" | "mix" | "play" | "watch", limit?: string, numbered?: boolean, one?: boolean }} Kind
+ * @typedef {{ tag: string, group: "deck" | "strip" | "mix" | "play" | "watch", limit?: string, numbered?: boolean, one?: boolean, add?: import("./text.js").TextKey }} Kind
  * @typedef {{ type: string, id: string, deck?: string, n: number, ok: boolean, why: { limit: string, held: number } | null }} Item
  */
 
@@ -58,10 +62,10 @@ export const KINDS = Object.freeze({
   crossfader: { tag: "dj-crossfader", group: "mix", one: true },
   fx: { tag: "dj-fx", group: "mix", limit: "fx", numbered: true },
   master: { tag: "dj-master", group: "mix", one: true },
-  pads: { tag: "dj-pads", group: "play", limit: "pads", numbered: true },
-  drums: { tag: "dj-drums", group: "play", limit: "drums", numbered: true },
-  synth: { tag: "dj-synth", group: "play", limit: "synths", numbered: true },
-  looper: { tag: "dj-looper", group: "play", limit: "loopers", numbered: true },
+  pads: { tag: "dj-pads", group: "play", limit: "pads", numbered: true, add: "edit.add.pads" },
+  drums: { tag: "dj-drums", group: "play", limit: "drums", numbered: true, add: "edit.add.drums" },
+  synth: { tag: "dj-synth", group: "play", limit: "synths", numbered: true, add: "edit.add.synth" },
+  looper: { tag: "dj-looper", group: "play", limit: "loopers", numbered: true, add: "edit.add.looper" },
   recorder: { tag: "dj-recorder", group: "watch", one: true },
   visuals: { tag: "dj-visuals", group: "watch", one: true },
   controller: { tag: "dj-controller", group: "watch", one: true },
@@ -79,43 +83,32 @@ export const CHANNEL_ORDER = Object.freeze(["C", "A", "B", "D"]);
 /** The crossfader side of a deck: A and C on the left, B and D on the right. @param {string} letter */
 export const sideOf = (letter) => (letter === "A" || letter === "C" ? "left" : "right");
 
-const STRIP_ID = /** @type {Record<string, string>} */ ({ eq: "eq", filter: "filter", channel: "ch" });
-
-/**
- * A module's id: a deck and its strip by the deck's letter ("deck:C", "ch:C"); the crossfader "cross"; effects units by
- * number ("fx:1", "fx:2"); a player by its kind, the second and later with a number ("drums", "drums:2").
- * @param {string} type
- * @param {{ deck?: string, n?: number }} [of]
- */
-export function idOf(type, { deck, n = 1 } = {}) {
-  if (type === "deck") return `deck:${deck}`;
-  if (type in STRIP_ID) return `${STRIP_ID[type]}:${deck}`;
-  if (type === "crossfader") return "cross";
-  if (type === "fx") return `fx:${n}`;
-  return n === 1 ? type : `${type}:${n}`;
-}
-
 /** @param {Spec[]} list @param {string} id */
 const indexOf = (list, id) => list.findIndex((m) => m.id === id);
 
-/** Where deck `letter`'s sound leaves its chain: the last part of its strip, else the deck. @param {Spec[]} list @param {string} letter */
+/**
+ * Where deck `letter`'s sound leaves its chain: the last part of its strip, else the deck. The walk stops at a part it has
+ * passed, so a strip whose sound reaches itself (a file may say so; problemsOf refuses it) ends it.
+ * @param {Spec[]} list @param {string} letter
+ */
 function endOf(list, letter) {
   let id = `deck:${letter}`;
+  const passed = new Set([id]);
   for (;;) {
     const next = list.find((m) => STRIP_KINDS.includes(m.type) && m.deck === letter && inputsOf(m).includes(id));
-    if (!next) return id;
-    id = next.id;
+    if (!next || passed.has(next.id)) return id;
+    passed.add((id = next.id));
   }
 }
 
 /** Every deck's letter and where its chain ends, in the order of the letters. @param {Spec[]} list */
 const endsOf = (list) => LETTERS.filter((l) => indexOf(list, `deck:${l}`) >= 0).map((l) => /** @type {[string, string]} */ ([l, endOf(list, l)]));
 
-/** The effects units in the order the sound goes through them: the first takes no other unit's sound. @param {Spec[]} list */
+/** The effects units in the order the sound goes through them: the first takes no other unit's sound; a unit met again ends it. @param {Spec[]} list */
 function unitsOf(list) {
   const units = list.filter((m) => m.type === "fx");
   const out = [];
-  for (let u = units.find((m) => !inputsOf(m).some((i) => units.some((x) => x.id === i))); u; u = units.find((m) => inputsOf(m).includes(/** @type {Spec} */ (u).id))) out.push(u);
+  for (let u = units.find((m) => !inputsOf(m).some((i) => units.some((x) => x.id === i))); u && !out.includes(u); u = units.find((m) => inputsOf(m).includes(/** @type {Spec} */ (u).id))) out.push(u);
   return out;
 }
 
@@ -258,13 +251,12 @@ export function levelsHeld(levels, limits) {
   const left = [];
   for (const setup of levels) {
     const over = overLimit(blocksNeeded(setup), limits, "decks");
-    if (!over) held.push(/** @type {number} */ (setup.level));
-    else {
-      const words = LIMIT_WORDS[over.limit];
-      left.push(`Level ${setup.level} needs ${words ? `${over.need} ${words[1]}, and this device holds ${over.held === 1 ? `one ${words[0]}` : `${over.held} ${words[1]}`} at most` : "more of the sound engine than this device has"}.`);
-    }
+    const level = /** @type {number} */ (setup.level);
+    const words = over && limitWords(over);
+    if (!over) held.push(level);
+    else left.push(words ? t("level.needs", { level, ...words }) : t("level.needs.engine", { level }));
   }
-  return { held, words: left.join(" ") };
+  return { held, words: joined(left, "kit.sentences.stopped") };
 }
 
 /**
@@ -296,30 +288,28 @@ export function addable(setup, limits) {
   return items;
 }
 
-/** The settings table's limits on modules, in words: one, and more than one. */
-const LIMIT_WORDS = /** @type {Record<string, [string, string]>} */ ({
-  decks: ["deck", "decks"],
-  splits: ["EQ", "EQs"],
-  filters: ["filter", "filters"],
-  fx: ["effects unit", "effects units"],
-  pads: ["set of pads", "sets of pads"],
-  drums: ["drum machine", "drum machines"],
-  synths: ["synth", "synths"],
-});
+/** The settings table's limits on modules: each one's text, a number of them ("one deck", "2 decks"). @type {Readonly<Record<string, import("./text.js").TextKey>>} */
+const LIMIT_KEYS = Object.freeze({ decks: "limit.decks", splits: "limit.eqs", filters: "limit.filters", fx: "limit.fx", pads: "limit.pads", drums: "limit.drums", synths: "limit.synths", loopers: "limit.loopers" });
+
+/**
+ * A limit gone past (overLimit), in words: what is needed and what this device holds ("4 decks", "2 decks"); null for a limit
+ * of the engine's own blocks, which are nothing a person knows.
+ * @param {{ limit: string, held: number, need?: number }} over
+ */
+const limitWords = ({ limit, held, need = 0 }) => (Object.hasOwn(LIMIT_KEYS, limit) ? { need: t(LIMIT_KEYS[limit], { n: need }), held: t(LIMIT_KEYS[limit], { n: held }) } : null);
 
 /**
  * What the Add list says of an item: its name ("Deck C", "Effects 2", "EQ for deck C"), and for one this device does
  * not hold, why ("This device holds 2 effects units at most"; a limit of the engine's own blocks: its mixer is full).
  * @param {Item} item
- * @param {string} label The kind's name: its element's label (the page: customElements.get(KINDS[type].tag).label).
+ * @param {string} [label] What it is called there: its kind's name, or the words of a key that adds it.
  */
-export function itemWords(item, label) {
-  const name = item.deck ? (item.type === "deck" ? `${label} ${item.deck}` : `${label} for deck ${item.deck}`) : item.n >= 2 ? `${label} ${item.n}` : label;
+export function itemWords(item, label = kindWords(item.type)) {
+  const which = item.type === "deck" ? item.deck : item.n >= 2 ? item.n : "";
+  const name = item.deck && item.type !== "deck" ? t("edit.part", { name: label, deck: item.deck }) : which ? t("kit.module.named", { name: label, which }) : label;
   if (!item.why) return { name, why: "" };
-  const { limit, held } = item.why;
-  const words = LIMIT_WORDS[limit];
-  const why = words ? `This device holds ${held === 1 ? `one ${words[0]}` : `${held} ${words[1]}`} at most` : "The sound engine on this device has no room left for it (its mixer is full)";
-  return { name, why };
+  const what = limitWords(item.why)?.held;
+  return { name, why: what ? t("limit.holds", { what }) : t("limit.engine") };
 }
 
 /**
@@ -341,14 +331,14 @@ export function removable(setup, id, limits) {
  * module can be removed; a level has no Remove keys (edit mode is the free desk's), so there it is the level again.
  * @param {boolean} free The desk in use is the free desk.
  */
-export const unfollowedWords = (free) => `The sound engine on this device could not follow the last change of the desk, so what you hear may differ from what you see. ${free ? "Remove a module, or choose a level." : "Choose the level again, or a lower one."}`;
+export const unfollowedWords = (free) => t(free ? "app.unfollowed.free" : "app.unfollowed.level");
 
 /**
  * What a Remove key says when its module stays (removable): "Effects stays: the sound engine on this device has no room
  * left for the change (its mixer is full); remove another module first".
  * @param {{ why: { limit: string, held: number } | null }} verdict @param {string} name The module's name.
  */
-export const removeWords = ({ why }, name) => `${name} stays: ${why ? "the sound engine on this device has no room left for the change (its mixer is full); remove another module first" : "the desk's sound needs it"}`;
+export const removeWords = ({ why }, name) => t(why ? "edit.stays.full" : "edit.stays.needed", { name });
 
 /**
  * A grip's move: module `id` goes past its neighbour of the same group in the list, one step `by` (-1 or 1), where it
@@ -388,7 +378,7 @@ export function inFlowOrder({ modules }) {
 
 /**
  * What makes a desk not whole, in words; none for a whole desk. A whole desk has one master and at most one of each kind
- * a desk has one of; each module takes only sounds that are on the desk, each once; a crossfader takes its two sides,
+ * a desk has one of; each module takes only sounds that are on the desk, each once, and never its own; a crossfader takes its two sides,
  * and with one on the desk each deck's sound (the end of its strip) is on the side of its letter (A and C left, B and D
  * right); a letter names only a deck and the parts of its strip, each of which takes the part before it; every sound
  * but the master's is taken by exactly one module that passes it on (one that only listens, as the looper, the recorder
@@ -402,35 +392,37 @@ export function problemsOf({ modules }) {
   const out = [];
   const byId = new Map(modules.map((m) => [m.id, m]));
   const count = (/** @type {string} */ type) => modules.filter((m) => m.type === type).length;
-  if (count("master") !== 1) out.push(count("master") ? "it has more than one master" : "it has no master");
-  for (const type of Object.keys(KINDS).filter((t) => KINDS[t].one && t !== "master")) if (count(type) > 1) out.push(`it has more than one ${type}`);
+  if (!count("master")) out.push(t("desk.no.master"));
+  for (const type of Object.keys(KINDS).filter((k) => KINDS[k].one)) if (count(type) > 1) out.push(t("desk.more.than.one", { module: kindWords(type) }));
   /** @type {Map<string, string[]>} */
   const readers = new Map();
   for (const m of modules) {
+    const module = moduleWords(m.id);
     const ins = inputsOf(m);
-    for (const list of [ins, m.left ?? [], m.right ?? []]) if (new Set(list).size !== list.length) out.push(`"${m.id}" takes one sound twice`);
-    for (const i of new Set([...ins, ...(m.left ?? []), ...(m.right ?? [])])) if (!byId.has(i)) out.push(`"${m.id}" takes its sound from "${i}", which is not on the desk`);
-    if (m.left && [...ins].sort().join() !== [...m.left, ...(m.right ?? [])].sort().join()) out.push(`"${m.id}" takes other sounds than its two sides`);
+    for (const list of [ins, m.left ?? [], m.right ?? []]) if (new Set(list).size !== list.length) out.push(t("desk.twice", { module }));
+    if ([...ins, ...(m.left ?? []), ...(m.right ?? [])].includes(m.id)) out.push(t("desk.own.sound", { module }));
+    for (const i of new Set([...ins, ...(m.left ?? []), ...(m.right ?? [])])) if (!byId.has(i)) out.push(t("desk.no.input", { module, input: moduleWords(i) }));
+    if (m.left && [...ins].sort().join() !== [...m.left, ...(m.right ?? [])].sort().join()) out.push(t("desk.sides", { module }));
     const strip = STRIP_KINDS.indexOf(m.type);
-    if (m.deck !== undefined && m.type !== "deck" && strip < 0) out.push(`"${m.id}" names deck ${m.deck}, but it is no part of a deck`);
+    if (m.deck !== undefined && m.type !== "deck" && strip < 0) out.push(t("desk.no.part", { module, deck: m.deck }));
     if (strip >= 0) {
       const before = ["deck", ...STRIP_KINDS.slice(0, strip)].map((k) => (k === "deck" ? `deck:${m.deck}` : idOf(k, { deck: m.deck })));
-      if (ins.length !== 1 || !before.includes(ins[0])) out.push(`"${m.id}" does not take the sound of deck ${m.deck}'s strip before it`);
+      if (ins.length !== 1 || !before.includes(ins[0])) out.push(t("desk.strip", { module, deck: String(m.deck) }));
     }
     const from = ins.map((i) => byId.get(i)?.type);
-    if (m.type === "looper" && !ins.every((i) => byId.get(i) && isPlayer(/** @type {Spec} */ (byId.get(i))))) out.push(`"${m.id}" records what is not a player`);
-    if (KINDS[m.type]?.group === "watch" && !(listens(m.type) ? from.length === 1 && from[0] === "master" : !from.length)) out.push(`"${m.id}" takes another sound than the master's`);
-    if ((m.type === "deck" || isPlayer(m)) && ins.length) out.push(`"${m.id}" makes its own sound and takes none`);
+    if (m.type === "looper" && !ins.every((i) => byId.get(i) && isPlayer(/** @type {Spec} */ (byId.get(i))))) out.push(t("desk.no.player", { module }));
+    if (KINDS[m.type]?.group === "watch" && !(listens(m.type) ? from.length === 1 && from[0] === "master" : !from.length)) out.push(t("desk.no.watcher", { module }));
+    if ((m.type === "deck" || isPlayer(m)) && ins.length) out.push(t("desk.makes", { module }));
     if (!listens(m.type)) for (const i of ins) readers.set(i, [...(readers.get(i) ?? []), m.id]);
   }
   for (const m of modules) {
     if (m.type === "master" || KINDS[m.type]?.group === "watch") continue;
     const n = readers.get(m.id)?.length ?? 0;
-    if (n !== 1) out.push(n ? `the sound of "${m.id}" is taken ${n} times, so it is heard twice` : `the sound of "${m.id}" goes nowhere, so it is not heard`);
+    if (n !== 1) out.push(n ? t("desk.heard.twice", { module: moduleWords(m.id), n }) : t("desk.not.heard", { module: moduleWords(m.id) }));
   }
   const cross = modules.find((m) => m.type === "crossfader");
-  if (cross) for (const [letter, end] of endsOf(modules)) if (!(cross[sideOf(letter)] ?? []).includes(end)) out.push(`deck ${letter} is not on the ${sideOf(letter)} of the crossfader`);
-  if (!out.length && !arrange(modules)) out.push("its sound goes round in a circle");
+  if (cross) for (const [letter, end] of endsOf(modules)) if (!(cross[sideOf(letter)] ?? []).includes(end)) out.push(t(sideOf(letter) === "left" ? "desk.cross.left" : "desk.cross.right", { deck: letter }));
+  if (!out.length && !arrange(modules)) out.push(t("desk.circle"));
   return out;
 }
 
@@ -452,13 +444,16 @@ export function freeOf(setup) {
       .map((m) => (KINDS[m.type]?.group === "play" ? shown[players.indexOf(m)] : m))
       .map(({ id, type, deck, in: from, left, right, on, controls }) => ({ id, type, ...(deck && { deck }), ...(from !== undefined && { in: from }), ...(left && { left, right }), ...((type === "channel" || type === "master") && { phones: true }), ...(on !== undefined && { on }), ...(controls && { controls }) })),
   };
-  for (const m of setup.modules) if (!(m.type in KINDS)) free = removeModule(free, m.id) ?? free;
+  for (const m of setup.modules) if (!Object.hasOwn(KINDS, m.type)) free = removeModule(free, m.id) ?? free;
   return { ...free, modules: /** @type {Spec[]} */ (arrange(free.modules)) };
 }
 
-/** The file form of a setup. */
+/** The file form of a setup, and the one version of it this app writes and reads (README, "File formats"). */
 export const FORMAT = "patchdeck.setup";
+export const VERSION = 1;
 const LIST = { type: "array", maxItems: 16, items: { type: "string", pattern: "^[a-z]+(:[A-Z0-9]+)?$" } };
+/** The highest level of setups.js: a saved level's desk names its level. */
+const TOP_LEVEL = Math.max(...LEVELS.map((s) => /** @type {number} */ (s.level)));
 
 /**
  * The JSON Schema of a saved setup (draft 2020-12): written to schema/setup.schema.json by scripts/schema.mjs. What
@@ -467,15 +462,18 @@ const LIST = { type: "array", maxItems: 16, items: { type: "string", pattern: "^
  */
 export const SETUP_SCHEMA = Object.freeze({
   $schema: "https://json-schema.org/draft/2020-12/schema",
+  $id: "https://github.com/chethandvg/patchdeck/schema/setup.schema.json",
   title: "A Patchdeck setup",
-  description: "A desk: its modules in the order the sound flows, what each takes its sound from, whether it is on, and the value of every control. Where each module stands follows from its kind, so a setup holds no layout.",
+  description:
+    "A desk: its modules in the order the sound flows, what each takes its sound from, whether it is on (only false is written), and each control whose value differs from its kind's default (a control left out has that default). Where each module stands follows from its kind, so a setup holds no layout. A level's desk names its level. Version 1 is the form Patchdeck 1.0 keeps: a later version reads every version-1 file as this one does, keeps the meaning of every field and each kind's default for anything left out, adds fields only as optional ones under a new version number, and still reads a kind or a control under the name it has here.",
   type: "object",
   required: ["format", "version", "name", "modules"],
   additionalProperties: false,
   properties: {
     format: { const: FORMAT },
-    version: { const: 1 },
+    version: { const: VERSION },
     name: { type: "string", minLength: 1, maxLength: 80 },
+    level: { type: "integer", minimum: 1, maximum: TOP_LEVEL },
     modules: {
       type: "array",
       minItems: 1,
@@ -509,20 +507,25 @@ export const SETUP_SCHEMA = Object.freeze({
 });
 
 /**
- * A rig's desk as a file: { format, version, name, modules: [{ id, type, deck?, form?, in?, left?, right?, phones?, on,
- * controls }] }. The master's headphone route and output stay with the device (the page keeps them), not the desk.
+ * A rig's desk as a file: { format, version, name, level?, modules: [{ id, type, deck?, form?, in?, left?, right?, phones?,
+ * on?, controls? }] }. Only what differs from a new module of its kind is written: `on` only when it is off, and only the
+ * controls whose value is not the kind's default (so a file stays small, and a link and a QR code hold more). The master's
+ * headphone route and output stay with the device (the page keeps them), not the desk. `level`: the level whose desk it is.
  * @param {import("./rig.js").Rig} rig
+ * @param {{ name?: string, level?: number }} [about]
  */
-export function toSaved(rig) {
+export function toSaved(rig, { name, level } = {}) {
   return {
     format: FORMAT,
-    version: 1,
-    name: rig.name || FREE.name,
+    version: VERSION,
+    name: [...(name || rig.name || FREE.name)].slice(0, 80).join(""),
+    ...(level && { level }),
     modules: /** @type {Spec[]} */ (arrange([...rig.modules.values()].map((m) => m.spec))).map((spec) => {
       const m = /** @type {import("./rig.js").Module} */ (rig.get(spec.id));
       const { id, type, deck, form, left, right, phones } = m.spec;
-      const { route: _r, sink: _s, ...controls } = m.controls;
-      return { id, type, ...(deck && { deck }), ...(form !== undefined && { form }), ...(m.inputs.length && { in: [...m.inputs] }), ...(left && { left: [...left], right: [...(right ?? [])] }), ...(phones && { phones: true }), on: m.on, controls: structuredClone(controls) };
+      const defaults = kindOf(type)?.controls ?? {};
+      const controls = Object.fromEntries(Object.entries(m.controls).filter(([k, v]) => !DEVICE_CONTROLS.has(k) && !(Object.hasOwn(defaults, k) && same(v, defaults[k]))).map(([k, v]) => [k, structuredClone(v)]));
+      return { id, type, ...(deck && { deck }), ...(form !== undefined && { form }), ...(m.inputs.length && { in: [...m.inputs] }), ...(left && { left: [...left], right: [...(right ?? [])] }), ...(phones && { phones: true }), ...(!m.on && { on: false }), ...(Object.keys(controls).length && { controls }) };
     }),
   };
 }
@@ -532,7 +535,7 @@ export function toSaved(rig) {
  * default: one of these choices, compared as text (a choice the page makes is text).
  * @type {Readonly<Record<string, readonly string[]>>}
  */
-const CHOICES = Object.freeze({
+export const CHOICES = Object.freeze({
   curve: ["smooth", "sharp"],
   effect: FX_EFFECTS,
   time: FX_TIMES.map(String),
@@ -547,9 +550,9 @@ const CHOICES = Object.freeze({
   source: ["master", ...LETTERS],
 });
 /** The controls whose numbers are a drum row's 16 steps, one bit each, not a share. */
-const MASKS = new Set(["steps", "kept"]);
+export const MASKS = new Set(["steps", "kept"]);
 /** The master's controls that stay with the device, not the desk (toSaved leaves them out). */
-const DEVICE_CONTROLS = new Set(["route", "sink"]);
+export const DEVICE_CONTROLS = new Set(["route", "sink"]);
 
 /**
  * Whether a saved control `name` may hold `value`, beside its kind's default `def`: one of its CHOICES; a switch; a list
@@ -558,7 +561,7 @@ const DEVICE_CONTROLS = new Set(["route", "sink"]);
  * @returns {boolean}
  */
 function takes(name, value, def) {
-  if (name in CHOICES) return (typeof value === "string" || typeof value === "number") && CHOICES[name].includes(String(value));
+  if (Object.hasOwn(CHOICES, name)) return (typeof value === "string" || typeof value === "number") && CHOICES[name].includes(String(value));
   if (typeof def === "boolean") return typeof value === "boolean";
   if (Array.isArray(def)) return Array.isArray(value) && value.length === def.length && value.every((v, i) => takes(name, v, def[i]));
   if (typeof def !== "number" || typeof value !== "number" || !Number.isFinite(value)) return false;
@@ -566,44 +569,105 @@ function takes(name, value, def) {
 }
 
 /**
- * A saved desk, checked: against SETUP_SCHEMA, then what a schema cannot say: kinds this version knows, each id once and
- * the one its kind and deck give (idOf: so one letter is one deck), a part of a strip whose deck is on the desk, inputs
- * that are on the desk, one master and at most one crossfader, every control one its kind has with a value it can take
- * (takes), the order of the sound, and the decks and engine blocks this device holds (`limits`, device.js's
- * engineLimits). Gives the setup (its modules take their saved power and controls: Rig.load with `take`), or the
- * problems in words.
+ * The module a device that goes past `limit` leaves out first: the newest of the kind that limit holds (the decks from D
+ * back, of a numbered kind the highest number), and for a limit of the engine's own blocks the newest player, then the
+ * newest effects unit, then the newest deck. Undefined where there is none.
+ * @param {Spec[]} modules @param {string} limit
+ */
+function newestFor(modules, limit) {
+  const kind = Object.keys(KINDS).find((k) => KINDS[k].limit === limit);
+  const age = (/** @type {Spec} */ m) => (m.type === "deck" ? LETTERS.indexOf(/** @type {string} */ (m.deck)) : numberOf(m.id));
+  const newest = (/** @type {(m: Spec) => boolean} */ which) => modules.filter(which).reduce((/** @type {Spec | undefined} */ a, m) => (!a || age(m) >= age(a) ? m : a), undefined);
+  if (kind) return newest((m) => m.type === kind)?.id;
+  return (newest((m) => KINDS[m.type]?.group === "play") ?? newest((m) => m.type === "fx") ?? newest((m) => m.type === "deck"))?.id;
+}
+
+/**
+ * A saved desk, checked: against SETUP_SCHEMA, then what a schema cannot say: each id once (refused at once, before its flow is
+ * walked) and the one its kind and deck give (idOf: so one letter is one deck), a part of a strip whose deck is on the desk,
+ * every control one its kind has with a value it can take (takes), and that the desk is whole (problemsOf: one master, inputs
+ * on the desk, each sound taken once and none by itself, the order of the sound). Every walk of the flow ends on any desk a
+ * file may hold (endOf, removeModule: a sound that reaches itself ends it). Every control the file leaves out takes its kind's default, and a module the file does not say
+ * is off is on, so the desk loads the same over any desk (Rig.load with `take`). What this app cannot run is left out, newest
+ * first, the flow closed around it (removeModule), each with why in words (`dropped`): a kind this version does not know,
+ * then whatever goes past the limits of this device (`limits`, device.js's engineLimits; overLimit, decks first). The rest
+ * must still be whole: a desk with a gap is refused, never loaded. Gives the setup (the free desk's, its level 0; `level` is
+ * the level the file names), or the problems in words.
  * @param {unknown} value
  * @param {Record<string, number>} limits
- * @returns {{ setup: Setup } | { error: string }}
+ * @returns {{ setup: Setup, dropped: { id: string, why: string }[], level?: number } | { error: string }}
  */
 export function fromSaved(value, limits) {
-  const say = (/** @type {string[]} */ problems) => ({ error: `This desk cannot be loaded: ${[...new Set(problems)].slice(0, 3).join("; ")}.` });
+  const say = (/** @type {string[]} */ problems) => ({ error: t("desk.cannot", { why: joined([...new Set(problems)].slice(0, 3), "kit.problems") }) });
   const problems = check(SETUP_SCHEMA, value);
   if (problems.length) return say(problems);
-  const { name, modules } = /** @type {{ name: string, modules: Spec[] }} */ (value);
+  const { name, level, modules } = /** @type {{ name: string, level?: number, modules: Spec[] }} */ (value);
+  // one id names one module: a desk that names one twice is refused before anything walks its flow
+  const twice = modules.find((m, i) => modules.findIndex((x) => x.id === m.id) !== i);
+  if (twice) return say([t("desk.same.name", { module: moduleWords(twice.id) })]);
   const bad = [];
-  const ids = new Set();
+  /** @type {{ id: string, why: string }[]} */
+  const dropped = [];
   for (const m of modules) {
-    if (!(m.type in KINDS)) bad.push(`it holds a kind of module this version does not know ("${m.type}")`);
-    else if (numberOf(m.id) < 1 || m.id !== idOf(m.type, { deck: m.deck, n: numberOf(m.id) })) bad.push(`the name "${m.id}" does not fit its kind (${m.type}${m.deck ? `, deck ${m.deck}` : ""})`);
-    else if (STRIP_KINDS.includes(m.type) && !modules.some((x) => x.id === `deck:${m.deck}`)) bad.push(`"${m.id}" is part of the strip of deck ${m.deck}, which is not on the desk`);
-    if (ids.has(m.id)) bad.push(`two modules are called "${m.id}"`);
-    ids.add(m.id);
+    if (!Object.hasOwn(KINDS, m.type)) {
+      dropped.push({ id: m.id, why: t("share.dropped.unknown", { kind: kindWords(m.type) }) });
+      continue;
+    }
+    if (numberOf(m.id) < 1 || m.id !== idOf(m.type, { deck: m.deck, n: numberOf(m.id) })) bad.push(t("desk.name", { id: m.id, module: m.deck ? t("kit.module.named", { name: kindWords(m.type), which: m.deck }) : kindWords(m.type) }));
+    else if (STRIP_KINDS.includes(m.type) && !modules.some((x) => x.id === `deck:${m.deck}`)) bad.push(t("desk.strip.no.deck", { module: moduleWords(m.id), deck: String(m.deck) }));
     const defaults = kindOf(m.type)?.controls ?? {};
     for (const [control, v] of Object.entries(m.controls ?? {})) {
-      if (!(control in defaults) || DEVICE_CONTROLS.has(control)) bad.push(`"${m.id}" has a control this version does not know ("${control}")`);
-      else if (!takes(control, v, defaults[control])) bad.push(`"${m.id}" holds a value its ${control} cannot take`);
+      if (!Object.hasOwn(defaults, control) || DEVICE_CONTROLS.has(control)) bad.push(t("desk.unknown.control", { module: moduleWords(m.id), control: controlWords(m.type, control) }));
+      else if (!takes(control, v, defaults[control])) bad.push(t("desk.bad.value", { module: moduleWords(m.id), control: controlWords(m.type, control) }));
     }
   }
-  const decks = modules.filter((m) => m.type === "deck").length;
-  if (decks > limits.decks) bad.push(`it has ${decks} decks, and this device holds ${limits.decks}`);
-  // the one order of the sound (arrange): a whole desk saved in another order loads
+  // every control the file leaves out takes its kind's default (the device's own controls stay the device's), and every module
+  // it does not switch off is on
+  const filled = modules.map((m) => {
+    const defaults = Object.entries(kindOf(m.type)?.controls ?? {}).filter(([k]) => !DEVICE_CONTROLS.has(k));
+    return { ...m, on: m.on ?? true, controls: { ...structuredClone(Object.fromEntries(defaults)), ...structuredClone(m.controls ?? {}) } };
+  });
+  if (bad.length) return say([...bad, ...problemsOf({ modules: filled })]);
   /** @type {Setup} */
-  const setup = { ...FREE, name, modules: arrange(modules) ?? modules };
-  bad.push(...problemsOf(setup));
-  if (!bad.length) {
-    const over = overLimit(blocksNeeded(setup), limits);
-    if (over) bad.push(`it needs more of the sound engine than this device holds (${over.need} ${over.limit}, it holds ${over.held})`);
+  let setup = { ...FREE, name, modules: arrange(filled) ?? filled };
+  /** The setup without `id` (the flow closed around it), or null where the rest cannot be put in the order of the sound. @param {string} id */
+  const without = (id) => {
+    const next = removeModule(setup, id);
+    return next?.modules ? next : null;
+  };
+  for (const { id } of [...dropped]) {
+    const next = without(id);
+    if (!next) return say(problemsOf(setup).length ? problemsOf(setup) : [t("desk.circle")]);
+    setup = next;
   }
-  return bad.length ? say(bad) : { setup };
+  bad.push(...problemsOf(setup));
+  if (bad.length) return say(bad);
+  // what goes past this device's limits leaves, newest first, until the rest fits
+  for (let over = overLimit(blocksNeeded(setup), limits, "decks"); over; over = overLimit(blocksNeeded(setup), limits, "decks")) {
+    const words = limitWords(over);
+    const id = newestFor(setup.modules, over.limit);
+    const next = id ? without(id) : null;
+    if (!next) return say([words ? t("desk.needs", words) : t("desk.needs.engine")]);
+    const why = words ? t("limit.holds", { what: words.held }) : t("limit.engine");
+    for (const m of setup.modules) if (!next.modules.some((x) => x.id === m.id)) dropped.push({ id: m.id, why });
+    setup = next;
+  }
+  // a rest with a gap in it is refused: a broken desk is worse than none
+  const gaps = problemsOf(setup);
+  if (gaps.length) return { error: t("share.rest.broken", { why: joined(gaps.slice(0, 3), "kit.problems") }) };
+  return { setup, dropped, ...(level && { level }) };
+}
+
+/** A module's place on a desk, all but its power and controls: two desks with the same places are the same desk. @param {Spec} m */
+const placeOf = (m) => JSON.stringify([m.type, m.deck ?? null, m.form ?? null, [...inputsOf(m)].sort(), m.left ?? null, m.right ?? null, !!m.phones]);
+
+/**
+ * The level a read desk (fromSaved) opens at: the level it names, where this device holds that level (`held`, levelsHeld) and
+ * the desk has exactly that level's modules in their places; else 0, Free, where it becomes the person's own desk.
+ * @param {{ use: Setup, level?: number }} read @param {number[]} held
+ */
+export function openingLevel({ use, level }, held) {
+  if (!level || !held.includes(level)) return 0;
+  const want = new Map(setupOf(level).modules.map((m) => [m.id, placeOf(m)]));
+  return use.modules.length === want.size && use.modules.every((m) => want.get(m.id) === placeOf(m)) ? level : 0;
 }

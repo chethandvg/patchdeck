@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
 // The hardware controller in the browsers (the part "controller" of run.mjs), on level 6's desk with the
-// controller module (its own lane does not assemble level 7), with the stand-in MIDI device of
+// controller module (level 7 itself is checked by the part "rig7"), with the stand-in MIDI device of
 // tests/stand-in-midi.mjs in the page: there is no controller on this laptop.
 // Chromium and Firefox, with two analysed tracks of known tempo on the decks and the sound started:
 //   same    twenty screen controls (six sliders at their ends and middle, keys, a held Nudge, two choices,
@@ -149,10 +149,17 @@ async function importMapping(page, h, file = MAPPING) {
 
 /** Every row of the mapped list as it reads: [hardware control, screen control]. */
 const rows = (page) => page.$$eval('dj-controller .pdc-row', (els) => els.map((li) => [li.querySelector('.pdc-from').textContent, li.querySelector('.pdc-to').textContent]));
+// --- states the page is waited for, as the runner's soon() takes them ---
+/** The mapped list has this many rows. */
+const LISTED = (n) => document.querySelectorAll('dj-controller .pdc-row').length === n;
+/** The module's status begins with these words. */
+const STATUS = (words) => document.querySelector('dj-controller [name="status"]').textContent.startsWith(words);
+/** The rig and the screen control both hold this value (to a step of a 7-bit control's place). */
+const HOLDS = ([id, part, value]) => { const at = window.patchdeck.rig.get(id).controls[part]; return Math.abs(at - value) <= 0.002 && document.querySelector(`[module="${id}"]`).parts[part].value === at; };
 const statusOf = (page) => page.locator('dj-controller [name="status"]').textContent();
 
 export async function controllerRun(name, type, launch, h) {
-  const { check, sleep, until } = h;
+  const { check, sleep, soon, drawn, sizeTo, until, STANDS, waitOn } = h;
   const browser = await type.launch(launch);
   if (name === 'webkit') return noMidi(name, browser, h).finally(() => browser.close());
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
@@ -160,7 +167,7 @@ export async function controllerRun(name, type, launch, h) {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  const settle = () => sleep(name === 'firefox' ? 450 : 250); // a few frames: the desk's controls follow the rig once a frame
+  const settle = () => sleep(name === 'firefox' ? 450 : 250); // a window: every change and message the control just worked makes, also a late one
   try {
     await openDesk(page, h, { tracks: true });
     await until(page, () => !!window.patchdeck.control.ports?.input, null, 10000);
@@ -183,7 +190,7 @@ export async function controllerRun(name, type, launch, h) {
         const screen = await taken(page);
         const shown = await valueOf(page, id, part);
         await page.evaluate(([i, p, v]) => document.querySelector(`[module="${i}"]`).parts[p].set(v), [id, part, start]); // back, by the same path
-        await settle();
+        await drawn(page);
         await taken(page);
         await send(page, ...ccs(n, catchAt, { top: 127, bottom: 0, middle: 64 }[point]));
         await settle();
@@ -207,7 +214,7 @@ export async function controllerRun(name, type, launch, h) {
         else if (hand === 'end') await page.keyboard.press('End');
         else {
           await page.keyboard.down(cell !== undefined ? 'Space' : 'Enter');
-          await sleep(300);
+          await sleep(300); // the key is held this long
           await page.keyboard.up(cell !== undefined ? 'Space' : 'Enter');
         }
         await page.evaluate(() => document.activeElement?.blur());
@@ -215,13 +222,14 @@ export async function controllerRun(name, type, launch, h) {
       /** The mapped hardware control. */
       const byController = async () => {
         await send(page, ...(from.kind === 'note' ? [[0x90, from.number, 100]] : ccs(from.number, 127)));
-        if (hand === 'hold') await sleep(300);
+        if (hand === 'hold') await sleep(300); // the key is held this long
         if (from.kind === 'note') await send(page, [0x80, from.number, 0]);
       };
-      /** What it changed, once it has landed (Sync answers later). */
+      const synced = async () => part === 'sync' && until(page, () => window.patchdeck.rig.get('deck:B').controls.sync, null, 5000).catch(() => {}); // Sync answers later
+      /** What it changed, once it has landed. */
       const heard = async () => {
         await settle();
-        if (part === 'sync') await until(page, () => window.patchdeck.rig.get('deck:B').controls.sync, null, 5000).catch(() => {});
+        await synced();
         await settle();
         return taken(page);
       };
@@ -244,10 +252,13 @@ export async function controllerRun(name, type, launch, h) {
             p.sound.push(m);
           }
         }, [id, before]);
-        await heard();
+        await soon(page, ([i, beat]) => { const m = window.patchdeck.rig.get(i); const s = window.patchdeck.sound; return !m.deck || Math.abs(m.deck.beatAt(s.engine.reading(s.made.get(i).blocks[0]).position) - beat) < 1e-3; }, [id, before.beat], 500); // a deck's place is back in the engine too
+        await drawn(page);
+        await taken(page); // what went back is not what is compared
       };
       await byHand();
-      await heard();
+      await synced();
+      await drawn(page);
       await back();
       await byHand();
       const screen = await heard();
@@ -325,7 +336,7 @@ export async function controllerRun(name, type, launch, h) {
     const base = await rate();
     await page.focus('[module="deck:A"] [name="faster"] button');
     await page.keyboard.down('Enter');
-    await sleep(200);
+    await sleep(200); // the nudge is held this long
     const nudged = await rate();
     await page.keyboard.up('Enter');
     await page.evaluate(() => document.activeElement?.blur());
@@ -362,26 +373,25 @@ export async function controllerRun(name, type, launch, h) {
     check(name, `controller: the jog on a playing deck bends it as holding Nudge does (4 %), and it comes back to exactly its speed within 150 ms of the last tick (the jog lets go ${JOG_QUIET_MS} ms after it; less how late the page ran its timers then)`, jog.during === nudged && nudged !== base && jog.back === base && own <= 150, `speed ${base}, Nudge held ${nudged}, jog ${jog.during}, back to ${jog.back} after ${jog.after.toFixed(1)} ms; the page's timer for that moment ran ${jog.late.toFixed(1)} ms late, so the jog's own ${own.toFixed(1)} ms`);
     await page.click('dj-deck[module="deck:A"] dj-button[name="play"] button');
     await until(page, () => !window.patchdeck.rig.get('deck:A').deck.playing);
-    await sleep(500);
+    await soon(page, STANDS, waitOn('deck:A'), 500);
+    await drawn(page);
     const b0 = await page.evaluate(() => window.patchdeck.rig.get('deck:A').deck.beat);
     await page.evaluate(() => { for (let i = 0; i < 128; i++) window.standInMidi.send([0xb0, 16, 1]); });
-    await sleep(700);
+    await sleep(700); // a window: the turn's moves land, and nothing moves the place after them
     const b1 = await page.evaluate(() => window.patchdeck.rig.get('deck:A').deck.beat);
     check(name, 'controller: the jog on a paused deck: 128 ticks (one turn) move the place 4 beats (within 0.001)', Math.abs(b1 - b0 - 4) <= 0.001, `${b0.toFixed(4)} -> ${b1.toFixed(4)} (${(b1 - b0).toFixed(5)} beats)`);
 
     // --- layout, with the analysed tracks on the decks; the keyboard walk ---
     for (const [w, ht] of SIZES) {
-      await page.setViewportSize({ width: w, height: ht });
-      await sleep(600);
+      await sizeTo(page, w, ht);
       const m = await h.layoutNow(page);
       const t = await h.smallTargets(page, 'dj-controller');
       const mine = m.keys.out.filter((o) => o.startsWith('controller:'));
       const crowd = await h.crowdedNumbers(page, 'dj-controller');
-      await page.locator('dj-controller').screenshot({ path: `${h.SHOTS}/${name}-controller-${w}x${ht}.png` });
+      await h.shot(page.locator('dj-controller'), `${name}-controller-${w}x${ht}`);
       check(name, `controller at ${w} by ${ht} (${m.form} form): no sideways scroll, no target under ${t.min} px, no key over another, nothing past the frame, no crowded numbers`, m.sw <= m.cw && t.small.length === 0 && mine.length === 0 && crowd.close.length === 0, [`${m.sw} / ${m.cw}`, ...t.small, ...mine, ...crowd.close].join('; ') + `; ${t.n} targets`);
     }
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await sleep(300);
+    await sizeTo(page, 1280, 800);
     const stops = await h.keyboardWalk(page, 400);
     const at = stops.filter((s) => s.where === 'controller');
     const bad = at.filter((s) => !s.ring || !s.shown).map((s) => s.id);
@@ -396,7 +406,7 @@ export async function controllerRun(name, type, launch, h) {
     await h.ready(page);
     await page.evaluate((setup) => window.patchdeck.useSetup(setup, 6), DESK);
     await until(page, (n) => window.patchdeck.control.binds.length === n, BINDS.length, 10000).catch(() => {});
-    await sleep(300);
+    await soon(page, LISTED, BINDS.length, 300);
     const after = await rows(page);
     check(name, 'controller: the mapping is kept on the device: after a reload it is there, row for row, connected without a question', JSON.stringify(after) === JSON.stringify(before) && after.length === BINDS.length, `${after.length} rows`);
     const [download] = await Promise.all([page.waitForEvent('download'), page.click('dj-controller dj-button[name="export"] button')]);
@@ -410,16 +420,16 @@ export async function controllerRun(name, type, launch, h) {
     await until(other, () => !!window.patchdeck.control.ports?.input, null, 10000);
     await other.setInputFiles('dj-controller input[name="file"]', { name: 'mine.json', mimeType: 'application/json', buffer: Buffer.from(exported) });
     await until(other, (n) => window.patchdeck.control.binds.length === n, BINDS.length, 5000).catch(() => {});
-    await sleep(300);
+    await soon(other, LISTED, BINDS.length, 300);
     const imported = await rows(other);
     await send(other, ...ccs(4, 64, 100));
-    await sleep(400);
+    await soon(other, HOLDS, ['cross', 'value', abs7(100)], 400);
     const crossed = await valueOf(other, 'cross', 'value');
     check(name, 'controller: imported into a fresh browser, the same rows, and a mapped control works there', JSON.stringify(imported) === JSON.stringify(before) && crossed.rig === crossed.el && Math.abs(crossed.rig - abs7(100)) <= 0.002, `${imported.length} rows; crossfader at ${crossed.rig}`);
     // a broken file is refused with words; over a mapping it asks Replace or Keep mine
     const broken = { ...MAPPING, binds: [{ ...BINDS[0], from: { kind: 'cc', channel: 17, number: 1 } }] };
     await other.setInputFiles('dj-controller input[name="file"]', { name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(broken)) });
-    await sleep(300);
+    await soon(other, () => /^The file was not imported/.test(document.querySelector('dj-controller [name="status"]').textContent), null, 300);
     const refused = await statusOf(other);
     check(name, 'controller: a broken mapping file is refused with its problem in words, and nothing changes', /^The file was not imported: binds\[0\]\.from\.channel is 17: the most is 16/.test(refused) && (await rows(other)).length === BINDS.length, refused);
     const one = mappingOf([BINDS[0]], { name: 'One' });
@@ -432,22 +442,22 @@ export async function controllerRun(name, type, launch, h) {
     const kept = (await rows(other)).length;
     await offer();
     await other.click('dj-controller dj-button[name="replace"] button');
-    await sleep(200);
+    await soon(other, LISTED, 1, 200);
     check(name, 'controller: a file over a mapping asks first: Keep mine keeps it, Replace takes the file\'s', kept === BINDS.length && (await rows(other)).length === 1, `kept ${kept} rows, then ${(await rows(other)).length}`);
     await fresh.close();
 
     // --- unplug and plug again ---
     await until(page, () => !!window.patchdeck.control.ports?.input, null, 10000);
     await page.evaluate(() => window.standInMidi.plug(false));
-    await sleep(200);
+    await soon(page, STATUS, MIDI_WORDS.unplugged('Stand-in controller'), 200);
     const out = await statusOf(page);
     await page.evaluate(() => window.standInMidi.plug(true));
-    await sleep(200);
+    await soon(page, STATUS, MIDI_WORDS.connected('Stand-in controller'), 200);
     const back = await statusOf(page);
     await page.evaluate(() => document.querySelector('[module="cross"]').parts.value.set(0.5));
-    await sleep(300);
+    await drawn(page);
     await send(page, ...ccs(4, 64, 20));
-    await sleep(400);
+    await soon(page, HOLDS, ['cross', 'value', abs7(20)], 400);
     const works = await valueOf(page, 'cross', 'value');
     check(name, 'controller: unplugged, the module says so; plugged in again, it is connected and its mapping works again', out === MIDI_WORDS.unplugged('Stand-in controller') && back.startsWith(MIDI_WORDS.connected('Stand-in controller')) && Math.abs(works.rig - abs7(20)) <= 0.002, `${out} / ${back} / crossfader ${works.rig}`);
 
@@ -456,7 +466,6 @@ export async function controllerRun(name, type, launch, h) {
     await mapGuess(name, page, h);
   } catch (err) {
     check(name, 'the controller run finished', false, err.stack?.split('\n').slice(0, 3).join(' | '));
-    await page.screenshot({ path: `${h.SHOTS}/${name}-controller-failure.png` }).catch(() => {});
   }
   check(name, 'no script errors (controller run)', errors.length === 0, errors.join(' | '));
   await context.close();
@@ -467,7 +476,7 @@ export async function controllerRun(name, type, launch, h) {
 
 /** Map mode's guesses: a knob turned two notches from its centre detent; a 14-bit pair in each order. */
 async function mapGuess(name, page, h) {
-  const { check, sleep, until } = h;
+  const { check, sleep, drawn, until } = h;
   /** Map on, a pick of a control of the desk (the mouse and keys paths are checked above), these messages, Map off: the bind made and the words. */
   const learn = async (id, part, messages) => {
     await page.evaluate(([i, p]) => { const c = window.patchdeck.control; c.map(true); c.pick(document.querySelector(`[module="${i}"]`).parts[p]); }, [id, part]);
@@ -484,7 +493,7 @@ async function mapGuess(name, page, h) {
   await setTo('ch:A', 'gain', 0.5);
   await page.evaluate(() => { const c = window.patchdeck.control; c.map(true); c.pick(document.querySelector('[module="ch:A"]').parts.gain); });
   await send(page, ...ccs(30, 65, 66));
-  await sleep(700);
+  await sleep(700); // a window: Map must not guess in it
   const unsure = await page.evaluate(() => ({ picked: !!window.patchdeck.control.picked, binds: window.patchdeck.control.binds.length, say: window.patchdeck.control.status }));
   await send(page, ...ccs(30, 67));
   await until(page, () => !window.patchdeck.control.picked, null, 3000).catch(() => {});
@@ -492,10 +501,10 @@ async function mapGuess(name, page, h) {
   await page.evaluate(() => window.patchdeck.control.map(false));
   check(name, 'controller: Map does not guess from two notches of a knob (CC 65, 66): it says so, keeps the pick and asks for one more turn', unsure.picked && /a little more/.test(unsure.say), JSON.stringify(unsure));
   await send(page, ...ccs(30, 67, 68, 69, 68, 67));
-  await sleep(300);
+  await sleep(300); // a window: the Gain must not jump in it
   const held = { ...(await valueOf(page, 'ch:A', 'gain')), say: await statusOf(page) };
   await send(page, ...ccs(30, 60));
-  await sleep(300);
+  await drawn(page);
   const passed = await valueOf(page, 'ch:A', 'gain');
   check(name, 'controller: Map reads a knob turned from its centre detent (CC 65, 66, then 67) as a knob, not an endless knob; turned on, the Gain waits for it (pickup) instead of jumping, and follows once it passes the screen\'s place', knob.bind?.from.number === 30 && !knob.bind.form && !/endless knob,/.test(knob.say) && held.rig === 0.5 && /waits for the controller/.test(held.say) && Math.abs(passed.rig - abs7(60)) <= 0.0025 && passed.rig === passed.el, JSON.stringify({ bind: knob.bind, say: knob.say, held, passed }));
   // a knob swept through its middle without sending 64 (61 63 66 68 70: its ticks as offset 64 would turn) is a knob
@@ -507,7 +516,7 @@ async function mapGuess(name, page, h) {
   /** The Tempo's changes in the rig while the controller sends these messages, from the middle. */
   const moves = async (messages) => {
     await page.evaluate(() => { window.patchdeck.rig.set('deck:A', 'sync', false); document.querySelector('[module="deck:A"]').parts.tempo.set(0.5); });
-    await sleep(300);
+    await drawn(page);
     return page.evaluate(async (list) => {
       const { rig } = window.patchdeck;
       const sets = [];
@@ -532,7 +541,7 @@ async function mapGuess(name, page, h) {
 
 /** A mapping imported before Connect (a first visit: MIDI not allowed yet), whose file names the controller otherwise; a file with binds that cannot work, and a control bound twice. */
 async function importFirst(name, browser, h) {
-  const { check, sleep, until } = h;
+  const { check, sleep, soon, until } = h;
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   await context.addInitScript(standIn({ permission: 'prompt' }));
   const page = await context.newPage();
@@ -540,17 +549,17 @@ async function importFirst(name, browser, h) {
   page.on('pageerror', (e) => errors.push(e.message));
   try {
     await openDesk(page, h);
-    await sleep(300);
+    await sleep(300); // a window: nothing may connect by itself in it
     const before = await page.evaluate(() => !!window.patchdeck.control.ports);
     const elsewhere = mappingOf([{ from: cc(4), to: { module: 'cross', part: 'value' } }, { from: note(52), to: { module: 'deck:A', part: 'play' } }], { name: 'Elsewhere', port: 'Stand-in controller MIDI 1' });
     await importMapping(page, h, elsewhere);
     await page.click('dj-controller dj-button[name="connect"] button');
     await until(page, () => !!window.patchdeck.control.ports?.input, null, 10000);
-    await sleep(300);
+    await sleep(300); // the mapping is kept on the device under the controller's name
     const now = await page.evaluate(async () => { const c = window.patchdeck.control; return { port: c.port, binds: c.binds.length, kept: (await c.store.get('settings', `mapping:${c.port}`))?.binds.length ?? 0, say: c.status }; });
     const rowsNow = (await rows(page)).length;
     await send(page, ...ccs(4, 64, 100));
-    await sleep(400);
+    await soon(page, HOLDS, ['cross', 'value', abs7(100)], 400);
     const crossed = await valueOf(page, 'cross', 'value');
     check(name, 'controller: a mapping imported before Connect, whose file names the controller otherwise, is the connected controller\'s: listed, kept on the device under its name, and working', !before && now.port === 'Stand-in controller' && now.binds === 2 && rowsNow === 2 && now.kept === 2 && /imported mapping/.test(now.say) && crossed.rig === crossed.el && Math.abs(crossed.rig - abs7(100)) <= 0.002, `${JSON.stringify(now)}; ${rowsNow} rows; crossfader ${crossed.rig}`);
     // a key on a slider cannot work; a control bound twice keeps its last bind, as Map does
@@ -559,7 +568,7 @@ async function importFirst(name, browser, h) {
     // over a mapping it asks first (where the first file was lost, nothing is asked: the check above says so)
     await until(page, () => !document.querySelector('dj-controller [name="ask"]').hidden || window.patchdeck.control.status.startsWith('Imported “Odd”'), null, 5000);
     if (await page.evaluate(() => !document.querySelector('dj-controller [name="ask"]').hidden)) await page.click('dj-controller dj-button[name="replace"] button');
-    await sleep(300);
+    await sleep(300); // a window: the binds that came in, and no others
     const said = await statusOf(page);
     const binds = await page.evaluate(() => window.patchdeck.control.binds.map((b) => `${b.from.kind} ${b.from.number} ${b.to.module} ${b.to.part}`));
     check(name, 'controller: an imported file\'s bind that cannot work is said (a key on a slider), and a hardware control the file binds twice keeps its last bind, said too', JSON.stringify(binds) === JSON.stringify(['note 60 ch:A gain', 'cc 5 ch:A level']) && /1 bind was left out: the file binds the same hardware control again/.test(said) && /1 cannot work and does nothing: Note 60, channel 1 to [^;.]*Gain/.test(said), `${JSON.stringify(binds)}; ${said}`);
@@ -572,7 +581,7 @@ async function importFirst(name, browser, h) {
 
 /** Map mode by keys alone: Map on, a pick, a control change joined, Escape, Remove; no pointer event. */
 async function mapByKeys(name, page, h) {
-  const { check, sleep, until } = h;
+  const { check, soon, until } = h;
   await page.evaluate(() => { window.pointers = 0; addEventListener('pointerdown', () => (window.pointers += 1), true); });
   const active = () => page.evaluate(() => { const a = document.activeElement; const m = a?.closest('[module]'); const c = a?.closest('[name]'); return { module: m?.getAttribute('module') ?? '', name: c?.getAttribute('name') ?? '', tag: a?.localName ?? '', remove: a?.dataset?.remove ?? '' }; });
   const tabTo = async (fit, back = false, most = 200) => {
@@ -613,7 +622,7 @@ async function mapByKeys(name, page, h) {
   const n0 = await page.evaluate(() => window.patchdeck.control.binds.length);
   await tabTo((a) => a.remove === String(n0 - 1), false, 400); // the Remove key of the row just made
   await page.keyboard.press('Enter');
-  await sleep(200);
+  await soon(page, (n) => window.patchdeck.control.binds.length === n, n0 - 1, 200);
   const n1 = await page.evaluate(() => window.patchdeck.control.binds.length);
   const pointers = await page.evaluate(() => window.pointers);
   check(name, 'controller: Map mode by keys alone: Tab and Space turn Map on, Escape ends it with the focus on the Map key and with nothing focused, Shift+Tab and Enter pick a slider, a control change is joined to it, Escape ends Map, Tab and Enter on Remove remove it; no pointer event', !escOnKey.mapping && !escOnKey.pressed && !escNowhere.mapping && !escNowhere.pressed && asked === `Now move a control on the controller for ${label}. Escape ends Map.` && JSON.stringify(words) === JSON.stringify(['CC 21, channel 1', label]) && value1.rig === value0.rig && ended && n1 === n0 - 1 && pointers === 0, `Escape on the Map key ${JSON.stringify(escOnKey)}, with nothing focused ${JSON.stringify(escNowhere)} | ${asked} | row ${JSON.stringify(words)} | ${n0} -> ${n1} binds | ${pointers} pointer events`);
@@ -621,7 +630,7 @@ async function mapByKeys(name, page, h) {
 
 /** Map mode by the mouse: a click picks without moving the control; a key on the controller is refused for a slider, with words; a fader is joined. */
 async function mapByMouse(name, page, h) {
-  const { check, sleep, until } = h;
+  const { check, sleep, soon, until } = h;
   await page.click('dj-controller dj-button[name="map"] button');
   await until(page, () => window.patchdeck.control.mapping);
   const body = page.locator('[module="eq:A"] [name="high"] .dj-c-body');
@@ -632,7 +641,7 @@ async function mapByMouse(name, page, h) {
   const v1 = await valueOf(page, 'eq:A', 'high');
   const picked = await page.evaluate(() => window.patchdeck.control.picked?.words ?? '');
   await send(page, [0x90, 60, 100]);
-  await sleep(100);
+  await soon(page, STATUS, 'A key or a pad cannot move a slider', 100);
   const refused = await statusOf(page);
   await send(page, ...ccs(22, 30, 34, 38));
   await until(page, () => !window.patchdeck.control.picked, null, 3000).catch(() => {});
@@ -646,7 +655,7 @@ async function mapByMouse(name, page, h) {
   await until(page, () => !window.patchdeck.control.mapping, null, 3000).catch(() => {});
   const ended = { mapping: await page.evaluate(() => window.patchdeck.control.mapping), say: await statusOf(page) };
   await page.click('dj-controller dj-button[name="map"] button');
-  await sleep(200);
+  await sleep(200); // a window: Map must not start in it
   const again = await page.evaluate(() => ({ mapping: window.patchdeck.control.mapping, pressed: document.querySelector('dj-controller dj-button[name="map"]').pressed }));
   await page.evaluate(() => document.getElementById('desk').toggleAttribute('data-dj-edit', false));
   check(name, 'controller: edit mode wins: when the desk shows edit mode, Map ends and says why, and Map does not start while it lasts', !ended.mapping && /^Edit mode is on/.test(ended.say) && !again.mapping && !again.pressed, `${JSON.stringify(ended)} / ${JSON.stringify(again)}`);
@@ -671,7 +680,7 @@ async function mapByFinger(name, browser, h) {
     await until(page, () => window.patchdeck.control.mapping);
     const v0 = await valueOf(page, 'cross', 'value');
     await tap(page.locator('[module="cross"] [name="value"] .dj-c-body'), 0.85);
-    await sleep(450);
+    await sleep(450); // a tap on a scale is told after 350 ms: nothing may come
     const v1 = await valueOf(page, 'cross', 'value');
     const picked = await page.evaluate(() => window.patchdeck.control.picked?.words ?? '');
     await send(page, ...ccs(23, 60, 62, 64));
@@ -686,14 +695,14 @@ async function mapByFinger(name, browser, h) {
 
 /** A browser without Web MIDI (WebKit, as Safari): the words say so, Connect and Map are not offered; the module's layout. */
 async function noMidi(name, browser, h) {
-  const { check, sleep } = h;
+  const { check, drawn, sizeTo } = h;
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   try {
     await openDesk(page, h);
-    await sleep(300);
+    await drawn(page);
     const shown = await page.evaluate(() => {
       const q = (s) => document.querySelector(`dj-controller ${s}`);
       const offered = Object.fromEntries(['connect', 'map', 'export', 'import'].map((k) => [k, !q(`dj-button[name="${k}"]`).hidden]));
@@ -701,8 +710,7 @@ async function noMidi(name, browser, h) {
     });
     check(name, 'controller: no Web MIDI here: the module says so in words and in its caption, and offers no Connect, Map, Export, Import or list', shown.status === MIDI_WORDS.none && !shown.connect && !shown.map && !shown.export && !shown.import && !shown.list && /in a browser with Web MIDI/.test(shown.caption) && !/^Connect/.test(shown.caption) && shown.midi === false, JSON.stringify(shown));
     for (const [w, ht] of [[390, 844], [1280, 800]]) {
-      await page.setViewportSize({ width: w, height: ht });
-      await sleep(500);
+      await sizeTo(page, w, ht);
       const m = await h.layoutNow(page);
       const t = await h.smallTargets(page, 'dj-controller');
       const mine = m.keys.out.filter((o) => o.startsWith('controller:'));

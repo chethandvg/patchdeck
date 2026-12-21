@@ -18,10 +18,11 @@
 
 import { DjModule, announce, bandOf, clamp, clock, decibels, hzAt, levelOf, say, shade, surface, tone } from "@chethandvg/design-system";
 import { CUTS, eqPass, filterPass } from "../response.js";
+import { att, esc, t, words } from "../text.js";
 import "./strip.css";
 
 const SILENT = Object.freeze({ low: 0, mid: 0, high: 0 });
-const LABEL = Object.freeze({ high: "High", mid: "Mid", low: "Low" });
+const LABEL = words({ high: "eq.high", mid: "eq.mid", low: "eq.low" });
 const ORDER = ["high", "mid", "low"]; // top to bottom, as on a mixer
 /** Seconds between two spoken "clips" warnings of one channel. */
 const CLIP_SAY = 6;
@@ -42,7 +43,7 @@ class PdPass extends HTMLElement {
     if (this.sf) return;
     this.innerHTML = "<canvas></canvas>";
     this.setAttribute("role", "img");
-    this.setAttribute("aria-label", this.getAttribute("label") ?? "What passes, from low to high");
+    this.setAttribute("aria-label", this.getAttribute("label") ?? "");
     this.sf = surface(this.querySelector("canvas"));
     this.levels = new Float32Array(SLOTS);
     this.line = new Float32Array(SLOTS + 1);
@@ -104,14 +105,14 @@ class PdPass extends HTMLElement {
 if (!customElements.get("pd-pass")) customElements.define("pd-pass", PdPass);
 
 class DjEq extends DjModule {
-  static label = "EQ";
-  static caption = "Each band's light is what passes. Turn Low down, or cut it, before the next track's bass comes in.";
+  static label = t("eq.name");
+  static caption = t("eq.caption");
   static ports = "in:top out:bottom";
 
   build() {
     const row = (/** @type {string} */ band) =>
-      `<div class="eq-row"><dj-knob name="${band}" label="${LABEL[band]}" scale="gain" bands="${band}" detent></dj-knob><dj-button name="cut-${band}" label="Cut" aria="Cut ${LABEL[band]}" toggle lamp></dj-button></div>`;
-    return `<div class="eq">${ORDER.map(row).join("")}<pd-pass name="pass" label="What the EQ lets through, from low to high"></pd-pass>${this.caption}</div>`;
+      `<div class="eq-row"><dj-knob name="${band}" label="${esc(LABEL[band])}" scale="gain" bands="${band}" detent></dj-knob><dj-button name="cut-${band}" ${att("label", "eq.cut")} ${att("aria", "eq.cut.band", { band: LABEL[band] })} toggle lamp></dj-button></div>`;
+    return `<div class="eq">${ORDER.map(row).join("")}<pd-pass name="pass" ${att("label", "eq.pass")}></pd-pass>${this.caption}</div>`;
   }
 
   wire(p) {
@@ -131,12 +132,12 @@ class DjEq extends DjModule {
 }
 
 class DjFilter extends DjModule {
-  static label = "Filter";
-  static caption = "In the middle the sound passes unchanged. Turn it down and the high colours go dark first; turn it up and the low ones do. Edge adds a peak where it cuts.";
+  static label = t("filter.name");
+  static caption = t("filter.caption");
   static ports = "in:top out:bottom";
 
   build() {
-    return `<div class="fl"><dj-knob class="fl-main" name="filter" label="Filter" scale="filter" bands="all" detent></dj-knob><pd-pass name="pass" label="What the filter lets through, from low to high"></pd-pass>${this.caption}<dj-knob class="fl-edge" name="edge" label="Edge" default="0.2"></dj-knob></div>`;
+    return `<div class="fl"><dj-knob class="fl-main" name="filter" ${att("label", "filter.name")} scale="filter" bands="all" detent></dj-knob><pd-pass name="pass" ${att("label", "filter.pass")}></pd-pass>${this.caption}<dj-knob class="fl-edge" name="edge" ${att("label", "filter.edge")} default="0.2"></dj-knob></div>`;
   }
 
   wire(p) {
@@ -154,8 +155,8 @@ class DjFilter extends DjModule {
 }
 
 class DjChannel extends DjModule {
-  static label = "Channel";
-  static caption = "Gain sets how hot the track comes in: its light is the sound after Gain, and Clip lights while that goes over full scale. Level is how much goes on to the crossfader. From level 5, Cue (phones) lets you hear this deck in the headphones before everyone does, whatever its Level.";
+  static label = t("channel.name");
+  static caption = t("channel.caption");
   static ports = "in:top out:bottom";
   #said = -Infinity;
 
@@ -167,9 +168,9 @@ class DjChannel extends DjModule {
   build() {
     const deck = this.state?.spec.deck ?? "";
     // "Cue (phones)": the deck's own Cue key sets its cue point; this one sends the deck to the headphones
-    const cue = this.state?.spec.phones ? `<dj-button class="ch-cue" name="cue" label="Cue (phones)" aria="Cue (phones): deck ${deck}, hear it in the headphones" toggle lamp></dj-button>` : "";
-    return `<div class="ch"><dj-knob name="gain" label="Gain" scale="gain" bands="all" detent></dj-knob>${cue}
-      <div class="ch-out"><dj-fader name="level" label="Level" scale="level" default="1"></dj-fader><dj-meter name="meter" label="${this.label} meter: low, mid and high band"></dj-meter></div>${this.caption}</div>`;
+    const cue = this.state?.spec.phones ? `<dj-button class="ch-cue" name="cue" ${att("label", "channel.cue")} ${att("aria", "channel.cue.how", { deck })} toggle lamp></dj-button>` : "";
+    return `<div class="ch"><dj-knob name="gain" ${att("label", "channel.gain")} scale="gain" bands="all" detent></dj-knob>${cue}
+      <div class="ch-out"><dj-fader name="level" ${att("label", "channel.level")} scale="level" default="1"></dj-fader><dj-meter name="meter" ${att("label", "channel.meter", { channel: this.label })}></dj-meter></div>${this.caption}</div>`;
   }
 
   wire(p) {
@@ -189,7 +190,7 @@ class DjChannel extends DjModule {
     p.meter.show(state.lit, dt, clips, state.rms ?? levelOf(state.lit));
     if (clips && clock.seconds - this.#said > CLIP_SAY) {
       this.#said = clock.seconds;
-      announce(`${this.label} clips: turn its Gain down`);
+      announce(t("channel.clips", { channel: this.label }));
     }
   }
 }

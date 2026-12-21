@@ -27,12 +27,15 @@
  */
 export const LONG_STRIPS = Object.freeze({ width: 3440, height: 1080 });
 /**
- * The narrowest page (CSS px) on which a laptop desk stands its two decks beside the mixer: 860 beside the
- * crossfader and the master (each deck keeps 200 px), 1240 beside the two channel strips (each deck keeps
- * about 300 px, which a level 4 deck's Tempo fader and keys need: at 200 px its scale's numbers ran into
- * one another and Sync lay under a Nudge key, measured).
+ * The narrowest page (CSS px) on which a laptop desk stands its two decks beside the mixer: 940 beside the
+ * crossfader and the master (each deck keeps 240 px: a deck's last row holds Match and Unload side by side, 96 px
+ * each, and Match's line under them; with tracks on both decks at level 2 that row ran past the deck's frame by 36 px
+ * at 860 px wide, 11 px at 910, 6 px at 920, 1 px at 930 and none from 940, Chromium, measured 21 Dec 2026 while a
+ * phone on its side, 915 by 412, was measured for the Rotate key), 1240 beside the two channel strips (each deck keeps
+ * about 300 px, which a level 4 deck's Tempo fader and keys need: at 200 px its scale's numbers ran into one another
+ * and Sync lay under a Nudge key, measured).
  */
-export const BESIDE = Object.freeze({ mixer: 860, strips: 1240 });
+export const BESIDE = Object.freeze({ mixer: 940, strips: 1240 });
 
 /**
  * A desk of three or four decks (DESIGN.md section 9: C, A, B, D, each over its strip), in CSS px: the least width of

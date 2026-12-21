@@ -5,12 +5,18 @@
 // nowhere else. The sound part (starting sound on a tap, the "playback" session, starting again,
 // the output delay, the memory per track, the loading chunks, the routes of the headphone cue) is
 // web-audio-kit's and is used as it is; this file adds what the app needs besides: reading files and
-// folders, keeping access to them, lasting storage, keeping the screen awake, the largest file a
-// device reads, and the headphone route the person chose for this device, with each route in words.
+// folders, keeping access to them, lasting storage and what the browser says of its room, keeping the
+// screen awake, the lock screen's controls, the largest file a device reads, the Library's copies, and
+// the headphone route the person chose for this device, with each route in words, and the ways to turn the desk to
+// landscape (the Rotate key) with the person's choice for this device.
+// What can only be asked inside a worker is in device-worker.js, its second part.
 // - A difference is found by checking what the browser can do, never by its name.
 // - Limits are values in one settings table (web-audio-kit's rows plus the app's columns): a result
 //   from a new device changes a value there, not code.
 
+import { say } from "@chethandvg/design-system/units.js";
+import { MIB } from "./room.js";
+import { num, t, words } from "./text.js";
 import { DEFAULT_ROUTE, ROUTES, SETTINGS, outputDelay, capabilities as soundCapabilities, deviceClass, engineLimits, samplesOf, settings as soundSettings } from "@chethandvg/web-audio-kit/device.js";
 
 export { DEFAULT_ROUTE, ROUTES, askOutputs, askPlayback, audioOutputs, connectRoute, deviceClass, engineLimits, loopBars, loopFrames, loopRoom, outputDelay, routesHere, setOutputOffset, startFromTap, watchSound } from "@chethandvg/web-audio-kit/device.js";
@@ -57,12 +63,16 @@ export { DEFAULT_ROUTE, ROUTES, askOutputs, askPlayback, audioOutputs, connectRo
  * engine's blocks, which the Add list of the free desk counts, free.js addable), beside keepKeyDecks; a second
  * number with the same meaning could disagree with them.
  * @typedef {object} DeskSettings
+ * @property {number} turnWaitMs How long the Rotate key waits, after the browser said it holds the screen in landscape (the
+ *   Screen Orientation lock in full screen), for the window to become wider than high; if it does not, the page turns the
+ *   desk itself. A phone turns its screen within about half a second (not measured here: no phone ran this); headless
+ *   Chromium says it holds landscape and never turns (measured). A guess until a phone is measured.
  * @property {number} warnShare The share of a block's time (128 frames: 2.67 ms at 48 kHz) the audio thread may take
  *   on average before the page warns, once, in words (tooBusy): above it, the slowest blocks of the desk could pass
  *   the whole block and be heard as a gap. It is at most 0.9 divided by the ratio of the slowest block to the mean on
  *   the heaviest desk a row allows (the fullest desk the Add list offers, four decks on Keep key and the looper at
  *   work), so it warns while that block still fits nine tenths of the block, on any device that is slower in the same
- *   proportion; tests/unit/desk.test.mjs checks it. The slowest block there is the one that comes back in every
+ *   proportion; tests/unit/time/desk-time.test.mjs checks it (npm run test:time, alone). The slowest block there is the one that comes back in every
  *   stretch (the median of the largest block of each tenth of the run): the single slowest block of a run in Node
  *   holds pauses of the system that no desk causes. Measured on the laptop (Node, 12 Dec 2026, 18 750 blocks): mean
  *   372.5 µs, the slowest block of a stretch 1062.0 µs, 2.85 times the mean, so at most 0.9 / 2.85 = 0.32; 0.2 leaves
@@ -74,8 +84,8 @@ export { DEFAULT_ROUTE, ROUTES, askOutputs, askPlayback, audioOutputs, connectRo
 
 /** @type {Readonly<Record<"standard" | "small", Readonly<DeskSettings>>>} */
 const DESK_COLUMNS = Object.freeze({
-  standard: Object.freeze({ warnShare: 0.2 }),
-  small: Object.freeze({ warnShare: 0.2 }),
+  standard: Object.freeze({ warnShare: 0.2, turnWaitMs: 1000 }),
+  small: Object.freeze({ warnShare: 0.2, turnWaitMs: 1000 }),
 });
 
 /**
@@ -100,7 +110,24 @@ const REC_COLUMNS = Object.freeze({
   small: Object.freeze({ recordFormat: "s16", recordPieceFrames: 32768, recordHeaderSeconds: 10, recordMarginMB: 64, smallTypes: Object.freeze(["audio/webm;codecs=opus", "audio/mp4;codecs=mp4a.40.2", "audio/ogg;codecs=opus"]), smallBitsPerSecond: 192000 }),
 });
 
-/** @typedef {import("@chethandvg/web-audio-kit/device.js").DeviceSettings & AppSettings & DeskSettings & RecSettings} Settings */
+/**
+ * The Library's columns of the settings table (0.6: music kept on the device, tracks.js).
+ * @typedef {object} LibSettings
+ * @property {number} libraryMarginMB A copy is kept only while this much room stays free for this site after it, and one
+ *   being written stops there: the room a take of the recorder needs is not given to copies. 2048 MiB is 1.55 h of an
+ *   exact take at 48 kHz (1318 MiB an hour) on the standard row; the small row's 512 MiB is 46 minutes of a 16-bit take
+ *   (659 MiB an hour; both computed). Guesses until a device with little storage is measured.
+ * @property {number} libraryPieceMB A copy is written in pieces of this size, each read from the file and written before
+ *   the next is read, so a large file is never held whole in memory, with the room left asked before each.
+ */
+
+/** @type {Readonly<Record<"standard" | "small", Readonly<LibSettings>>>} */
+const LIB_COLUMNS = Object.freeze({
+  standard: Object.freeze({ libraryMarginMB: 2048, libraryPieceMB: 8 }),
+  small: Object.freeze({ libraryMarginMB: 512, libraryPieceMB: 4 }),
+});
+
+/** @typedef {import("@chethandvg/web-audio-kit/device.js").DeviceSettings & AppSettings & DeskSettings & RecSettings & LibSettings} Settings */
 
 /** @type {Readonly<Record<"standard" | "small", Readonly<AppSettings>>>} */
 const APP_COLUMNS = Object.freeze({
@@ -110,8 +137,8 @@ const APP_COLUMNS = Object.freeze({
 
 /** The one settings table: one row per kind of device. @type {Readonly<Record<"standard" | "small", Readonly<Settings>>>} */
 export const TABLE = Object.freeze({
-  standard: Object.freeze({ ...SETTINGS.standard, ...APP_COLUMNS.standard, ...DESK_COLUMNS.standard, ...REC_COLUMNS.standard }),
-  small: Object.freeze({ ...SETTINGS.small, ...APP_COLUMNS.small, ...DESK_COLUMNS.small, ...REC_COLUMNS.small }),
+  standard: Object.freeze({ ...SETTINGS.standard, ...APP_COLUMNS.standard, ...DESK_COLUMNS.standard, ...REC_COLUMNS.standard, ...LIB_COLUMNS.standard }),
+  small: Object.freeze({ ...SETTINGS.small, ...APP_COLUMNS.small, ...DESK_COLUMNS.small, ...REC_COLUMNS.small, ...LIB_COLUMNS.small }),
 });
 
 /**
@@ -122,7 +149,28 @@ export const TABLE = Object.freeze({
  */
 export function deviceSettings(override = {}, where = {}) {
   const row = deviceClass(where.nav);
-  return /** @type {Settings} */ (soundSettings({ ...APP_COLUMNS[row], ...DESK_COLUMNS[row], ...REC_COLUMNS[row], ...override }, where));
+  return /** @type {Settings} */ (soundSettings({ ...APP_COLUMNS[row], ...DESK_COLUMNS[row], ...REC_COLUMNS[row], ...LIB_COLUMNS[row], ...override }, where));
+}
+
+/**
+ * Whether a worker can run a module (type "module"): the browser reads that option as it makes the worker, and an address
+ * that is no address then stops it before it starts, so nothing runs.
+ * @param {any} g The global object.
+ */
+function runsModules(g) {
+  if (typeof g.Worker !== "function") return false;
+  let reads = false;
+  try {
+    new g.Worker("blob://", {
+      get type() {
+        reads = true;
+        return "module";
+      },
+    }).terminate();
+  } catch {
+    // the address is refused, as meant
+  }
+  return reads;
 }
 
 /**
@@ -133,6 +181,9 @@ export function capabilities(g = globalThis) {
   const nav = g.navigator ?? {};
   const input = g.HTMLInputElement?.prototype ?? {};
   const item = g.DataTransferItem?.prototype ?? {};
+  const privateFiles = typeof nav.storage?.getDirectory === "function";
+  const moduleWorker = runsModules(g);
+  const touch = !!g.matchMedia?.("(any-pointer: coarse)").matches;
   return {
     ...soundCapabilities(g),
     /** Files picked with a handle that can be kept across visits. */
@@ -151,18 +202,28 @@ export function capabilities(g = globalThis) {
     serviceWorker: !!nav.serviceWorker,
     fingerprint: !!g.crypto?.subtle,
     /** A worker that runs a module: track analysis runs in one. */
-    moduleWorker: typeof g.Worker === "function",
+    moduleWorker,
     /** A decoder that needs no sound to start and decodes at a rate of our choice (the analysis's). */
     offlineDecoder: typeof g.OfflineAudioContext === "function",
     // --- the recorder and the visuals (level 7) ---
     /** The origin's private storage, where a take is written as it is recorded (a worker writes it; whether it can write a file as it grows, its probe says). */
-    privateFiles: typeof nav.storage?.getDirectory === "function",
+    privateFiles,
     /** The browser's own recorder, for the small file (not exact). */
     mediaRecorder: typeof g.MediaRecorder === "function",
     /** A take saved into a folder the person picks (otherwise it is downloaded). */
     folderSave: typeof g.showDirectoryPicker === "function",
     /** A picture over the whole screen. */
     fullscreen: !!g.document?.fullscreenEnabled,
+    // --- the Rotate key (0.6) ---
+    /**
+     * The browser can hold a screen that turns in landscape while the page is full screen (the Screen Orientation lock): full
+     * screen, the lock and a touch screen are all needed. A computer's own screen does not turn, though its browser may have
+     * the lock (Firefox refuses it with NotSupportedError; headless Chromium says it holds and the window stays as it was):
+     * a press there would show full screen and leave it again.
+     */
+    orientationLock: touch && !!g.document?.fullscreenEnabled && typeof g.screen?.orientation?.lock === "function",
+    /** A touch screen (any of the device's pointers is a finger): the Rotate key is offered there, whatever the window's shape. */
+    touchScreen: touch,
     /** A window placed on another screen (window management); otherwise a window the person drags there. */
     screens: typeof g.getScreenDetails === "function",
     /** Pages of this site that talk to each other (the second screen's picture). */
@@ -170,8 +231,36 @@ export function capabilities(g = globalThis) {
     // --- the hardware controller (level 7): Web MIDI, which a browser offers only to a secure page (https, or this machine) ---
     /** MIDI controllers in and out (Chrome, Edge and Firefox on a computer, Chrome on Android; not Safari, nor any browser on an iPhone). */
     midi: typeof nav.requestMIDIAccess === "function" && g.isSecureContext !== false,
+    // --- the Library (0.6) ---
+    /** Copies of the person's music kept in the origin's private storage, written by a worker (reader.js): the Library's stored tracks. */
+    keepCopies: privateFiles && moduleWorker,
+    // --- save and share (0.6) ---
+    /** A shared link packed with deflate-raw (the browser's CompressionStream), tried rather than looked up: some have the name and not the format. */
+    compress: tried(() => new g.CompressionStream("deflate-raw")),
+    /** A packed link unpacked (DecompressionStream with deflate-raw). */
+    decompress: tried(() => new g.DecompressionStream("deflate-raw")),
+    /** A QR code read by the device's camera: a page may ask for it only where it is secure (https, or this machine), and its frames are read in a module worker. */
+    camera: typeof nav.mediaDevices?.getUserMedia === "function" && g.isSecureContext !== false && moduleWorker,
+    /** A link put on the clipboard with Copy link; elsewhere the person copies it from its field. */
+    clipboard: typeof nav.clipboard?.writeText === "function",
   };
 }
+
+/** Whether `make` runs without throwing (a capability tried, not looked up by name). @param {() => unknown} make */
+const tried = (make) => {
+  try {
+    make();
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** The camera that faces away from the person, for reading a QR code; the page stops its tracks when it is done. @param {any} [nav] @returns {Promise<MediaStream>} */
+export const askCamera = (nav = globalThis.navigator) => nav.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+
+/** Puts a text on the clipboard (Copy link). @param {string} text @param {any} [nav] */
+export const copyText = (text, nav = globalThis.navigator) => nav.clipboard.writeText(text);
 
 /** The time of one block of the engine (128 frames) at `sampleRate`, in ms. @param {number} sampleRate */
 export const blockMs = (sampleRate) => (128 / sampleRate) * 1000;
@@ -184,7 +273,7 @@ export const blockMs = (sampleRate) => (128 / sampleRate) * 1000;
  */
 export function tooBusy(share, row) {
   if (!(share > row.warnShare)) return null;
-  return `The sound engine is using ${Math.round(share * 100)} % of its time on this device. Past about ${Math.round(row.warnShare * 100)} % its slowest moments can come too late and be heard as a gap: switch off or remove a module you are not using (Keep key on a deck costs the most).`;
+  return t("device.busy", { share: say.share(share), past: say.share(row.warnShare) });
 }
 
 /**
@@ -193,13 +282,6 @@ export function tooBusy(share, row) {
  * @param {any} [g]
  */
 export const smallType = (row, g = globalThis) => (typeof g.MediaRecorder?.isTypeSupported === "function" ? (row.smallTypes.find((t) => g.MediaRecorder.isTypeSupported(t)) ?? "") : "");
-
-/**
- * What a worker can do with the origin's private storage: write a file as it grows, with a handle that writes at a
- * place (FileSystemSyncAccessHandle; it exists in workers only). Run inside the recorder's worker (record.worker.js).
- * @param {any} [g] The worker's global object.
- */
-export const workerStore = (g = globalThis) => ({ syncFiles: typeof g.navigator?.storage?.getDirectory === "function" && typeof g.FileSystemFileHandle?.prototype?.createSyncAccessHandle === "function" });
 
 /** True when the browser's decoder and our engine can run here at all (an audio thread). */
 export const canPlay = (caps = capabilities()) => caps.audioContext && caps.audioWorklet;
@@ -276,11 +358,38 @@ export async function askLastingStorage(nav = globalThis.navigator) {
 }
 
 /**
+ * What the browser says of this site's storage now, never told by its name: whether it has promised to keep it
+ * ("granted": it deletes nothing to make room, and not after days without a visit), has not ("refused": not asked yet,
+ * or asked and not given) or cannot be asked ("absent"); and the bytes the site uses and may use (null where the
+ * browser does not say). It asks for nothing: askLastingStorage does.
+ * @param {any} [nav]
+ * @returns {Promise<{ lasting: "granted" | "refused" | "absent", usage: number | null, quota: number | null }>}
+ */
+export async function storageState(nav = globalThis.navigator) {
+  const storage = nav?.storage;
+  /** @type {"granted" | "refused" | "absent"} */
+  let lasting = "absent";
+  /** @type {{ usage?: number, quota?: number } | undefined} */
+  let estimate;
+  try {
+    if (typeof storage?.persist === "function" && typeof storage.persisted === "function") lasting = (await storage.persisted()) ? "granted" : "refused";
+  } catch {
+    // a browser that will not say has promised nothing
+  }
+  try {
+    estimate = await storage?.estimate?.();
+  } catch {
+    // no figures
+  }
+  return { lasting, usage: estimate?.usage ?? null, quota: estimate?.quota ?? null };
+}
+
+/**
  * Whether a file is small enough to read into memory here.
  * @param {{ size: number }} file
  * @param {Settings} row
  */
-export const fitsMemory = (file, row) => file.size <= row.maxFileMB * 1024 * 1024;
+export const fitsMemory = (file, row) => file.size <= row.maxFileMB * MIB;
 
 /**
  * A sound as a deck keeps it: its frames at its own `rate`, and its channels.
@@ -410,17 +519,61 @@ export function screenAwake(nav = globalThis.navigator, doc = globalThis.documen
 }
 
 /**
+ * The lock screen's controls and a headset's keys (Media Session), where the browser has them: what plays is named, and
+ * Play and Pause there call `play(true)` and `play(false)`. `show` says what plays now: a title (the leading deck's track),
+ * or null when nothing does. Where the browser has none, show does nothing.
+ * @param {(on: boolean) => void} play
+ * @param {any} [g] The global object.
+ */
+export function lockScreen(play, g = globalThis) {
+  const session = g.navigator?.mediaSession;
+  const able = !!session && typeof g.MediaMetadata === "function";
+  if (able) {
+    for (const [action, on] of /** @type {const} */ ([["play", true], ["pause", false]])) {
+      try {
+        session.setActionHandler(action, () => play(on));
+      } catch {
+        // an action this browser does not know: its key is not offered
+      }
+    }
+  }
+  let shown = "";
+  return {
+    able,
+    /** @param {{ title: string, artist: string, playing: boolean } | null} now */
+    show(now) {
+      if (!able) return;
+      const key = now ? `${now.title}|${now.artist}` : "";
+      if (key !== shown) session.metadata = now ? new g.MediaMetadata({ title: now.title, artist: now.artist }) : null;
+      shown = key;
+      session.playbackState = !now ? "none" : now.playing ? "playing" : "paused";
+    },
+  };
+}
+
+/**
  * Files whose sound the app can try to read: by their type, or by their name where the device
  * gives no type. Whether the browser can really decode one is found by trying (decodeFile).
  */
 export const MUSIC_EXTENSIONS = Object.freeze(["mp3", "m4a", "aac", "wav", "wave", "flac", "ogg", "oga", "opus", "weba", "webm", "mp4", "m4v", "mov", "aif", "aiff", "aifc", "caf", "mka", "mkv", "3gp"]);
 
+/** Those of them that hold a picture too, where the device gives a file no type. */
+export const VIDEO_EXTENSIONS = Object.freeze(["mp4", "m4v", "mov", "webm", "mkv", "3gp"]);
+
+/** A file's extension in small letters ("" for none). @param {{ name: string }} file */
+const extensionOf = (file) => (file.name.includes(".") ? (file.name.toLowerCase().split(".").pop() ?? "") : "");
+
 /** @param {{ name: string, type?: string }} file */
 export function isMusic(file) {
-  if (/^(audio|video)\//.test(file.type ?? "")) return true;
-  const ext = file.name.toLowerCase().split(".").pop() ?? "";
-  return file.name.includes(".") && MUSIC_EXTENSIONS.includes(ext);
+  return /^(audio|video)\//.test(file.type ?? "") || MUSIC_EXTENSIONS.includes(extensionOf(file));
 }
+
+/**
+ * Whether a file is a video (its sound is a small part of it, so the Library keeps a copy of one only when asked): by its
+ * type, or by its name where the device gives no type.
+ * @param {{ name: string, type?: string }} file
+ */
+export const isVideo = (file) => (file.type ? file.type.startsWith("video/") : VIDEO_EXTENSIONS.includes(extensionOf(file)));
 
 /** The rows of the table, by name (for the tests and the settings page). */
 export { SETTINGS };
@@ -434,16 +587,16 @@ export { SETTINGS };
  * @type {Readonly<Record<Route, { name: string, words: string }>>}
  */
 export const ROUTE_WORDS = Object.freeze({
-  master: { name: "Master only", words: "No headphones: everyone hears the mix in stereo, and Cue does nothing." },
-  split: { name: "Split", words: "The mix left, your headphones right, in mono: a DJ split cable (speakers on its left plug), not a plain headphone splitter; or headphones, one ear each." },
-  four: { name: "Four channels", words: "A sound card with four outputs: the mix on 1 and 2, your headphones on 3 and 4. Only for a DJ sound card: on a TV, a receiver or surround speakers, channels 3 and 4 play in the room. Not tested yet: no such card was at hand." },
-  device: { name: "Second device", words: "Experimental: two devices keep two clocks, so over a long set the headphones can drift against the mix, and they come a little late. Find outputs: the browser asks once for the microphone, only to list the outputs, and it is stopped at once." },
+  master: words({ name: "device.route.master", words: "device.route.master.what" }),
+  split: words({ name: "device.route.split", words: "device.route.split.what" }),
+  four: words({ name: "device.route.four", words: "device.route.four.what" }),
+  device: words({ name: "device.route.device", words: "device.route.device.what" }),
 });
 
 /** Bluetooth's delay in words (DJ build plan, section 17: the owner's Android phone, Bluetooth minus its speaker, three runs). */
-export const BLUETOOTH_WORDS = "Bluetooth is too late for cueing (about 0.4 s on the phone we measured): use a cable.";
+export const BLUETOOTH_WORDS = t("device.bluetooth", { v: num(0.4) });
 /** Said under the headphones' routes where the browser cannot choose an output for its sound (no Second device). */
-export const NO_SECOND_OUTPUT = "This browser cannot send sound to a second output.";
+export const NO_SECOND_OUTPUT = t("device.route.device.none");
 
 /** Where the headphone choices are kept on this device: they are about its outputs, not about the desk. */
 export const PHONES_KEYS = Object.freeze({ route: "patchdeck.route", sink: "patchdeck.sink" });
@@ -503,6 +656,34 @@ export function keptFormat(row, store = localStore()) {
 }
 
 /** Where the free desk is put as the page goes, while its last change is not kept yet (edit.js, keepLeft). */
+/** The Rotate key's choice, kept for this device (a phone's shape is the device's, not the desk's): "1" for landscape. */
+export const TURN_KEY = "patchdeck.turn";
+/** Whether the person chose landscape on this device. @param {Storage | null} [store] */
+export const keptTurn = (store = localStore()) => store?.getItem(TURN_KEY) === "1";
+/** Keeps the Rotate key's choice on this device. @param {boolean} on @param {Storage | null} [store] */
+export const keepTurn = (on, store = localStore()) => keepHere(TURN_KEY, on ? "1" : "0", store);
+/**
+ * Whether the Rotate key is offered: on every touch screen, in every window higher than wide (a phone, a tablet upright, an
+ * upright window on a computer), and while landscape is chosen (so it can be turned back). A laptop's wide window gains
+ * nothing: its desk is landscape already.
+ * @param {{ touchScreen: boolean }} caps
+ * @param {{ width: number, height: number }} screenBox The window, in the screen's directions.
+ * @param {boolean} chosen
+ */
+export const offersTurn = (caps, screenBox, chosen) => chosen || caps.touchScreen || screenBox.height > screenBox.width;
+
+/**
+ * Calls `fn(on)` now and whenever it changes: whether a finger is the page's pointer (the design system's targets are
+ * 56 px then, by the same media query as its token), so the page lays out for 56 px cells where whole hands are not
+ * marked (a phone on its side takes the laptop form).
+ * @param {(on: boolean) => void} fn
+ */
+export function watchFinger(fn, g = globalThis) {
+  const finger = g.matchMedia?.("(pointer: coarse)");
+  fn(!!finger?.matches);
+  finger?.addEventListener("change", () => fn(finger.matches));
+}
+
 export const LEFT_KEY = "patchdeck.deskLeft";
 
 /**
@@ -526,6 +707,30 @@ export function takeLeft(store = localStore()) {
 
 /** Keeps the recorder's format on this device. @param {string} format @param {Storage | null} [store] */
 export const keepFormat = (format, store = localStore()) => keepHere(RECORD_KEY, format, store);
+
+/** Where the person's choices for the Library are kept on this device: its order, the list shown and the Keep switch are about this device's screen and storage, not about a desk. */
+export const LIBRARY_KEY = "patchdeck.library";
+
+/**
+ * What the person chose for the Library on this device; {} for nothing kept, or for what cannot be read.
+ * @param {Storage | null} [store]
+ * @returns {Record<string, unknown>}
+ */
+export function keptLibrary(store = localStore()) {
+  try {
+    const kept = JSON.parse(store?.getItem(LIBRARY_KEY) ?? "{}");
+    return kept && typeof kept === "object" && !Array.isArray(kept) ? kept : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Keeps the person's choices for the Library at once, in the storage that writes as it is called: a choice made a
+ * moment before the page is loaded again was lost from IndexedDB (the Keep switch, measured in Chromium).
+ * @param {Record<string, unknown>} view @param {Storage | null} [store]
+ */
+export const keepLibrary = (view, store = localStore()) => keepHere(LIBRARY_KEY, JSON.stringify(view), store);
 
 /**
  * Whether this output is too late to cue by ear: its delay (the browser's figure plus the device's
@@ -573,14 +778,14 @@ export async function midiGranted(nav = globalThis.navigator) {
 
 /** The hardware controller's states in plain words. */
 export const MIDI_WORDS = Object.freeze({
-  none: "This browser has no Web MIDI, so a hardware controller cannot be used here. Chrome, Edge and Firefox on a computer and Chrome on Android have it; Safari, and every browser on an iPhone or an iPad, do not.",
-  ask: "Press Connect to use a MIDI controller. The browser asks first; some (Firefox) offer a small site-permission add-on for this page, which is how they allow MIDI. Patchdeck only listens to the controller and sets its lights.",
-  asking: "Asking the browser for MIDI…",
-  denied: "The browser did not allow MIDI. Allow it in this site's settings (beside the address), then press Connect again.",
-  noInput: "No MIDI controller is connected. Plug one in: it is found by itself. On a phone it needs a USB OTG cable or adapter.",
-  noLights: "This controller has no output of the same name, so Patchdeck cannot set its lights.",
+  none: t("device.midi.none"),
+  ask: t("device.midi.ask"),
+  asking: t("device.midi.asking"),
+  denied: t("device.midi.denied"),
+  noInput: t("device.midi.noinput"),
+  noLights: t("device.midi.nolights"),
   /** @param {string} name */
-  connected: (name) => `Connected to ${name}.`,
+  connected: (name) => t("device.midi.connected", { name }),
   /** @param {string} name */
-  unplugged: (name) => `${name} was unplugged. Plug it in again and its mapping works again.`,
+  unplugged: (name) => t("device.midi.unplugged", { name }),
 });

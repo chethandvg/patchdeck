@@ -82,20 +82,26 @@
     min-inline-size: 0;
   }
   .dk[data-form="1"] .dk-low { grid-template-columns: minmax(0, 1fr); grid-template-areas: "go"; }
-  /* Unload: a row of its own under the rest, across every column of the layout. (A named area that a
+  /* Match and Unload: a row of its own under the rest, across every column of the layout. (A named area that a
      layout lacks makes the grid add a column for it, which squeezed Play, Cue and Sync on form 4.) It stands from
-     the first layout; without a track it is out of reach and unseen, so loading a track moves nothing. */
+     the first layout; without a track Unload is out of reach and unseen, so loading a track moves nothing. */
   .dk-more { grid-column: 1 / -1; }
-  :is(.dk-more, .dk-set)[inert] { visibility: hidden; }
+  :is(.dk-more > dj-button, .dk-set)[inert] { visibility: hidden; }
   .dk-now { grid-area: now; align-self: start; display: flex; flex-wrap: wrap; gap: 8px 24px; }
   .dk-go { grid-area: go; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 64px; grid-auto-rows: var(--key); gap: var(--dj-gap); }
   .dk-go [name="play"],
   .dk-go [name="keep"] { grid-column: 1 / -1; }
   .dk[data-form="1"] .dk-go { grid-template-columns: 2fr 1fr; }
   .dk[data-form="1"] .dk-go [name="play"] { grid-column: auto; }
-  /* Unload: apart from Play and Cue, at the end of the deck's last row */
-  .dk-more { display: flex; justify-content: end; }
+  /* The deck's last row: Unload, apart from Play and Cue, at its end, Match at its start, and Match's line under the
+     two keys (between them on a deck of the middle form and wider). The line holds, unseen in the same place, every
+     sentence it may say (.dk-room), so the row has one height whatever it says. */
   .dk-more dj-button { min-inline-size: 96px; }
+  .dk-more { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "match . unload" "say say say"; align-items: center; gap: 6px 12px; }
+  .dk-more > [name="match"] { grid-area: match; }
+  .dk-more > [name="unload"] { grid-area: unload; }
+  .dk-match-say { grid-area: say; display: grid; margin: 0; color: var(--dj-ink-2); font-size: var(--dj-t-1); line-height: 1.3; }
+  .dk-match-say > span { grid-area: 1 / 1; }
   .dk-ring { grid-area: ring; }
 
   /* Keep key's state in words, under the deck's keys */
@@ -133,6 +139,7 @@
 
   /* --- the middle form ------------------------------------------------------------------------- */
   @container dj-module (min-width: 440px) {
+    .dk-more { grid-template-areas: "match say unload"; }
     .dk { --ring: 144px; }
     /* the read-outs in one row, each name over its value over its note; the note keeps its line when it is empty */
     .dk-info { grid-template-columns: repeat(3, minmax(0, max-content)); justify-content: start; align-items: start; column-gap: 22px; }

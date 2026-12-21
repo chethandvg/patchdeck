@@ -15,6 +15,8 @@ import { BANDS, BAND_NAMES, axis, bandOf } from "@chethandvg/design-system/core.
 import { FX, LOOP_BARS, LOOP_LAYERS, NOTES } from "@chethandvg/web-audio-kit/table.js";
 import { Shots } from "./signal.js";
 import { bands, define, send } from "./rig.js";
+import { num, says, t } from "./text.js";
+import { sayBars, sayBpm } from "./units.js";
 
 /** A control from 0 to 1 as a time in seconds, from very short to two seconds, finer at the short end. */
 export const timeOf = (v) => 0.005 + v * v * 2;
@@ -27,22 +29,22 @@ export const timeOf = (v) => 0.005 + v * v * 2;
  * The first eight are what a phone shows first.
  */
 export const PAD_SOUNDS = [
-  { name: "Kick", hz: 60, decay: 0.22 },
-  { name: "Snare", hz: 1800, decay: 0.16 },
-  { name: "Hat", hz: 9000, decay: 0.06 },
-  { name: "Clap", hz: 1200, decay: 0.14 },
-  { name: "Tom", hz: 120, decay: 0.3 },
-  { name: "Rim", hz: 2600, decay: 0.05 },
-  { name: "Shaker", hz: 7000, decay: 0.09 },
-  { name: "Voice", hz: 400, decay: 0.8 },
-  { name: "Bass", hz: 80, decay: 0.45 },
-  { name: "Stab", hz: 500, decay: 0.3 },
-  { name: "Cowbell", hz: 800, decay: 0.2 },
-  { name: "Bell", hz: 3200, decay: 0.9 },
-  { name: "Sub", hz: 40, decay: 0.6 },
-  { name: "Zap", hz: 5000, decay: 0.12 },
-  { name: "Crash", hz: 6000, decay: 1.4 },
-  { name: "Air", hz: 12000, decay: 0.7 },
+  { name: t("sound.kick"), hz: 60, decay: 0.22 },
+  { name: t("sound.snare"), hz: 1800, decay: 0.16 },
+  { name: t("sound.hat"), hz: 9000, decay: 0.06 },
+  { name: t("sound.clap"), hz: 1200, decay: 0.14 },
+  { name: t("sound.tom"), hz: 120, decay: 0.3 },
+  { name: t("sound.rim"), hz: 2600, decay: 0.05 },
+  { name: t("sound.shaker"), hz: 7000, decay: 0.09 },
+  { name: t("sound.voice"), hz: 400, decay: 0.8 },
+  { name: t("sound.bass"), hz: 80, decay: 0.45 },
+  { name: t("sound.stab"), hz: 500, decay: 0.3 },
+  { name: t("sound.cowbell"), hz: 800, decay: 0.2 },
+  { name: t("sound.bell"), hz: 3200, decay: 0.9 },
+  { name: t("sound.sub"), hz: 40, decay: 0.6 },
+  { name: t("sound.zap"), hz: 5000, decay: 0.12 },
+  { name: t("sound.crash"), hz: 6000, decay: 1.4 },
+  { name: t("sound.air"), hz: 12000, decay: 0.7 },
 ];
 /** Pads in a bank; bank 1 holds the built-in sounds, bank 2 the person's own (engine sounds 16 to 31). */
 export const PADS = 16;
@@ -78,13 +80,13 @@ define("pads", {
         return "";
       }
       const deck = deckModule(pad);
-      if (!deck) return `Pad ${pad + 1} has no deck on this desk`;
+      if (!deck) return t("pads.nodeck", { number: pad + 1 });
       if (mode === "cues") {
         const i = pad % 4;
         const set = deck.cues[i] == null;
         if (rig.sound) rig.sound.cueJump(deck, i, +snap);
         else deck.mark(i);
-        return set ? `Cue ${i + 1} of deck ${deck.spec.deck} set` : "";
+        return set ? t("pads.cue.set", { number: i + 1, deck: deck.spec.deck }) : "";
       }
       return rig.sound ? rig.sound.roll(deck, ROLL_BEATS[pad % 4], module) : "";
     };
@@ -322,9 +324,9 @@ export function followLoop(module, pos, frame, kept, bpm) {
 
 /** Why the engine cancelled a take: it is off, or the take no longer fits the room at the desk's tempo. @param {any} module @param {number} bpm */
 function lostSaid(module, bpm) {
-  if (!module.on) return "the take is cancelled: the looper is off";
-  if (module.layers.length === 1 && module.fits && !module.fits.includes(module.bars)) return `the take is cancelled: ${barsSaid(module.bars)} no longer fit at ${bpm.toFixed(1)} BPM`;
-  return "the take is cancelled";
+  if (!module.on) return t("looper.cancelled.off");
+  if (module.layers.length === 1 && module.fits && !module.fits.includes(module.bars)) return t("looper.cancelled.fit", { bars: sayBars(module.bars), bpm: sayBpm(bpm) });
+  return t("looper.cancelled");
 }
 
 /** Writes a sound that dies away into a layer at each of `beats`, repeated through the loop (the demo desk's layers). */
@@ -375,15 +377,13 @@ function endLoop(module) {
   Object.assign(module, { layers: [], at: 0, wait: 0, bars: 0, loopBpm: null, turnAt: -1 });
 }
 
-/** "1 bar", "2 bars". @param {number} n */
-export const barsSaid = (n) => `${n} bar${n === 1 ? "" : "s"}`;
 
 /**
  * What a looper's device gave its layers, said, when it is less than the settings table asks for (module.short).
  * @param {any} module
  * @param {import("./rig.js").Rig} rig
  */
-export const roomSaid = (module, rig) => `this device gave its layers ${module.room ? `room for ${(module.room / /** @type {any} */ (rig).sound.ctx.sampleRate).toFixed(1)} s` : "no memory"}`;
+export const roomSaid = (module, rig) => (module.room ? t("looper.room", { time: t("unit.seconds", { v: num(module.room / /** @type {any} */ (rig).sound.ctx.sampleRate, { digits: 1 }) }) }) : t("looper.room.none"));
 
 /**
  * The desk's tempo the looper records at and is compared with: with sound the engine's clock, else the rig's.
@@ -412,52 +412,52 @@ function loopAction(module, rig, action) {
     // reading from after it (followLoop)
     if (action === "undo" || action === "clear") module.fading = !!sound;
   };
-  const fading = "a layer taken away is still fading out; try again in a moment";
+  const fading = t("looper.no.fading");
   if (action === "record" || action === "overdub") {
-    if (!module.on) return "it is switched off";
-    if (rig.makeDeck && !sound) return "it records once the sound is started";
+    if (!module.on) return t("looper.no.off");
+    if (rig.makeDeck && !sound) return t("looper.no.sound");
   }
   if (action === "record") {
     const bars = Number(module.controls.bars);
-    if (module.layers.length) return "a loop is there: Overdub adds a layer, Clear starts again";
+    if (module.layers.length) return t("looper.no.loop.there");
     if (module.fading) return fading;
-    if (!module.ready) return "it is still making room for its layers; try again in a moment";
+    if (!module.ready) return t("looper.no.ready");
     if (!module.fits.includes(bars)) {
-      const most = module.fits.length ? `${barsSaid(Math.max(...module.fits))} at most` : "no length fits";
-      return module.short ? `${roomSaid(module, rig)}: ${most}` : `${barsSaid(bars)} do not fit at ${bpm.toFixed(1)} BPM: ${most}`;
+      const most = module.fits.length ? t("looper.most", { bars: sayBars(Math.max(...module.fits)) }) : t("looper.most.none");
+      return says(module.short ? roomSaid(module, rig) : t("looper.no.fit", { bars: sayBars(bars), bpm: sayBpm(bpm) }), most);
     }
     go(bars);
     Object.assign(module, { layers: [layer(bars)], bars, loopBpm: bpm, turnAt: -1, at: 0 });
-    return `recording ${barsSaid(bars)} from the next bar`;
+    return t("looper.did.record", { bars: sayBars(bars) });
   }
   if (action === "overdub") {
-    if (taking) return heard ? "a take is there already: Undo cancels it" : "the first take is still waiting or recording: Overdub comes after it";
-    if (!heard) return "Overdub needs a loop: Record one first";
+    if (taking) return t(heard ? "looper.no.take.there" : "looper.no.first");
+    if (!heard) return t("looper.no.loop");
     if (module.fading) return fading;
-    if (module.layers.length >= LOOP_LAYERS) return `it holds ${LOOP_LAYERS} layers: Undo takes the newest away`;
+    if (module.layers.length >= LOOP_LAYERS) return t("looper.no.full", { n: LOOP_LAYERS });
     go(1);
     module.layers.push(layer(module.bars));
-    return `layer ${module.layers.length} records the next turn`;
+    return t("looper.did.overdub", { number: module.layers.length });
   }
   if (action === "undo") {
-    if (!module.layers.length) return "nothing to undo";
+    if (!module.layers.length) return t("looper.no.undo");
     go(1);
     const gone = module.layers.pop();
     if (!module.layers.length) endLoop(module);
-    return gone.state === "heard" ? `layer ${module.layers.length + 1} taken away` : "the take is cancelled";
+    return gone.state === "heard" ? t("looper.did.undo", { number: module.layers.length + 1 }) : t("looper.cancelled");
   }
-  if (!module.layers.length) return "nothing to clear";
+  if (!module.layers.length) return t("looper.no.clear");
   const since = performance.now() - module.clearing;
   if (!module.clearing || since >= CLEAR_MS) {
     module.clearing = performance.now();
-    return "press Clear again to clear the loop";
+    return t("looper.clear.again");
   }
   // one that comes at once is a held key's repeat or a bounce, not a second press
-  if (since < CLEAR_GAP_MS) return "press Clear again to clear the loop";
+  if (since < CLEAR_GAP_MS) return t("looper.clear.again");
   module.clearing = 0;
   go(1);
   endLoop(module);
-  return "the loop is cleared";
+  return t("looper.did.clear");
 }
 
 // What an element may use on the looper's state, besides `controls` (bars: the length of the next loop, 1, 2, 4 or 8;

@@ -19,6 +19,7 @@
 //   output in a MIDIAccess.
 
 import { BEATS_PER_BAR } from "@chethandvg/design-system/core.js";
+import { words } from "./text.js";
 
 /** A 7-bit absolute value (0 to 127) as 0 to 1: 0 is 0, 64 exactly the middle, 127 is 1. @param {number} v */
 export const abs7 = (v) => (v <= 64 ? v / 128 : 0.5 + (v - 64) / 126);
@@ -216,12 +217,7 @@ export const sameSource = (a, b) => a.kind === b.kind && a.channel === b.channel
 export const TARGETS = /** @type {const} */ (["range", "key", "choice", "cell", "jog", "power"]);
 
 /** Words for what cannot be joined. */
-export const REFUSED = Object.freeze({
-  noteToRange: "A key or a pad cannot move a slider: pick a knob, a fader or an endless knob on the controller for it.",
-  noteToPlace: "A key or a pad cannot move the place: pick the jog wheel or an endless knob on the controller for it.",
-  relativeToKey: "An endless knob or a jog wheel cannot press a key: pick a key or a pad on the controller for it.",
-  absoluteToPlace: "A fader or a knob cannot move the place: pick the jog wheel or an endless knob on the controller for it.",
-});
+export const REFUSED = words({ noteToRange: "control.refused.note.range", noteToPlace: "control.refused.note.place", relativeToKey: "control.refused.relative.key", absoluteToPlace: "control.refused.absolute.place" });
 
 /**
  * @typedef {{ act: "set", n: number } | { act: "step", ticks: number } | { act: "press", on: boolean } | { act: "next" }

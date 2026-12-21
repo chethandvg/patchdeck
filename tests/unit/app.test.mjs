@@ -5,8 +5,9 @@
 // the light of a level, the overview, and the rig with the made-up signal.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync, readdirSync } from 'node:fs';
 import { Tracks, fingerprint } from '../../src/tracks.js';
-import { STORES, Store } from '../../src/store.js';
+import { Store } from '../../src/store.js';
 import { BLUETOOTH_WORDS, DEFAULT_ROUTE, PHONES_KEYS, ROUTES, ROUTE_WORDS, TABLE, capabilities, deckRoom, deckShare, deviceSettings, engineLimits, fitsDeck, fitsMemory, headerSound, isMusic, keepLeft, keepPhones, keptRoute, keptSink, playsType, soundOf, takeLeft, tooLateToCue } from '../../src/device.js';
 import { formOf, stacks, wholeHands } from '../../src/forms.js';
 import { LIGHT_FLOOR_DB, LIGHT_TOP_DB, lightOfLevel, widen } from '../../src/levels.js';
@@ -21,6 +22,7 @@ import { soundFormat } from '@chethandvg/web-audio-kit/decode.js';
 import { bandsAt, cutoffOf, eqPass, filterControl, filterPass, qOf } from '../../src/response.js';
 import { BANDS, axis, gainOf } from '@chethandvg/design-system/core.js';
 import { say } from '@chethandvg/design-system/units.js';
+import { memoryStore } from './memory-store.mjs';
 import { compile, tone } from './node-engine.mjs';
 
 const file = (name, bytes, type = '') => new File([bytes], name, { type });
@@ -36,7 +38,7 @@ test('a fingerprint: the same bytes under any name give the same one; other byte
 });
 
 test('the list: add (music and video only, each file once), find a file again, remove one, several, all', async () => {
-  const t = new Tracks(new Store(undefined)); // no IndexedDB in Node: kept for this visit only
+  const t = new Tracks({ store: new Store(undefined) }); // no IndexedDB in Node: kept for this visit only
   await t.open();
   const files = [file('a.mp3', noise(5000, 1), 'audio/mpeg'), file('b.mp4', noise(5000, 2), 'video/mp4'), file('c.flac', noise(5000, 3)), file('notes.txt', noise(50, 4), 'text/plain')];
   const r = await t.add(files);
@@ -61,18 +63,6 @@ test('the list: add (music and video only, each file once), find a file again, r
   assert.equal(t.files.size, 0);
 });
 
-/** A store in memory with the Store's interface: what one visit keeps, the next one reads. */
-function memoryStore() {
-  const data = new Map(STORES.map((s) => [s, new Map()]));
-  return {
-    all: async (s) => [...data.get(s).values()],
-    get: async (s, k) => data.get(s).get(k),
-    put: async (s, k, v) => (data.get(s).set(k, v), k),
-    putAll: async (s, entries) => entries.forEach(([k, v]) => data.get(s).set(k, v)),
-    remove: async (s, keys) => keys.forEach((k) => data.get(s).delete(k)),
-    clear: async (s) => data.get(s).clear(),
-  };
-}
 /**
  * A kept folder handle (FileSystemDirectoryHandle) over `files`, with the browser's permission as
  * `permission`. `place` is the folder itself on the drive: two handles to one place are the same
@@ -104,7 +94,7 @@ test('a track removed from a kept folder stays removed on later visits; adding i
   const names = (t) => [...t.list.values()].map((e) => e.name);
   const idOf = (t, n) => [...t.list.values()].find((e) => e.name === n).id;
   const visit = async () => {
-    const t = new Tracks(/** @type {any} */ (store));
+    const t = new Tracks({ store: /** @type {any} */ (store) });
     await t.open();
     return t;
   };
@@ -146,7 +136,7 @@ test('kept folders are told apart by the browser, not by name; a file that left 
   const [a, b, c] = ['a.wav', 'b.wav', 'c.wav'].map((n, i) => file(n, noise(4000, 40 + i), 'audio/wav'));
   const idOf = (t, n) => [...t.list.values()].find((e) => e.name === n).id;
   const visit = async () => {
-    const t = new Tracks(/** @type {any} */ (store));
+    const t = new Tracks({ store: /** @type {any} */ (store) });
     await t.open();
     return t;
   };
@@ -315,7 +305,7 @@ test('the four forms at the sizes the tests take pictures at', () => {
   // a laptop too narrow for its two decks beside the mixer stacks them (BESIDE); one deck never stacks
   const two = { decks: 2, strips: false };
   const strips = { decks: 2, strips: true };
-  assert.deepEqual([[601, two], [859, two], [860, two], [601, strips], [1239, strips], [1240, strips], [601, { decks: 1, strips: false }]].map(([w, desk]) => stacks('laptop', w, desk)), [true, true, false, true, true, false, false]);
+  assert.deepEqual([[601, two], [939, two], [940, two], [601, strips], [1239, strips], [1240, strips], [601, { decks: 1, strips: false }]].map(([w, desk]) => stacks('laptop', w, desk)), [true, true, false, true, true, false, false]);
   assert.equal(stacks('tall', 1080, strips), false); // the tall form has the arrangement of its own
 });
 
@@ -533,3 +523,23 @@ test("what a page puts aside as it goes (the free desk's last change, edit.js) i
   assert.equal(takeLeft(blocked), null);
   assert.equal(takeLeft(null), null, 'no storage at all');
 });
+
+test('every file the app gives a person leaves the page through download.js: no other source makes a download link, writes a picked file or opens a picker that writes', () => {
+  const sources = ['src', 'src/modules'].flatMap((dir) => readdirSync(new URL(`../../${dir}/`, import.meta.url)).filter((f) => f.endsWith('.js')).map((f) => `${dir}/${f}`));
+  // a download link (an anchor's download), a save picker, or a picked folder opened to write (the Library's and the
+  // recorder's private files are written by their workers, and IndexedDB's readwrite is no file of the person's)
+  const ways = /showSaveFilePicker|showDirectoryPicker\(\{[^}]*readwrite|\.download ?=|download: ?[a-z]/;
+  const other = sources.filter((path) => path !== 'src/download.js' && ways.test(readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')));
+  assert.deepEqual(other, []);
+});
+
+test("the page keeps clear of the screen's notch, corners and home bar where it reaches under them (viewport-fit=cover): the body takes the four insets, and a turned body each from the screen's side it stands at", () => {
+  const css = readFileSync(new URL('../../src/app.css', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+  const padding = (selector) => new RegExp(`\\n\\s*${selector.replace(/[[\]]/g, '\\$&')} \\{[^}]*padding: ([^;]+);`).exec(css)?.[1].match(/safe-area-inset-(\w+)/g)?.map((m) => m.slice(16));
+  assert.match(page, /viewport-fit=cover/);
+  assert.deepEqual(padding('body'), ['top', 'right', 'bottom', 'left']);
+  // turned a quarter clockwise: the body's top, right, bottom and left stand at the screen's right, bottom, left and top
+  assert.deepEqual(padding(':root[data-pd-turn] body'), ['right', 'bottom', 'left', 'top']);
+});
+

@@ -10,10 +10,11 @@
 //                                  window there, else a window to drag; each said in words where it cannot be.
 // <pd-picture> draws a Picture once a frame while it is on screen, from what its `feed` gives; the second screen
 // uses it too.
-import { DjModule, announce, clock, shade, slot, surface, tone, unwatch, watch } from "@chethandvg/design-system";
+import { DjModule, announce, clock, ownSeeds, shade, slot, surface, tone, unwatch, watch } from "@chethandvg/design-system";
 import { READING_STRIDE } from "@chethandvg/web-audio-kit/table.js";
 import { capabilities } from "../device.js";
 import { PRESETS, PRESET_NAMES, Picture } from "../picture.js";
+import { att, esc, pageAddress, t } from "../text.js";
 import "./visuals.css";
 
 /** The kit's drawing helpers, for the picture. */
@@ -77,11 +78,11 @@ const second = {
   look: "",
 };
 
-/** The desk's look, for the second screen (its theme and ramp follow the desk's). */
+/** The desk's look, for the second screen (its theme, a body colour of one's own and the ramp follow the desk's). */
 const lookOf = (/** @type {DjVisuals} */ m) => {
   const root = document.documentElement.dataset;
   const c = m.state?.controls ?? {};
-  return { type: "look", preset: c.preset ?? "rings", strength: c.strength ?? 1, source: m.sourceId, theme: root.djTheme ?? "", ramp: root.djRamp ?? "", reduced: clock.reduced, on: !!m.state?.on };
+  return { type: "look", preset: c.preset ?? "rings", strength: c.strength ?? 1, source: m.sourceId, theme: root.djTheme ?? "", seeds: ownSeeds(), ramp: root.djRamp ?? "", reduced: clock.reduced, on: !!m.state?.on };
 };
 
 /** Sends the owner's look to the second screen when it changed: from the engine's readings, so also while the module is off screen and draws nothing. */
@@ -96,8 +97,8 @@ function sendLook() {
 }
 
 class DjVisuals extends DjModule {
-  static label = "Visuals";
-  static caption = "A picture drawn from the same three bands as the lights of the desk, from the master or one deck. It stays dark and still in silence, and never flashes: it changes as slowly as a cable's light.";
+  static label = t("visuals.name");
+  static caption = t("visuals.caption");
   static ports = "in:top";
 
   /** The decks on the desk decide the sources. */
@@ -112,21 +113,21 @@ class DjVisuals extends DjModule {
 
   build() {
     return `<div class="vs"><pd-picture name="screen"></pd-picture>${this.caption}
-      <dj-choice name="preset" label="Picture" options="${PRESETS.map((p) => `${p}:${PRESET_NAMES[/** @type {keyof typeof PRESET_NAMES} */ (p)]}`).join("|")}"></dj-choice>
-      <div class="vs-run"><dj-knob name="strength" label="Strength" scale="plain" bands="all" default="1"></dj-knob><dj-choice name="source" label="Source"></dj-choice></div>
-      <div class="vs-keys"><dj-button name="full" label="Full screen" aria="Show the picture over the whole screen" size="l"></dj-button><dj-button name="second" label="Second screen" aria="Show the picture in a window of its own, on another screen" size="l"></dj-button></div>
+      <dj-choice name="preset" ${att("label", "visuals.picture")} options="${esc(PRESETS.map((p) => `${p}:${PRESET_NAMES[/** @type {keyof typeof PRESET_NAMES} */ (p)]}`).join("|"))}"></dj-choice>
+      <div class="vs-run"><dj-knob name="strength" ${att("label", "visuals.strength")} scale="plain" bands="all" default="1"></dj-knob><dj-choice name="source" ${att("label", "visuals.source")}></dj-choice></div>
+      <div class="vs-keys"><dj-button name="full" ${att("label", "screen.full")} ${att("aria", "visuals.full.how")} size="l"></dj-button><dj-button name="second" ${att("label", "visuals.second")} ${att("aria", "visuals.second.how")} size="l"></dj-button></div>
       <p class="vs-say" name="say"></p></div>`;
   }
 
   wire(p) {
-    p.source.options = [["master", "Master"], ...this.#decks().map((d) => [d, `Deck ${d}`])];
+    p.source.options = [["master", t("master.name")], ...this.#decks().map((d) => [d, t("kit.module.named", { name: t("deck.name"), which: d })])];
     // a deck that left the desk: the master again
     if (this.state.controls.source !== "master" && !this.#decks().includes(this.state.controls.source)) this.rig.set(this.state.id, "source", "master");
     this.bind(p.preset, "preset");
     this.bind(p.strength, "strength");
     this.bind(p.source, "source");
     p.screen.feed = (/** @type {number} */ seconds) => this.#feed(seconds);
-    p.screen.setAttribute("aria-label", "The picture of the visuals");
+    p.screen.setAttribute("aria-label", t("visuals.view"));
     this.#said = "";
     return [p.screen, p.preset, [p.strength, p.source], [p.full, p.second, p.say]];
   }
@@ -161,31 +162,31 @@ class DjVisuals extends DjModule {
 
   #full() {
     const pic = this.parts.screen;
-    if (!capabilities().fullscreen) return this.#say("This browser cannot show a picture over the whole screen.");
-    pic.requestFullscreen().catch((/** @type {any} */ err) => this.#say(`The picture could not go full screen (${err?.message ?? err}).`));
+    if (!capabilities().fullscreen) return this.#say(t("visuals.full.none"));
+    pic.requestFullscreen().catch((/** @type {any} */ err) => this.#say(t("visuals.full.failed", { why: String(err?.message ?? err) })));
   }
 
   async #second() {
     const caps = capabilities();
-    if (!caps.pagesTalk) return this.#say("This browser cannot feed a second window: the picture stays here.");
+    if (!caps.pagesTalk) return this.#say(t("visuals.second.none"));
     let features = "popup,width=960,height=540";
-    let where = caps.screens ? "Only one screen is connected: the picture opened in a window." : "This browser cannot place a window on another screen: drag the window there, then tap Full screen in it.";
+    let where = t(caps.screens ? "visuals.second.one" : "visuals.second.drag");
     if (caps.screens) {
       try {
         const d = await /** @type {any} */ (window).getScreenDetails(); // asks the person once; refused, the window opens here
         const other = d.screens.find((/** @type {any} */ s) => s !== d.currentScreen);
         if (other) {
           features = `popup,left=${other.availLeft},top=${other.availTop},width=${other.availWidth},height=${other.availHeight}`;
-          where = "The picture is on the other screen: tap Full screen there.";
+          where = t("visuals.second.there");
         }
       } catch {
-        where = "The browser did not let the page place a window on another screen: drag the window there, then tap Full screen in it.";
+        where = t("visuals.second.refused");
       }
     }
     feedScreen(this);
-    const win = window.open(new URL("./screen.html", location.href).href, "patchdeck-screen", features);
-    this.#say(win ? where : "The browser blocked the window: allow pop-ups for this page and try again.");
-    if (win) announce("The picture opened in a window of its own");
+    const win = window.open(pageAddress("screen.html"), "patchdeck-screen", features);
+    this.#say(win ? where : t("visuals.second.blocked"));
+    if (win) announce(t("visuals.second.opened"));
   }
 
   draw() {
@@ -194,7 +195,7 @@ class DjVisuals extends DjModule {
     p.strength.glow(light, this.gate(2));
     if (second.owner === this && second.open && !second.off) listen(); // the sound started after the second screen opened
     const caps = capabilities();
-    const say = this.#said || (!caps.fullscreen ? "This browser cannot show a picture over the whole screen." : "");
+    const say = this.#said || (!caps.fullscreen ? t("visuals.full.none") : "");
     if (p.say.textContent !== say) p.say.textContent = say;
   }
 }

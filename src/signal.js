@@ -11,6 +11,7 @@
 // system and are imported from there; this file holds only what is made up.
 
 import { BAND_NAMES, BEATS_PER_BAR, axis, bandOf, clamp, levelOf } from "@chethandvg/design-system/core.js";
+import { t } from "./text.js";
 
 export const COLUMNS_PER_BEAT = 24;
 
@@ -27,13 +28,13 @@ function random(seed) {
 
 // What plays in each part of a track; `from` and `to` are fractions of its length.
 const SECTIONS = [
-  { name: "Intro", from: 0, to: 0.125, kick: 0.7, hats: 1 },
-  { name: "Groove", from: 0.125, to: 0.25, kick: 1, bass: 1, hats: 1 },
-  { name: "Full", from: 0.25, to: 0.375, kick: 1, bass: 1, clap: 1, hats: 1, lead: 1 },
-  { name: "Break", from: 0.375, to: 0.5, pad: 1, lead: 0.5, riser: 1 },
-  { name: "Drop", from: 0.5, to: 0.75, kick: 1, bass: 1, clap: 1, hats: 1, lead: 1, pad: 0.5 },
-  { name: "Vary", from: 0.75, to: 0.875, kick: 1, bass: 1, clap: 1, hats: 1, pad: 1 },
-  { name: "Outro", from: 0.875, to: 1, kick: 0.8, hats: 1 },
+  { name: t("demo.part.intro"), from: 0, to: 0.125, kick: 0.7, hats: 1 },
+  { name: t("demo.part.groove"), from: 0.125, to: 0.25, kick: 1, bass: 1, hats: 1 },
+  { name: t("demo.part.full"), from: 0.25, to: 0.375, kick: 1, bass: 1, clap: 1, hats: 1, lead: 1 },
+  { name: t("demo.part.break"), from: 0.375, to: 0.5, pad: 1, lead: 0.5, riser: 1 },
+  { name: t("demo.part.drop"), from: 0.5, to: 0.75, kick: 1, bass: 1, clap: 1, hats: 1, lead: 1, pad: 0.5 },
+  { name: t("demo.part.vary"), from: 0.75, to: 0.875, kick: 1, bass: 1, clap: 1, hats: 1, pad: 1 },
+  { name: t("demo.part.outro"), from: 0.875, to: 1, kick: 0.8, hats: 1 },
 ];
 
 /**
@@ -41,9 +42,9 @@ const SECTIONS = [
  * It has the parts a real one has (kick on every beat, clap on two and four, hats between, a bass
  * line, a break and a drop), so waveforms, meters and lights behave like music.
  * @param {number} [seed]
- * @param {{ bpm?: number, bars?: number, title?: string, key?: string }} [options]
+ * @param {{ bpm?: number, bars?: number, title?: string }} [options]
  */
-export function makeTrack(seed = 1, { bpm = 120, bars = 64, title = "Track", key = "A minor" } = {}) {
+export function makeTrack(seed = 1, { bpm = 120, bars = 64, title = t("demo.track") } = {}) {
   const rand = random(seed);
   const beats = bars * BEATS_PER_BAR;
   const n = beats * COLUMNS_PER_BEAT;
@@ -89,7 +90,7 @@ export function makeTrack(seed = 1, { bpm = 120, bars = 64, title = "Track", key
   }
   for (const band of BAND_NAMES) for (let i = 0; i < n; i += 1) data[band][i] = 1 - Math.exp(-1.5 * data[band][i]);
   const sections = SECTIONS.map((s) => ({ name: s.name, from: s.from * beats, to: s.to * beats }));
-  return { id: `made-up:${seed}`, seed, title, key, bpm, bars, beats, columns: n, sections, loaded: true, seconds: (beats * 60) / bpm, low: data.low, mid: data.mid, high: data.high };
+  return { id: `made-up:${seed}`, seed, title, bpm, bars, beats, columns: n, sections, loaded: true, seconds: (beats * 60) / bpm, low: data.low, mid: data.mid, high: data.high };
 }
 
 /**

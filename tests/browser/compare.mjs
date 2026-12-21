@@ -78,14 +78,21 @@ export async function endCapture(page, path) {
 }
 
 /**
- * A take's file (`list`: its sidecar) through the app's own keys, saved as `${prefix}<its name>`; `until` the runner's.
- * The take is in the list once it is written to the end (its sidecar says so), not when Record lets go.
- * @param {any} page @param {any} until @param {string} take @param {string} prefix @param {boolean} [list]
+ * Waits until the take is in the list, written to the end (its sidecar says so): a moment after Record lets go. `until` the runner's.
+ * @param {any} page @param {any} until @param {string} take
  */
-export async function downloadTake(page, until, take, prefix, list = false) {
+export async function takeWritten(page, until, take) {
   await until(page, (n) => window.patchdeck.recorder.list.some((t) => t.name === n && t.state !== 'recording'), take, 15000).catch(async () => {
     throw new Error(`${take} is not listed as written: ${JSON.stringify(await page.evaluate(() => ({ list: window.patchdeck.recorder.list, state: window.patchdeck.recorder.state })))}`);
   });
+}
+
+/**
+ * A take's file (`list`: its sidecar) through the app's own keys, saved as `${prefix}<its name>`; `until` the runner's.
+ * @param {any} page @param {any} until @param {string} take @param {string} prefix @param {boolean} [list]
+ */
+export async function downloadTake(page, until, take, prefix, list = false) {
+  await takeWritten(page, until, take);
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 15000 }), page.click(`dj-recorder button[data-act="${list ? 'list' : 'download'}"][data-take="${take}"]`)]).catch(async (err) => {
     throw new Error(`${err.message.split('\n')[0]}; the recorder says: ${await page.locator('dj-recorder [name="say"]').textContent()}`);
   });

@@ -10,8 +10,9 @@ import { readFileSync } from 'node:fs';
 import { CHUNK_SAMPLES, CONTROLS, DEFAULT_LIMITS, KINDS, LOOP_LAYERS, limitArgs } from '@chethandvg/web-audio-kit/table.js';
 import { Engine, Peaks, pcm16 } from '@chethandvg/web-audio-kit/host.js';
 import { TABLE, engineLimits } from '../../src/device.js';
+import { addModule, addable } from '../../src/free.js';
 import { Rig } from '../../src/rig.js';
-import { setupOf } from '../../src/setups.js';
+import { FREE, setupOf } from '../../src/setups.js';
 import { Sound, TrackDeck } from '../../src/sound.js';
 
 const WASM = new URL('../../node_modules/@chethandvg/web-audio-kit/pkg/web-audio-kit.wasm', import.meta.url);
@@ -260,7 +261,7 @@ export async function until(ok, ms = 3000, what = 'the condition') {
 /**
  * Level 6's desk with the looper as level 7 wires it (setups.js): it records the three players, and a second effects
  * unit hears the players and the looper side by side, beside the first, in the master. Two decks, so every row of the
- * device table holds it; the looper's lane checks its module on it (level 7 is put together by the join).
+ * device table holds it; the looper's tests use it, so that they need no more of level 7 than the looper.
  */
 export const LOOPER_DESK = {
   name: 'Looper',
@@ -272,6 +273,13 @@ export const LOOPER_DESK = {
     { ...setupOf(6).modules.find((m) => m.type === 'master'), in: ['fx:1', 'fx:2'] },
   ],
 };
+
+/** Fills a desk from the master alone with what the Add list allows, first item first, until it allows nothing more. */
+export function fullest(limits, order = (items) => items) {
+  let s = { ...FREE, modules: [{ id: 'master', type: 'master', phones: true }] };
+  for (let ok; (ok = order(addable(s, limits)).find((i) => i.ok)); ) s = addModule(s, ok.type, { deck: ok.deck });
+  return s;
+}
 
 /**
  * A desk at `level` (or a setup) on the real engine, with the limits of a row of the device table, as the page has them.

@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
 // Writes schema/<name>.schema.json from each schema's one source, a JavaScript object in src/: a saved desk
-// (free.js, SETUP_SCHEMA) and a controller's mapping (mapping.js, MAPPING_SCHEMA), draft 2020-12 (so other
+// (free.js, SETUP_SCHEMA), a controller's mapping (mapping.js, MAPPING_SCHEMA) and a body colour (theme-file.js,
+// THEME_SCHEMA), draft 2020-12 (so other
 // programs can check a file without running the app). With --check it writes nothing and fails on any
 // difference: check.sh runs it so, and a schema changed in src/ without this file fails there.
 // Usage: node scripts/schema.mjs [--check]
@@ -10,16 +11,18 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { SETUP_SCHEMA } from "../src/free.js";
 import { MAPPING_SCHEMA } from "../src/mapping.js";
+import { toText } from "../src/schema.js";
+import { THEME_SCHEMA } from "../src/theme-file.js";
 
 /** Each schema by its file's name. */
-const SCHEMAS = { setup: SETUP_SCHEMA, mapping: MAPPING_SCHEMA };
+const SCHEMAS = { setup: SETUP_SCHEMA, mapping: MAPPING_SCHEMA, theme: THEME_SCHEMA };
 
 const dir = new URL("../schema/", import.meta.url);
 const checking = process.argv.includes("--check");
 let stale = 0;
 for (const [name, schema] of Object.entries(SCHEMAS)) {
   const file = new URL(`${name}.schema.json`, dir);
-  const text = `${JSON.stringify(schema, null, 2)}\n`;
+  const text = toText(schema);
   if (existsSync(file) && readFileSync(file, "utf8") === text) continue;
   if (checking) {
     console.error(`schema/${name}.schema.json is not what src/ gives: run node scripts/schema.mjs`);

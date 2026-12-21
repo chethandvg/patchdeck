@@ -11,7 +11,7 @@ import { DRUM_PATTERNS, PADS, hzOfNote } from '../../src/kinds.js';
 import { ENVELOPE_RATE, blocksNeeded, envelopeOf, sumsOf } from '../../src/sound.js';
 import { TABLE, heardAt } from '../../src/device.js';
 import { setupOf } from '../../src/setups.js';
-import { Rig, beatOf } from '../../src/rig.js';
+import { Rig, beatOf, removeModule } from '../../src/rig.js';
 import { desk, sleep, tone, until } from './node-engine.mjs';
 
 const SR = 48000;
@@ -225,6 +225,14 @@ test('Loop roll: the deck repeats a quarter beat while the pad is held, and is w
     await until(() => (sound.rolls.get('deck:A')?.count ?? 0) > 0, 3000, 'the second roll');
     rig.power('pads', false);
     await until(() => !sound.rolls.has('deck:A'), 3000, 'the roll to end with the pads switched off');
+    // a roll whose deck leaves the desk ends with it, though its pad was never let go: a deck that comes back with the
+    // same name must not start rolling by itself
+    rig.power('pads', true);
+    pads.press(2);
+    await until(() => (sound.rolls.get('deck:A')?.count ?? 0) > 0, 3000, 'the third roll');
+    rig.load(removeModule(rig.setup, 'deck:A'));
+    await until(() => !rig.get('deck:A') && !sound.pending, 3000, 'deck A to leave the desk');
+    await until(() => !sound.rolls.has('deck:A'), 3000, 'the roll to end with its deck gone');
     assert.equal(engine.x.eng_refused(), 0);
   } finally {
     close();

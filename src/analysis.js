@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// Track analysis in the app (DJ build plan, sections 6 and 8.4): the tempo, the beat grid, the key
-// and the waveform's band peaks of each track, from track-analysis's WebAssembly build in a worker,
-// so the page never waits for it.
+// Track analysis in the app (DJ build plan, sections 6 and 8.4): the tempo, the beat grid, the key,
+// the loudness and the waveform's band peaks of each track, from track-analysis's WebAssembly build
+// in a worker, so the page never waits for it.
 // - When: once a track's length is known and the device can afford its analysis (fitsAnalysis: no
 //   longer than a deck holds, and within the device's analysis memory), or when it is first loaded if
 //   it was not analysed yet; a loaded track goes to the head of the queue. One track at a time.
@@ -11,23 +11,27 @@
 //   whole file, so a file that only shares the fingerprint's pieces with another is analysed on its own
 //   (check). A reload uses it. Removing a track from the list removes its analysis too (tracks.js).
 // - The file is read off the page (reader.js); the page decodes (a worker has no decoder), at
-//   44.1 kHz, the rate stratum-dsp is tuned at, and mixes the sound to one channel in slices, the mix
-//   track-analysis makes itself, so the page never stops for long and only that one channel is handed
-//   to the worker; the decoded sound is let go before the worker starts. The worker does the rest.
+//   44.1 kHz, the rate stratum-dsp is tuned at, and hands the decoded channels over to the worker
+//   (they leave the page: nothing is copied and the page does no work on the sound). The worker does
+//   the rest: track-analysis mixes them to one channel for the tempo, the key and the peaks, and
+//   measures the loudness of the channels a deck plays.
 // - The tempo and the key come from the start of the track only (the device's `analysisSeconds`); the
 //   peaks cover all of it. The worker is ended once the queue is empty (its memory never shrinks), and
 //   when it gives no sign for the device's `analysisStallSeconds` (it is then said to have failed).
 // - The tempo is the analysis's reading until the person chooses one of the readings it offers
 //   (the reading, and half, double, 2/3, 3/2, 3/4 and 4/3 of it, each with its own grid): `choose`.
+// - Match (the deck's switch) brings every track to one loudness from the analysis's readings (rig.js, matchMove).
 // What the browser offers (a worker, a decoder at another rate) is asked of the device module.
 
 import { decodeFile } from "@chethandvg/web-audio-kit/decode.js";
 import { deckShare, headerSound } from "./device.js";
+import { num, t } from "./text.js";
+import { sayBpm, sayKey } from "./units.js";
 
 /** The rate a track is decoded at for its analysis: the one stratum-dsp is tuned at (track-analysis README, "Sample rate"). */
 export const ANALYSIS_RATE = 44100;
-/** The form of a kept analysis. One of another form is made again. 2: the tempo's readings and the file's hash. */
-export const ANALYSIS_FORM = 2;
+/** The form of a kept analysis. One of another form is made again. 2: the tempo's readings and the file's hash. 3: the loudness and the sample peak. */
+export const ANALYSIS_FORM = 3;
 /** Below this the key is said to be uncertain: track-analysis's KEY_CONFIDENCE_MIN. */
 export const KEY_CONFIDENCE_MIN = 0.3;
 /**
@@ -37,12 +41,7 @@ export const KEY_CONFIDENCE_MIN = 0.3;
  * track-analysis's own tempo_alternatives.
  */
 export const MOST_READINGS = 7;
-/** How a tempo the person has not confirmed is said: the tracker can lock onto a related tempo, and its confidence does not tell when. */
-export const AS_ANALYSED = "as analysed";
-/** How a key under KEY_CONFIDENCE_MIN is said. */
-export const UNCERTAIN = "uncertain";
-/** Frames of sound mixed for the worker at a time (4 MiB of one channel), with a pause between. */
-const SLICE = 1 << 20;
+
 const MIB = 1024 * 1024;
 
 /**
@@ -64,6 +63,9 @@ const MIB = 1024 * 1024;
  *   of the mono mix in it (mixing-core's three-band split).
  * @property {Tempo | null} tempo
  * @property {{ name: string, tonic: number, minor: boolean, confidence: number } | null} key
+ * @property {number | null} loudness Its integrated loudness in LUFS (ITU-R BS.1770, with its gates) as a deck plays it:
+ *   its first two channels, or its one channel on both sides. null where there is none to measure (silence, under 400 ms).
+ * @property {number | null} peakDbfs Its sample peak in dBFS, of the same channels (how far Match may turn it up). null for silence.
  * @property {number} maxSeconds The tempo and the key were found on this much of the start.
  * @property {string} fileHash SHA-256 of the whole file it was made from (reader.js).
  * @typedef {"queued" | "running" | "failed" | "done"} State
@@ -93,6 +95,8 @@ export function kept(result, maxSeconds, fileHash = "") {
     peaks: peaks.values,
     tempo: tempo && { bpm: tempo.bpm, grid: tempo.grid, confidence: tempo.confidence, readings: [own, ...tempo.alternatives.map(({ bpm, num, den, grid }) => ({ bpm, num, den, grid }))], chosen: -1 },
     key: key && { name: key.name, tonic: key.tonic, minor: key.minor, confidence: key.confidence },
+    loudness: result.loudness ?? null,
+    peakDbfs: result.peak_dbfs ?? null,
     maxSeconds,
     fileHash,
   };
@@ -115,13 +119,34 @@ export function withReading(analysis, i) {
  * What the track list keeps of an analysis, so that it says what the deck says, on later visits too.
  * @param {Analysis} a
  */
-export const factsOf = (a) => ({ bpm: a.tempo?.bpm ?? null, tempoSure: (a.tempo?.chosen ?? -1) >= 0, key: a.key?.name ?? "", keySure: !!a.key && a.key.confidence >= KEY_CONFIDENCE_MIN });
+export const factsOf = (a) => ({ bpm: a.tempo?.bpm ?? null, tempoSure: (a.tempo?.chosen ?? -1) >= 0, key: a.key?.name ?? "", keySure: !!a.key && a.key.confidence >= KEY_CONFIDENCE_MIN, lufs: a.loudness ?? null, form: a.form });
 
 /**
- * The tempo and key of a track in words, as the list shows them ("120.0 BPM (as analysed), key Am").
- * @param {{ bpm?: number | null, tempoSure?: boolean, key?: string, keySure?: boolean }} f
+ * The tracks of the list to analyse, in their turn: `fresh`, those with no analysis yet; then `older`, those with a kept
+ * analysis whose form the list does not know to be this one (ANALYSIS_FORM, kept with the track's facts: factsOf). Asked for
+ * (Analyses.want), a kept analysis of this form is taken as it is, and one of an older form is made again behind the new
+ * tracks, so the list and the decks have the new one before the track is next loaded. Only tracks that `fits` this device.
+ * @template {{ id: string, form?: number }} E
+ * @param {E[]} entries
+ * @param {Pick<Analyses, "state">} analyses
+ * @param {(e: E) => boolean} fits
  */
-export const sayFacts = (f) => `${f.bpm ? `${f.bpm.toFixed(1)} BPM${f.tempoSure ? "" : ` (${AS_ANALYSED})`}` : "No steady beat"}${f.key ? `, key ${f.key}${f.keySure ? "" : ` (${UNCERTAIN})`}` : ""}`;
+export function analysisDue(entries, analyses, fits) {
+  const fitting = entries.filter(fits);
+  return { fresh: fitting.filter((e) => analyses.state(e.id) === undefined), older: fitting.filter((e) => e.form !== ANALYSIS_FORM && analyses.state(e.id) === "done") };
+}
+
+/**
+ * The tempo, key and loudness of a track in words, as the list shows them ("120.0 BPM (as analysed), key Am, loudness
+ * −14.2 LUFS"). A tempo the person has not confirmed is "as analysed": the tracker can lock onto a related tempo, and its
+ * confidence does not tell when. A key under KEY_CONFIDENCE_MIN is "uncertain". A track with no loudness to measure says none.
+ * @param {{ bpm?: number | null, tempoSure?: boolean, key?: string, keySure?: boolean, lufs?: number | null }} f
+ */
+export function sayFacts(f) {
+  const tempo = !f.bpm ? t("facts.nobeat") : f.tempoSure ? sayBpm(f.bpm) : t("facts.tempo.unsure", { bpm: sayBpm(f.bpm) });
+  const facts = f.key ? t(f.keySure ? "facts.key" : "facts.key.unsure", { tempo, key: sayKey(f.key) }) : tempo;
+  return f.lufs == null ? facts : t("facts.loudness", { facts, v: num(f.lufs, { digits: 1 }) });
+}
 
 /** The analysis worker's WebAssembly memory per second of `analysisSeconds`, in MiB: Genesis took 262.6 MiB with 120 s (Node, 10 Dec 2026), a rendered beat 136.1 MiB. */
 const WORKER_MIB_PER_SECOND = 2.25;
@@ -132,10 +157,13 @@ const OTHER_MIB = 96;
  * The most memory one analysis can take, in bytes, counted as if nothing were freed before it ends (the
  * browser frees copies only when its garbage collector runs): the file's bytes three times (as read, the
  * decoder's copy, the hash's copy), the decoded sound twice (the decoder's own and the one it hands
- * over: two channels at ANALYSIS_RATE, 32-bit), the one-channel mix, the worker's WebAssembly memory,
- * and the rest. Measured in Chromium (the renderer's peak commit, 10 Dec 2026): Genesis (5 min 8 s,
- * 54 MB) raised it by 750 to 794 MB in four runs (this count: 818 MB); a 10-minute 16-bit WAV by 726 to
- * 741 MB (this count: 1230 MB).
+ * over: two channels at ANALYSIS_RATE, 32-bit), one channel more, the worker's WebAssembly memory,
+ * and the rest. Measured in Chromium (the renderer's peak commit, 10 Dec 2026), when the page still made
+ * a one-channel mix for the worker: Genesis (5 min 8 s, 54 MB) raised it by 750 to 794 MB in four runs
+ * (this count: 818 MB); a 10-minute 16-bit WAV by 726 to 741 MB (this count: 1230 MB). Since the decoded
+ * channels are handed over, that mix is no longer made; its channel stays in the count. Measured again on
+ * 20 Dec 2026 (Chromium 159, the packed app, a fresh browser each run): Genesis raised the peak commit by
+ * 751 to 755 MiB in six runs, against this count's 780.5 MiB (818 MB).
  * @param {number} seconds
  * @param {number} size The file's size, in bytes.
  * @param {number} maxSeconds The device's analysisSeconds.
@@ -154,33 +182,6 @@ export const analysisBytes = (seconds, size, maxSeconds) => 3 * size + seconds *
 export function fitsAnalysis(seconds, size, row) {
   const sound = headerSound({ seconds }, row, ANALYSIS_RATE);
   return !!sound && deckShare(sound, row, ANALYSIS_RATE) <= 1 && analysisBytes(/** @type {number} */ (seconds), size, row.analysisSeconds) <= row.analysisMB * MIB;
-}
-
-const pause = () => new Promise((r) => setTimeout(r, 0));
-
-/**
- * The one-channel mix track-analysis makes of several channels (the sum of a frame's samples in channel
- * order, then divided by their number, each step rounded to 32 bits, as its mono_mix), made a slice at a
- * time with a pause between, so the page is never held up for long. It is a new array: the decoded
- * sound stays as it is, and the mix can be handed to the worker.
- * @param {Float32Array[]} channels
- */
-export async function monoOf(channels) {
-  const [first, ...rest] = channels;
-  const c = channels.length;
-  const out = new Float32Array(first.length);
-  for (let a = 0; a < out.length; a += SLICE) {
-    const b = Math.min(out.length, a + SLICE);
-    if (c === 1) out.set(first.subarray(a, b), a);
-    else
-      for (let i = a; i < b; i += 1) {
-        let s = first[i];
-        for (const ch of rest) s = Math.fround(s + ch[i]);
-        out[i] = s / c;
-      }
-    await pause();
-  }
-  return out;
 }
 
 export class Analyses extends EventTarget {
@@ -372,6 +373,7 @@ export class Analyses extends EventTarget {
     try {
       a = await this.#analyse(job.id, job.file);
       if (!job.gone) {
+        a = await this.#carried(job.id, a);
         await this.store.put("analysis", job.id, a);
         this.#kept.add(job.id);
         this.#done.set(job.id, a);
@@ -389,19 +391,37 @@ export class Analyses extends EventTarget {
     this.#next();
   }
 
-  /** The page's part, then the worker's: only the one-channel mix is still held while the worker works. @param {string} id @param {Blob} file @returns {Promise<Analysis>} */
-  async #analyse(id, file) {
-    const { sampleRate, mono, fileHash } = await this.#mixed(file);
-    const maxSeconds = this.parts.maxSeconds;
-    this.runs += 1;
-    return kept(await this.#ask(id, { sampleRate, channels: [mono], maxSeconds }, [mono.buffer]), maxSeconds, fileHash);
+  /**
+   * An analysis made again of the same file (one kept in another form: `get`) keeps the tempo reading the person chose,
+   * where the new one offers it: the same multiple of the tracker's tempo, at that tempo within 0.05 BPM. Else the
+   * person is asked again, as for any track: a choice is never guessed.
+   * @param {string} id @param {Analysis} a
+   */
+  async #carried(id, a) {
+    const was = await this.store.get("analysis", id);
+    const r = was?.fileHash === a.fileHash ? was.tempo?.readings?.[was.tempo.chosen] : undefined;
+    const i = r && a.tempo ? a.tempo.readings.findIndex((x) => x.num === r.num && x.den === r.den && Math.abs(x.bpm - r.bpm) < 0.05) : -1;
+    return i >= 0 ? withReading(a, i) : a;
   }
 
-  /** The file is read off the page (reader.js), decoded, and mixed to one channel; the file's bytes and the decoded sound are let go when this returns. @param {Blob} file */
-  async #mixed(file) {
+  /**
+   * The page's part, then the worker's. The decoded channels are handed over (their memory moves to the worker, each
+   * buffer once), so the page holds none of the sound while the worker works. Chromium and Firefox hand over what their
+   * decoders give (checked 20 Dec 2026); our own readers give plain arrays.
+   * @param {string} id @param {Blob} file @returns {Promise<Analysis>}
+   */
+  async #analyse(id, file) {
+    const { sampleRate, channels, fileHash } = await this.#decoded(file);
+    const maxSeconds = this.parts.maxSeconds;
+    this.runs += 1;
+    return kept(await this.#ask(id, { sampleRate, channels, maxSeconds }, [...new Set(channels.map((c) => c.buffer))]), maxSeconds, fileHash);
+  }
+
+  /** The file is read off the page (reader.js) and decoded; the file's bytes are let go when this returns. @param {Blob} file */
+  async #decoded(file) {
     const { bytes, hash } = await this.parts.read(file, true);
     const { sampleRate, channels } = await decodeFile(this.parts.decoder(), bytes);
-    return { sampleRate, mono: await monoOf(channels), fileHash: hash };
+    return { sampleRate, channels, fileHash: hash };
   }
 
   /**

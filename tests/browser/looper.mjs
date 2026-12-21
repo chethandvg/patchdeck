@@ -28,7 +28,7 @@ const SIZES = [[320, 700], [390, 844], [1280, 800], [3440, 1080], [1080, 1920]];
  * @param {Record<string, any>} h The runner's helpers (run.mjs).
  */
 export async function looperRun(name, type, launch, h) {
-  const { check, ready, until, sleep, smallTargets, keyboardWalk, layoutNow, fingerDrag, pointOn, drag, URL_, SHOTS } = h;
+  const { check, ready, until, soon, sleep, drawn, sizeTo, smallTargets, keyboardWalk, layoutNow, fingerDrag, pointOn, drag, shot, URL_ } = h;
   const audio = name !== 'webkit';
   const finger = name === 'chromium';
   const browser = await type.launch(launch);
@@ -36,8 +36,8 @@ export async function looperRun(name, type, launch, h) {
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  // the status line is set a moment after a press (so a screen reader reads it again): read it once it has come
-  const said = () => sleep(150).then(() => page.evaluate(() => document.querySelector('.dj-sr[role="status"]')?.textContent ?? ''));
+  // the status line is emptied at a press and set a moment after it (so a screen reader reads it again): read it once it has come
+  const said = () => soon(page, () => !!document.querySelector('.dj-sr[role="status"]')?.textContent, null, 150).then(() => page.evaluate(() => document.querySelector('.dj-sr[role="status"]')?.textContent ?? ''));
   const state = () => page.evaluate(() => {
     const p = window.patchdeck;
     const m = p.rig.get('looper');
@@ -84,7 +84,7 @@ export async function looperRun(name, type, launch, h) {
       // both decks and the drum machine play; then the looper comes onto the desk
       for (const d of ['deck:A', 'deck:B']) await page.click(`dj-deck[module="${d}"] dj-button[name="play"] button`);
       await page.click('dj-drums dj-button[name="play"] button');
-      await sleep(500);
+      await sleep(500); // real time: the decks and the drum machine play on
       await page.evaluate(() => window.patchdeck.sound.engine.stats());
     }
     await page.evaluate((setup) => window.patchdeck.useSetup(setup, 6), LOOPER_DESK);
@@ -99,7 +99,7 @@ export async function looperRun(name, type, launch, h) {
       const lengths = page.locator('dj-looper dj-choice[name="bars"] [role="radio"]');
       await page.locator('dj-looper dj-choice[name="bars"] [aria-checked="true"]').focus();
       await page.keyboard.press('ArrowLeft');
-      await sleep(100);
+      await drawn(page);
       const picked = [[(await state()).length, await said()]];
       await press(lengths.nth(1), 'a mouse');
       picked.push([(await state()).length, await said()]);
@@ -138,7 +138,7 @@ export async function looperRun(name, type, launch, h) {
       await mark('the length kept');
       await page.locator('dj-looper dj-choice[name="bars"] [aria-checked="true"]').focus();
       await page.keyboard.press('ArrowRight');
-      await sleep(100);
+      await drawn(page);
       check(name, 'the length stays while there is a loop, and the page says why', (await state()).length === 1 && /stays 1 bar while there is a loop/.test(await said()), await said());
 
       // --- Overdub by the keys; heard from the turn after its take ---
@@ -155,7 +155,7 @@ export async function looperRun(name, type, launch, h) {
       await key('undo').focus();
       await page.keyboard.down('Enter');
       for (let i = 0; i < 6; i += 1) {
-        await sleep(40);
+        await sleep(40); // the time between two repeats of a held key
         await page.keyboard.down('Enter'); // a repeat
       }
       await page.keyboard.up('Enter');
@@ -182,7 +182,7 @@ export async function looperRun(name, type, launch, h) {
       const plays = [];
       for (const hand of finger ? ['Space', 'a mouse', 'a finger', 'a finger'] : ['Space', 'a mouse']) {
         await press(key('play'), hand);
-        await sleep(150);
+        await drawn(page);
         plays.push(await enginePlay());
       }
       check(name, `Play by the keys and a mouse${finger ? ' and a finger' : ''}: the loop is not heard, then heard again (the engine's play 0, then 1)`, plays.join() === (finger ? '0,1,0,1' : '0,1'), plays.join(' -> '));
@@ -193,15 +193,15 @@ export async function looperRun(name, type, launch, h) {
       const levels = [await level()];
       await page.locator('dj-looper dj-knob[name="level"] input').focus();
       await page.keyboard.press('ArrowLeft');
-      await sleep(150);
+      await drawn(page);
       levels.push(await level());
       await drag(page, page.locator('dj-looper dj-knob[name="level"] .dj-c-body'), -30, 0);
-      await sleep(150);
+      await drawn(page);
       levels.push(await level());
       if (finger) {
         const cdp = await context.newCDPSession(page);
         await fingerDrag(cdp, await pointOn(page.locator('dj-looper dj-knob[name="level"] .dj-c-body')), 30, 0);
-        await sleep(150);
+        await drawn(page);
         levels.push(await level());
       }
       check(name, `Level by the keys, a mouse${finger ? ' and a finger' : ''}: each moves what the engine hears`, levels.every((v, i) => i === 0 || v !== levels[i - 1]), levels.map((v) => v.toFixed(3)).join(' -> '));
@@ -260,11 +260,11 @@ export async function looperRun(name, type, launch, h) {
       await mark('less motion');
       await page.locator('dj-looper').scrollIntoViewIfNeeded();
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await sleep(300);
+      await drawn(page);
       const marks = [];
       for (let i = 0; i < 12; i += 1) {
         marks.push(await page.evaluate(() => parseFloat(/rotate\(([-\d.]+)turn\)/.exec(document.querySelector('dj-looper [name="mark"]').style.transform)?.[1] ?? 'NaN')));
-        await sleep(90);
+        await sleep(90); // twelve looks over about a second: the mark must step by beats in it
       }
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       check(name, 'with less motion the loop\'s play mark steps by beats (a quarter of a 1-bar loop)', marks.every((t) => Number.isFinite(t) && Math.abs(t * 4 - Math.round(t * 4)) < 1e-3) && new Set(marks).size >= 2, marks.join(' '));
@@ -275,7 +275,7 @@ export async function looperRun(name, type, launch, h) {
       await page.locator('dj-looper').scrollIntoViewIfNeeded();
       await key('clear').focus();
       await page.keyboard.down('Enter');
-      await sleep(500);
+      await sleep(500); // a held key repeats for the first time half a second in
       await page.keyboard.down('Enter'); // the first repeat of a held key
       await page.keyboard.up('Enter');
       const first = await said();
@@ -312,13 +312,12 @@ export async function looperRun(name, type, launch, h) {
 
     // --- pictures, targets and keys at five sizes, with the analysed tracks on the decks (WebKit: the page only) ---
     for (const [w, ht] of SIZES) {
-      await page.setViewportSize({ width: w, height: ht });
-      await sleep(600);
+      await sizeTo(page, w, ht);
       const box = await layoutNow(page);
       const t = await smallTargets(page, 'dj-looper');
       const mine = box.keys.out.filter((k) => k.startsWith('looper:'));
       const shown = await page.evaluate(() => Math.round(document.querySelector('dj-looper').getBoundingClientRect().width));
-      await page.screenshot({ path: `${SHOTS}/${name}-looper-${w}x${ht}.png`, fullPage: true });
+      await shot(page, `${name}-looper-${w}x${ht}`, { fullPage: true });
       check(name, `the looper at ${w} by ${ht} (${box.form} form): no sideways scroll, shown, no target under ${t.min} px, no key over another, no word cut, nothing past its frame`, box.sw <= box.cw && shown > 0 && t.small.length === 0 && mine.length === 0, `${box.sw} / ${box.cw}; ${shown} px wide; ${t.small.join('; ') || `${t.n} targets`}; ${mine.join('; ')}`);
     }
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -328,7 +327,6 @@ export async function looperRun(name, type, launch, h) {
     check(name, 'the keyboard walk reaches the looper\'s keys, Length and Level, each with its focus ring', bad.length === 0 && ['record', 'overdub', 'play', 'undo', 'clear', 'bars', 'level'].every((n) => here.includes(n)), bad.join('; ') || here.join(', '));
   } catch (err) {
     check(name, 'the looper run finished', false, err.stack?.split('\n').slice(0, 3).join(' | '));
-    await page.screenshot({ path: `${SHOTS}/${name}-looper-failure.png` }).catch(() => {});
   }
   // WebKit's notice of size changes left for the next frame when the form changes is counted, not failed, as in the
   // page run (run.mjs, pageRun): more than four a resize would be a page that keeps looping

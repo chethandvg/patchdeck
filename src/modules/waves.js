@@ -11,6 +11,7 @@
 import { rigOf, unwatch, watch } from "@chethandvg/design-system";
 import { CHANNEL_ORDER } from "../free.js";
 import { formOf } from "../rig.js";
+import { att, t } from "../text.js";
 import { energyOf } from "./deck.js";
 import "./waves.css";
 
@@ -27,7 +28,7 @@ class PdWaves extends HTMLElement {
   connectedCallback() {
     this.classList.add("dj-shell");
     this.setAttribute("role", "group");
-    this.setAttribute("aria-label", "The decks' waveforms, one above the other");
+    this.setAttribute("aria-label", t("waves.name"));
     watch(this);
   }
 
@@ -54,7 +55,7 @@ class PdWaves extends HTMLElement {
     const letters = this.letters;
     if (letters.join() === this.shown) return;
     this.shown = letters.join();
-    this.innerHTML = letters.map((l) => `<div class="pw-row" role="group" aria-label="Deck ${l} waveform"><span class="pw-name" aria-hidden="true">${l}<span class="dj-pips">${"<i></i>".repeat("ABCD".indexOf(l) + 1)}</span></span><dj-wave mode="close"></dj-wave></div>`).join("");
+    this.innerHTML = letters.map((l) => `<div class="pw-row" role="group" ${att("aria-label", "waves.deck", { deck: l })}><span class="pw-name" aria-hidden="true">${l}<span class="dj-pips">${"<i></i>".repeat("ABCD".indexOf(l) + 1)}</span></span><dj-wave mode="close"></dj-wave></div>`).join("");
     const waves = [...this.querySelectorAll("dj-wave")];
     this.rows = letters.map((letter, i) => ({ letter, wave: waves[i], energy: 0, deck: null }));
   }

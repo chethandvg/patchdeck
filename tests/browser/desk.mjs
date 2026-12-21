@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The part "desk" of the browser runner (wave 5: level 7's frame, the free desk and edit mode). In Chromium and
+// The part "desk" of the browser runner (level 7's frame, the free desk and edit mode). In Chromium and
 // Firefox, muted, at Free: Edit desk shows the Add list and the empty sockets; decks C and D come in by a socket (a
 // mouse) and by the list (the keys); four analysed tracks play on four decks; the channels stand C, A, B, D on the
 // page and the shared strip's rows too; every kind of module is added, switched off and removed while the decks play,
@@ -11,16 +11,16 @@
 // heaviest, the looper playing a layer and recording a second, the recorder taking the master) is timed on the audio
 // thread from the engine's running totals (Engine.work): its mean block must stay within a quarter of a block. With analysed tracks on the four
 // decks, edit mode off and on, at every size of the runner and 3840 by 1080: no sideways scroll, no target under the
-// least, no key over another, no word cut and nothing past its module's frame; pictures in _shots. No light flashes
+// least, no key over another, no word cut and nothing past its module's frame. No light flashes
 // (Chromium judged; Firefox draws too few frames headless, so it is reported). WebKit on Windows has no audio: there
 // the same free desk with four empty decks is measured at every size. First, in Chromium and Firefox, nothing on the
 // desk moves while tracks come and go on a deck (playStill), and in Chromium Start sound stands still while the page
 // starts on a slowed processor (startStill).
 import { fileURLToPath } from 'node:url';
-import { mkdirSync } from 'node:fs';
 import { MATCH } from '../beat-track.mjs';
 import { judge, lightsOver } from './lights.mjs';
-import { CHANNEL_ORDER, freeOf } from '../../src/free.js';
+import { TABLE, engineLimits } from '../../src/device.js';
+import { CHANNEL_ORDER, freeOf, fromSaved } from '../../src/free.js';
 import { setupOf } from '../../src/setups.js';
 
 const FILES = fileURLToPath(new URL('../results/files', import.meta.url));
@@ -167,7 +167,7 @@ export async function playStill(name, browser, h, say) {
 
 /**
  * Where Start sound is watched while the page starts, the processor slowed as on a phone (width, height, how many times
- * slower, level): the recheck's sizes, level 7's two-line skill sentence on a phone, and a laptop.
+ * slower, level): two phones' sizes, level 7's two-line skill sentence on a phone, and a laptop.
  */
 const START = [[390, 844, 4, 1], [390, 844, 6, 5], [390, 844, 6, 7], [320, 700, 6, 3], [1280, 800, 4, 7]];
 
@@ -221,7 +221,7 @@ export async function startStill(browser, h, say) {
  * @param {any} h The runner's helpers.
  */
 export async function deskRun(name, type, launch, h) {
-  const { check, ready, until, sleep, traceTransport, layoutNow, analysed, rowOf, URL_, SHOTS } = h;
+  const { check, ready, until, soon, sleep, drawn, sizeTo, traceTransport, layoutNow, analysed, rowOf, shot, URL_ } = h;
   const sound = name !== 'webkit';
   const browser = await type.launch(launch);
   const say = (what, ok, detail = '') => check(name, what, ok, typeof detail === 'string' ? detail : JSON.stringify(detail));
@@ -231,7 +231,6 @@ export async function deskRun(name, type, launch, h) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  mkdirSync(SHOTS, { recursive: true });
   /** Waits until the engine has followed the rig (each module's blocks made, or gone); says why if it does not. */
   const settled = async (what) => {
     await page.evaluate(() => window.patchdeck.sound?.follow()); // the engine's queue has done what was asked
@@ -243,26 +242,33 @@ export async function deskRun(name, type, launch, h) {
     }
   };
   const made = (ids) => page.evaluate((list) => list.map((id) => !!window.patchdeck.sound?.made.has(id)), ids);
-  /** Waits until the free desk kept on the device (IndexedDB "patchdeck", settings, "desk:free") is the rig's: its modules in its order, their power and controls; else says what differs. */
+  /**
+   * Waits until the free desk kept on the device (IndexedDB "patchdeck", settings, "desk:free") is the rig's: its modules in its
+   * order, their power and controls, as the page reads the file (free.js, fromSaved: a control the file leaves out has its kind's
+   * default, a module it does not switch off is on); else says what differs.
+   */
   const keptNow = async () => {
-    const same = () =>
-      page.evaluate(
+    const norm = (list) => JSON.stringify(list.map(({ id, on, controls }) => [id, on, Object.entries(controls ?? {}).filter(([k]) => k !== 'route' && k !== 'sink').sort(([a], [b]) => (a < b ? -1 : 1))]));
+    const same = async () => {
+      const { rig, kept } = await page.evaluate(
         () =>
           new Promise((resolve) => {
-            const norm = (list) => JSON.stringify(list.map(({ id, on, controls }) => [id, on, Object.entries(controls ?? {}).filter(([k]) => k !== 'route' && k !== 'sink').sort(([a], [b]) => (a < b ? -1 : 1))]));
-            const rig = norm([...window.patchdeck.rig.modules.values()]);
+            const rig = [...window.patchdeck.rig.modules.values()].map(({ id, on, controls }) => ({ id, on, controls }));
             const r = indexedDB.open('patchdeck');
-            r.onerror = () => resolve('no store');
+            r.onerror = () => resolve({ rig, kept: null });
             r.onsuccess = () => {
               const q = r.result.transaction('settings').objectStore('settings').get('desk:free');
               q.onsuccess = () => {
                 r.result.close();
-                resolve(q.result && norm(q.result.modules) === rig ? '' : `kept ${(q.result?.modules ?? []).map((m) => m.id).join()}`);
+                resolve({ rig, kept: q.result ?? null });
               };
-              q.onerror = () => resolve('not read');
+              q.onerror = () => resolve({ rig, kept: null });
             };
           }),
       );
+      const read = kept && fromSaved(kept, engineLimits(TABLE.standard, 48000));
+      return read && 'setup' in read && norm(read.setup.modules) === norm(rig) ? '' : `kept ${(kept?.modules ?? []).map((m) => m.id).join()}`;
+    };
     let differ = 'not looked';
     for (const end = Date.now() + 10000; differ && Date.now() < end; await sleep(100)) differ = await same();
     if (differ) throw new Error(`the free desk was not kept within 10 s (${differ})`);
@@ -302,8 +308,7 @@ export async function deskRun(name, type, launch, h) {
       });
     }
     // --- the order of four ---
-    await page.setViewportSize({ width: 1280, height: 800 });
-    await sleep(500);
+    await sizeTo(page, 1280, 800);
     const order = await page.evaluate(() => ({ x: ['C', 'A', 'B', 'D'].map((l) => Math.round(document.querySelector(`dj-channel[module="ch:${l}"]`).getBoundingClientRect().x)), rows: [...document.querySelectorAll('pd-waves .pw-row')].map((r) => r.getAttribute('aria-label')), without: [...document.querySelectorAll('dj-deck[without~="wave"]')].length }));
     say('four decks at 1280 by 800: the channels stand C, A, B, D from the left; the shared strip\'s rows are C, A, B, D and the decks show their close-ups there', order.x.every((x, i) => i === 0 || x > order.x[i - 1]) && order.rows.join() === CHANNEL_ORDER.map((l) => `Deck ${l} waveform`).join() && order.without === 4, order);
     if (sound) {
@@ -327,7 +332,7 @@ export async function deskRun(name, type, launch, h) {
           await power.focus();
           await page.keyboard.press('Space');
         } else await power.click();
-        await sleep(200);
+        await soon(page, (m) => window.patchdeck.rig.get(m).on === false, id, 200);
         const off = await page.evaluate((m) => window.patchdeck.rig.get(m).on === false, id);
         const remove = page.locator(`[module="${id}"] .dj-remove`);
         if (how === 'keys') {
@@ -337,9 +342,16 @@ export async function deskRun(name, type, launch, h) {
         await settled(`${id} gone`);
         const gone = await page.evaluate((m) => !window.patchdeck.rig.get(m) && !window.patchdeck.sound.made.has(m), id);
         // the focus goes on to the grip of the module that followed it (a module that stands where its kind puts it: its
-        // Remove key or its power switch; else Add a module), not to the page
-        await until(page, () => document.activeElement !== document.body, null, 2000).catch(() => {});
-        const focus = await page.evaluate(() => (document.activeElement?.matches('.dj-grip, .dj-remove, .dj-power') ? document.activeElement.getAttribute('aria-label') : document.activeElement?.matches('.pd-add summary') ? 'Add a module' : document.activeElement?.localName ?? ''));
+        // Remove key or its power switch; else Add a module), not to the page. It moves a frame after the removal (edit.js),
+        // so the wait is for the focus out of the removed module too: its own Remove key, still focused for that frame, is
+        // no answer, and a key the test focuses next must not be taken from it by that move
+        const left = (m) => document.activeElement !== document.body && !document.activeElement?.closest(`[module="${m}"]`);
+        await until(page, left, id, 2000).catch(() => {});
+        const focus = await page.evaluate((m) => {
+          const el = document.activeElement;
+          if (!el || el === document.body || el.closest(`[module="${m}"]`)) return `still ${el?.getAttribute('aria-label') ?? el?.localName ?? 'nothing'}`;
+          return el.matches('.dj-grip, .dj-remove, .dj-power') ? el.getAttribute('aria-label') : el.matches('.pd-add summary') ? 'Add a module' : el.localName;
+        }, id);
         steps.push({ id, how, added, off, gone, focus });
       }
       // the crossfader out and back, a channel out and back, deck D out (its strip with it) and back
@@ -364,7 +376,7 @@ export async function deskRun(name, type, launch, h) {
     const before = await players();
     await page.focus('[module="drums"] .dj-grip');
     await page.keyboard.press('ArrowRight'); // the drum machine past the pads: the pads now stand before it
-    await sleep(100);
+    await drawn(page);
     const moved = await players();
     const shownOrder = await page.evaluate(() => [...document.querySelectorAll('.pd-play > [module]')].filter((e) => !e.hasAttribute('data-empty')).map((e) => e.getAttribute('module')));
     const focused = await page.evaluate(() => document.activeElement?.closest('[module]')?.getAttribute('module'));
@@ -379,7 +391,7 @@ export async function deskRun(name, type, launch, h) {
     for (const by of [1, -1]) {
       await page.focus(`[module="pads"] .dj-move[data-by="${by}"]`);
       await page.keyboard.press('Enter');
-      await sleep(100);
+      await drawn(page);
       byKey.push({ by, players: (await players()).join(), focus: await page.evaluate((b) => !!document.activeElement?.matches(`[module="pads"] .dj-move[data-by="${b}"]`), by) });
     }
     await page.focus('[module="pads"] .dj-grip');
@@ -388,8 +400,7 @@ export async function deskRun(name, type, launch, h) {
     say('a press of a grip (Enter) shows its keys Move back and Move on in place of Remove; Move on moves the pads one place on and Move back back, each keeping the focus; a second press (Space) hides them', pressed.join() === 'Move Pads,Move Pads back,Move Pads on' && byKey[0].players === ['drums', 'pads', 'synth'].join() && byKey[1].players === moved.join() && byKey.every((k) => k.focus) && released.join() === 'Move Pads,Remove Pads', { pressed, byKey, released });
     // a mouse drags the synth's grip onto the pads: it moves past each player on the way and takes their place (a tall
     // window holds both on screen, so neither is scrolled away between the press and the release)
-    await page.setViewportSize({ width: 1280, height: 3200 });
-    await sleep(300);
+    await sizeTo(page, 1280, 3200);
     await page.locator('.pd-play').evaluate((el) => el.scrollIntoView({ block: 'start' }));
     const box = (sel) => page.locator(sel).boundingBox();
     const [g, t] = [await box('[module="synth"] .dj-grip'), await box('[module="pads"] .dj-m-head')];
@@ -398,7 +409,7 @@ export async function deskRun(name, type, launch, h) {
     await page.mouse.down();
     await page.mouse.move(onto.x, onto.y, { steps: 12 });
     await page.mouse.up();
-    await sleep(100);
+    await drawn(page);
     const dragged = await players();
     say('a grip dragged onto a neighbour: the synth onto the pads takes their place, past the drum machine', dragged.join() === ['synth', 'pads', 'drums'].join(), { moved, dragged });
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -435,10 +446,10 @@ export async function deskRun(name, type, launch, h) {
       window.patchdeck.rig.set('ch:A', 'level', 0.55);
       return window.patchdeck.rig.modules.size;
     });
-    await sleep(100);
+    await sleep(100); // inside the half second the desk waits before it is kept
     await page.getByRole('radio', { name: '3 Shape', exact: true }).click();
     await until(page, () => window.patchdeck.rig.setup?.level === 3);
-    await sleep(1200);
+    await sleep(1200); // a window: the save that waited would have run by now, and must not write the level's desk
     await page.getByRole('radio', { name: 'Free', exact: true }).click();
     await until(page, () => window.patchdeck.rig.setup?.level === 0);
     const back = await page.evaluate(() => ({ modules: window.patchdeck.rig.modules.size, level: window.patchdeck.rig.get('ch:A')?.controls.level }));
@@ -494,22 +505,22 @@ export async function deskRun(name, type, launch, h) {
         looper.overdub();
         await p.recorder.start('f32');
         const recording = !!p.recorder.take;
-        await sleep(1500);
+        await sleep(1500); // real time: everything plays before the blocks are timed
         await s.engine.stats();
         const w0 = { ...s.engine.work };
         // five seconds, the pads struck every half second and every deck jumping every two
         for (let i = 0; i < 10; i += 1) {
           for (let pad = 0; pad < 16; pad += 1) rig.get('pads').press(pad);
           if (i % 4 === 3) for (const l of ['A', 'B', 'C', 'D']) { const d = rig.get(`deck:${l}`).deck; d.seek(8 + ((i + l.charCodeAt(0)) % 4) * 4); }
-          await sleep(500);
+          await sleep(500); // ten of these are the five seconds the blocks are timed over
         }
         const w1 = { ...s.engine.work };
         const st = await s.engine.stats();
-        const out = { meanUs: ((w1.ms - w0.ms) / Math.max(1, w1.calls - w0.calls)) * 1000, calls: w1.calls - w0.calls, maxUs: st.workMaxMs * 1000, late: st.late, refused: s.engine.refused, rejected: s.engine.rejected, clock: st.clock, budgetUs: (128 / s.ctx.sampleRate) * 1e6, keep: ['deck:A', 'deck:B', 'deck:C', 'deck:D'].map((d) => s.blocks.value(s.made.get(d).blocks[0], 'keep')), load: p.load, looped, layers: looper.layers.length, recording };
+        const out = { meanUs: ((w1.ms - w0.ms) / Math.max(1, w1.calls - w0.calls)) * 1000, calls: w1.calls - w0.calls, maxUs: st.workMaxMs * 1000, late: st.late, maxLateMs: st.maxLateMs, lateWorkMs: st.maxLateWorkMs, lateSoundMs: st.maxLateSoundMs, refused: s.engine.refused, rejected: s.engine.rejected, clock: st.clock, budgetUs: (128 / s.ctx.sampleRate) * 1e6, keep: ['deck:A', 'deck:B', 'deck:C', 'deck:D'].map((d) => s.blocks.value(s.made.get(d).blocks[0], 'keep')), load: p.load, looped, layers: looper.layers.length, recording };
         await p.recorder.stop();
         return out;
       });
-      say(`the full rig of level 7 on the audio thread, the looper playing a layer and recording one and the recorder taking the master: the mean block within a quarter of a block; no late block, nothing refused`, t.meanUs <= t.budgetUs / 4 && t.late === 0 && t.refused === 0 && t.rejected === 0 && t.keep.join() === '1,1,0,0' && t.calls > 1500 && t.looped && t.recording, { meanUs: +t.meanUs.toFixed(1), share: +(t.meanUs / t.budgetUs).toFixed(3), largestUs: +t.maxUs.toFixed(0), clock: t.clock, calls: t.calls, late: t.late, refused: t.refused, looped: t.looped, layers: t.layers, recording: t.recording });
+      say(`the full rig of level 7 on the audio thread, the looper playing a layer and recording one and the recorder taking the master: the mean block within a quarter of a block; no late block, nothing refused`, t.meanUs <= t.budgetUs / 4 && t.late === 0 && t.refused === 0 && t.rejected === 0 && t.keep.join() === '1,1,0,0' && t.calls > 1500 && t.looped && t.recording, { meanUs: +t.meanUs.toFixed(1), share: +(t.meanUs / t.budgetUs).toFixed(3), largestUs: +t.maxUs.toFixed(0), clock: t.clock, calls: t.calls, late: t.late, maxLateMs: +t.maxLateMs.toFixed(1), workMs: +t.lateWorkMs.toFixed(1), soundMs: +t.lateSoundMs.toFixed(1), refused: t.refused, looped: t.looped, layers: t.layers, recording: t.recording }); // workMs: the engine's own work over the stretch it fell behind in, against that stretch's sound (soundMs)
     }
     // --- the four forms, edit mode off and on ---
     for (const edit of [false, true]) {
@@ -517,10 +528,9 @@ export async function deskRun(name, type, launch, h) {
       // in edit mode the pads' move keys are shown (a press of their grip), so every size measures them too
       if (edit && !(await page.evaluate(() => document.querySelector('[module="pads"]')?.hasAttribute('data-moving')))) await page.evaluate(() => document.querySelector('[module="pads"] .dj-grip').click());
       for (const [w, hgt] of SIZES) {
-        await page.setViewportSize({ width: w, height: hgt });
-        await sleep(600);
+        await sizeTo(page, w, hgt);
         const m = await layoutNow(page); // once the layout stands still (run.mjs, layoutStill)
-        await page.screenshot({ path: `${SHOTS}/${name}-desk-${edit ? 'edit' : 'play'}-${w}x${hgt}.png`, fullPage: true });
+        await shot(page, `${name}-desk-${edit ? 'edit' : 'play'}-${w}x${hgt}`, { fullPage: true });
         const at = `four decks${sound ? ' (analysed tracks)' : ''}${edit ? ', edit mode' : ''} at ${w} by ${hgt} (${m.form} form)`;
         say(`${at}: no sideways scroll`, m.sw <= m.cw, `${m.sw} / ${m.cw}; height ${m.sh}`);
         say(`${at}: no target under ${m.t.min} px`, m.t.small.length === 0, m.t.small.join('; ') || `${m.t.n} targets`);
@@ -559,14 +569,13 @@ export async function deskRun(name, type, launch, h) {
           if (!m.deck.playing) m.play(true);
         }
       });
-      await sleep(1500);
+      await sleep(1500); // the lights settle: their slow stages follow the seek by time
       const { ok, detail } = judge(await lightsOver(page, 3));
       const still = await decksPlaying();
       say(`no flashing with four decks playing and the shared strip${name === 'chromium' ? '' : ' (reported: headless Firefox draws few frames)'}`, (name === 'chromium' ? ok : true) && still.every(Boolean), `${ok ? '' : 'over the limits: '}${detail}${still.every(Boolean) ? '' : `; a deck stopped while measured: ${still}`}`);
     }
   } catch (err) {
     say('the desk run finished', false, err.stack?.split('\n').slice(0, 3).join(' | '));
-    await page.screenshot({ path: `${SHOTS}/${name}-desk-failure.png` }).catch(() => {});
   }
   const deferred = errors.filter((e) => e === 'ResizeObserver loop completed with undelivered notifications.');
   say('desk: no script errors', errors.length === deferred.length && deferred.length <= 2 * SIZES.length, errors.join(' | '));

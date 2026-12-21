@@ -11,6 +11,7 @@
 import { CHUNK_SAMPLES, CONTROLS, READING_STRIDE, limitArgs } from "@chethandvg/web-audio-kit/table.js";
 import { pcm16 } from "@chethandvg/web-audio-kit/host.js";
 import { lightOfLevel } from "./levels.js";
+import { t } from "./text.js";
 
 /** Columns per second of music. 40 a second is 12 000 for five minutes: 144 kB as three Float32Arrays. */
 export const OVERVIEW_PER_SECOND = 40;
@@ -37,18 +38,18 @@ export async function overview(module, { sampleRate, channels }, { perSecond = O
   const n = ch.length;
   const frames = ch[0].length;
   const x = /** @type {any} */ ((await WebAssembly.instantiate(module, {})).exports);
-  if (!x.eng_init(sampleRate, ...limitArgs({ decks: 1, trackSamples: frames * n })) || !x.eng_load(DECK, frames, n, sampleRate)) throw new Error("the engine cannot measure this track");
+  if (!x.eng_init(sampleRate, ...limitArgs({ decks: 1, trackSamples: frames * n })) || !x.eng_load(DECK, frames, n, sampleRate)) throw new Error(t("load.unmeasured"));
   const per = Math.floor(CHUNK_SAMPLES / n);
-  let t = now();
+  let since = now();
   const breathe = async () => {
-    if (now() - t <= sliceMs) return;
+    if (now() - since <= sliceMs) return;
     await pause();
-    t = now();
+    since = now();
   };
   for (let start = 0; start < frames; start += per) {
     const part = pcm16(ch, start, Math.min(per, frames - start));
     new Int16Array(x.memory.buffer, x.eng_chunk_ptr(), part.length).set(part); // a fresh view: memory may have grown
-    if (!x.eng_append(DECK, part.length / n)) throw new Error("the engine refused a piece of the track");
+    if (!x.eng_append(DECK, part.length / n)) throw new Error(t("load.piece"));
     await breathe(); // in slices too: in one stretch, a long track held up the page
   }
   const event = (/** @type {number} */ block, /** @type {string} */ control, /** @type {number} */ value) => x.eng_event(0, block, CONTROLS[control].id, value);

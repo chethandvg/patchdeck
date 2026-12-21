@@ -11,7 +11,8 @@
 // picture or source cross-fades; a part of 96 px changes no faster on a big screen than on the desk.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { TakeWriter, frameBytes, headerBytes, maxFrames, readHeader, recover, roomWords, sizeWords, wavHeader } from '../../src/take.js';
+import { TakeWriter, frameBytes, headerBytes, maxFrames, readHeader, recover, wavHeader } from '../../src/take.js';
+import { roomWords, sizeWords } from '../../src/units.js';
 import { desk, tone, until } from './node-engine.mjs';
 import { writer16 } from '../browser/compare.mjs';
 

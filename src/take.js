@@ -15,6 +15,8 @@
 // closed keeps all but those seconds (recover). Full storage, an error and the 4 GiB limit of a WAV file end a
 // take the same way: whole frames kept, the header made to match, the file closed, the reason given.
 
+import { isFull } from "./room.js";
+
 /** @typedef {"f32" | "s16"} Format */
 /**
  * @typedef {object} TakeFile What a take is written to.
@@ -42,7 +44,6 @@ export const maxFrames = (format) => Math.floor((WAV_LIMIT - (headerBytes(format
 /** Bytes a second at `rate`. @param {Format | "small"} format @param {number} rate @param {number} [smallBits] */
 export const bytesPerSecond = (format, rate, smallBits = 192000) => (format === "small" ? smallBits / 8 : rate * frameBytes(format));
 
-const MIB = 1048576;
 /**
  * The room a take's sidecar keeps while the take records (bytes): enough for what was played, the markers and the strip
  * of the longest take a WAV file holds (6 h 12 min of 16-bit at 48 kHz: its strip is about 18 bytes a second, 393 KiB),
@@ -115,9 +116,6 @@ export function wav16Of(x, rate) {
   };
   return { file, pcm16: (/** @type {Float32Array} */ f, /** @type {number} */ seed) => file(f, seed).subarray(44) };
 }
-
-/** Whether an error says that storage is full. @param {any} err */
-export const isFull = (err) => err?.name === "QuotaExceededError" || /quota|space|full/i.test(String(err?.message ?? ""));
 
 /**
  * Writes one take. push() each buffer of the recording tap as it comes; finish() at the end. Gaps and doubles in
@@ -324,31 +322,3 @@ export function readHeader(b) {
   if (b.length < head) return null;
   return { format, sampleRate: v.getUint32(24, true), channels: v.getUint16(22, true), riff: v.getUint32(4, true), data: v.getUint32(head - 4, true), frames: v.getUint32(head - 4, true) / frameBytes(/** @type {Format} */ (format)), head };
 }
-
-/** A size in MiB, said: "612 MiB", "1.4 GiB". @param {number} bytes */
-export const sayBytes = (bytes) => (bytes >= 1024 * MIB ? `${(bytes / (1024 * MIB)).toFixed(1)} GiB` : `${Math.round(bytes / MIB)} MiB`);
-
-/** A length in words: "2 h 10 min", "4 min", "35 s". @param {number} seconds */
-export const sayLength = (seconds) => {
-  const s = Math.max(0, Math.floor(seconds));
-  if (s >= 3600) return `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
-  return s >= 60 ? `${Math.floor(s / 60)} min` : `${s} s`;
-};
-
-/**
- * What a format takes an hour, in words: "606 MiB an hour" (16-bit at 44.1 kHz), "1318 MiB an hour" (float at 48 kHz).
- * @param {Format | "small"} format
- * @param {number} rate
- * @param {number} [smallBits]
- */
-export const sizeWords = (format, rate, smallBits) => `${Math.round((bytesPerSecond(format, rate, smallBits) * 3600) / MIB)} MiB an hour`;
-
-/**
- * The size so far and the room left, in words: "612 MiB, room for about 2 h 10 min".
- * @param {number} bytes
- * @param {number} room Bytes left (Infinity when unknown).
- * @param {Format | "small"} format
- * @param {number} rate
- * @param {number} [smallBits]
- */
-export const roomWords = (bytes, room, format, rate, smallBits) => `${sayBytes(bytes)}${Number.isFinite(room) ? `, room for about ${sayLength(room / bytesPerSecond(format, rate, smallBits))}` : ""}`;

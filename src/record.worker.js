@@ -7,7 +7,7 @@
 // made by signal-core's writer inside the engine's WebAssembly (eng_wav16), on an instance of its own here.
 // The small file (the browser's own recorder, on the page) arrives as pieces and is added to its file.
 // Messages from the page:
-//   probe                       what this worker can do (device.js, workerStore)
+//   probe                       what this worker can do (device-worker.js, workerStore)
 //   open { name, format, sampleRate, pieceFrames, seed, headerSeconds, marginBytes, module? }   a new take's file
 //   take { port }               the tap's port: samples from now on
 //   small { blob }              a piece of the small file
@@ -17,12 +17,13 @@
 //   stall { ms }                blocks this worker on purpose (tests)
 // Replies: opened, progress { frames, bytes, room } once a second, stopped { reason, frames, bytes, error },
 // closed { frames, bytes, gaps, doubles, grown, firstFrame, reason, lastPieceFrames }, meta-done, recovered, error { words }.
-import { workerStore } from "./device.js";
+import { workerStore } from "./device-worker.js";
+import { FOLDERS, privateFolder, roomLeft } from "./room.js";
 import { SIDECAR_ROOM, TakeWriter, bytesPerSecond, recover, wav16Of } from "./take.js";
 
 /** @type {FileSystemDirectoryHandle | null} */
 let folder = null;
-const takes = async () => (folder ??= await (await navigator.storage.getDirectory()).getDirectoryHandle("takes", { create: true }));
+const takes = async () => (folder ??= await privateFolder(FOLDERS.takes));
 
 /**
  * A file of the private storage as a take's file (take.js, TakeFile), through a handle that writes at a place.
@@ -40,12 +41,6 @@ async function fileOf(name) {
   };
 }
 
-/** The room left for this site, in bytes (Infinity when the browser does not say). */
-async function room() {
-  const e = await navigator.storage.estimate?.();
-  return e?.quota ? Math.max(0, e.quota - (e.usage ?? 0)) : Infinity;
-}
-
 /** @type {null | { name: string, format: string, writer: TakeWriter | null, file: any, small: number, sampleRate: number, marginBytes: number, headerSeconds: number, port: MessagePort | null, timer: any, room: number, stopped: boolean, ticks: number }} */
 let take = null;
 
@@ -54,7 +49,7 @@ async function progress() {
   const t = take;
   if (!t) return;
   const bytes = t.writer ? t.writer.bytes : t.small;
-  if (t.ticks++ % t.headerSeconds === 0) t.room = await room();
+  if (t.ticks++ % t.headerSeconds === 0) t.room = await roomLeft();
   postMessage({ type: "progress", name: t.name, frames: t.writer?.taken ?? 0, bytes, room: t.room });
   if (t.writer && !t.stopped && t.room < t.marginBytes) stopTake("full");
 }
@@ -108,7 +103,7 @@ async function handle(m) {
       const pcm16 = m.format === "s16" ? wav16Of(/** @type {any} */ (await WebAssembly.instantiate(m.module, {})).exports, m.sampleRate).pcm16 : undefined;
       const writer = m.format === "small" ? null : new TakeWriter(file, { format: m.format, sampleRate: m.sampleRate, pieceFrames: m.pieceFrames, seed: m.seed, headerSeconds: m.headerSeconds, pcm16, limitFrames: m.limitFrames });
       if (!writer) file.truncate(0);
-      take = { name: m.name, format: m.format, writer, file, small: 0, sampleRate: m.sampleRate, marginBytes: m.marginBytes, headerSeconds: Math.max(1, Math.round(m.headerSeconds)), port: null, timer: 0, room: await room(), stopped: false, ticks: 1 };
+      take = { name: m.name, format: m.format, writer, file, small: 0, sampleRate: m.sampleRate, marginBytes: m.marginBytes, headerSeconds: Math.max(1, Math.round(m.headerSeconds)), port: null, timer: 0, room: await roomLeft(), stopped: false, ticks: 1 };
       take.timer = setInterval(progress, 1000);
       return postMessage({ type: "opened", name: m.name, room: take.room, perSecond: bytesPerSecond(m.format, m.sampleRate) });
     }

@@ -45,6 +45,27 @@
   .pd [hidden] { display: none !important; } /* the kit's elements and the list's rows set a display of their own */
   .pd { display: grid; gap: 14px; max-inline-size: 1680px; margin-inline: auto; padding: 8px 8px 32px; --dj-pad: 12px; }
 
+  /* --- the desk turned by the page itself (rotate.js, the Rotate key's way b): the window stays upright, and the body, laid
+     out as wide as the screen is high, is shown a quarter turn clockwise and scrolls by itself. Chosen after a bare page was
+     tried in Chromium, Firefox and WebKit at 390 by 844 (README, "The Rotate key"): a turned box that scrolls itself took the
+     wheel along its own length, a finger along its length (Chromium), kept a sticky part in place and scrolled a part into
+     view in all three; the page turned inside the document instead scrolled only sideways, lost the sticky part and, in
+     Firefox, scrolled a part out of view. Lengths of the window (vh, vw) are the screen's, so the page's own say the desk's:
+     --pd-vh and --pd-vw. */
+  :root { --pd-vh: 100dvh; --pd-vw: 100vw; }
+  body { container: pd-page / inline-size; } /* the page's width, which the page's own rules ask (not the window's) */
+  :root[data-pd-turn] { overflow: hidden; --pd-vh: 100dvw; --pd-vw: 100dvh; }
+  :root[data-pd-turn] body { position: fixed; inset: 0 auto auto 0; inline-size: 100dvh; block-size: 100dvw; margin: 0; overflow: auto; overscroll-behavior: contain; transform-origin: 0 0; transform: rotate(90deg) translateY(-100%); }
+  /* the top layer stands apart from the turned body on the screen (a dialog, a popover): each part of it turns itself, about
+     its middle, where the browser centres it (measured in all three: turned with the body, it stood upright) */
+  :root[data-pd-turn] :is(dialog:modal, [popover]:popover-open) { rotate: 90deg; }
+  /* The screen's notch, rounded corners and home bar: index.html lets the page reach under them (viewport-fit=cover), as a
+     full screen of the Rotate key's way a or a page added to the Home Screen does, and the page keeps clear of them. On a
+     turned desk the body's top edge stands at the screen's right, its right edge at the screen's bottom, and so on round, so
+     each side takes the inset of the screen's side it stands at (the screen's top and bottom are its inline start and end). */
+  body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
+  :root[data-pd-turn] body { box-sizing: border-box; padding: env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px) env(safe-area-inset-top, 0px); }
+
   /* --- the header ------------------------------------------------------------------------------- */
   .pd-top { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 22px; padding: 12px var(--dj-pad); }
   .pd-name { flex: 1 1 100%; margin: 0; font-family: var(--dj-font-display); font-size: var(--dj-t-4); font-weight: 900; line-height: 1; text-transform: uppercase; letter-spacing: 0.02em; }
@@ -105,7 +126,7 @@
   .pd[data-form="tall"] .dk-over { flex: 1 1 140px; }
 
   /* long (a wide touch display, one row, nothing scrolls): the list, deck A, the mixer, deck B */
-  .pd[data-form="long"] { max-inline-size: none; block-size: 100dvh; grid-template-rows: auto minmax(0, 1fr); padding-block-end: 8px; }
+  .pd[data-form="long"] { max-inline-size: none; block-size: var(--pd-vh); grid-template-rows: auto minmax(0, 1fr); padding-block-end: 8px; }
   .pd[data-form="long"] .pd-top { flex-wrap: nowrap; }
   .pd[data-form="long"] .pd-name { flex: none; }
   .pd[data-form="long"] .pd-go { flex: 1 1 auto; }
@@ -203,7 +224,7 @@
      wide enough to stand their Tempo fader upright; the effects unit under the crossfader, the master beside
      both; at level 6 the players in a row under the one row; where that is higher than the box, the page
      scrolls down */
-  .pd[data-form="long"][data-full] { block-size: auto; min-block-size: 100dvh; }
+  .pd[data-form="long"][data-full] { block-size: auto; min-block-size: var(--pd-vh); }
   .pd[data-form="long"][data-full] .pd-main { grid-template-columns: 420px minmax(0, 1fr); grid-template-rows: auto; }
   .pd[data-form="long"][data-full] .pd-desk { block-size: auto; align-items: start; }
   .pd[data-form="long"][data-full] :is(.pd-desk dj-deck, pd-tracks) { block-size: auto; }
@@ -225,7 +246,7 @@
   .pd-desk dj-cable:is([to="recorder"], [to="visuals"], [to="controller"]) { display: none !important; }
 
   /* the second screen (screen.html): the picture over the whole window, a calm bar under it */
-  .pd-screen { margin: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; block-size: 100dvh; background: var(--dj-ground); color: var(--dj-ink); }
+  .pd-screen { margin: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; block-size: var(--pd-vh); background: var(--dj-ground); color: var(--dj-ink); }
   .pd-screen pd-picture { max-inline-size: none; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
   .pd-screen-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 8px 16px; }
   .pd-screen-say { margin: 0; font-family: var(--dj-font-num); font-size: var(--dj-t-1); color: var(--dj-ink-2); }
@@ -291,10 +312,47 @@
   }
   .pd-key:active { translate: 0 1px; }
   .pd-key:disabled { cursor: default; color: var(--dj-ink-2); box-shadow: none; background: transparent; }
-  .pd-key:focus-visible, .pd-tracks input:focus-visible { outline: var(--dj-stroke-2) solid var(--dj-focus); outline-offset: 2px; box-shadow: 0 0 0 calc(var(--dj-stroke-2) * 2 + 2px) var(--dj-focus-2); }
+  .pd-key:focus-visible, .pd-tracks :is(input, select):focus-visible { outline: var(--dj-stroke-2) solid var(--dj-focus); outline-offset: 2px; box-shadow: 0 0 0 calc(var(--dj-stroke-2) * 2 + 2px) var(--dj-focus-2); }
   .pd-tracks input[type="checkbox"] { inline-size: 24px; block-size: 24px; margin: 0; accent-color: var(--dj-ink); cursor: pointer; }
 
-  @media (min-width: 561px) {
+  /* --- Library (0.6): the copies kept and their room, the person's lists, the order, the search and Fits. Plain
+     elements of the browser in the kit's colours; every target takes its smallest side from --dj-target ------------- */
+  .pd-lib-room, .pd-lib-view { display: grid; gap: 4px 12px; min-inline-size: 0; }
+  .pd-lib-view { gap: 10px 12px; }
+  .pd-lib-bar { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; min-inline-size: 0; }
+  .pd-lib-field { display: grid; gap: 6px; min-inline-size: 0; font-family: var(--dj-font-label); font-size: var(--dj-t-1); font-weight: 700; letter-spacing: 0.02em; }
+  .pd-lib-field :is(select, input) {
+    min-block-size: var(--dj-target);
+    min-inline-size: var(--dj-target);
+    max-inline-size: 100%;
+    padding: 0 10px;
+    border: var(--dj-stroke) solid var(--dj-line);
+    border-radius: var(--dj-r-2);
+    background: var(--dj-well);
+    color: var(--dj-ink);
+    font: inherit;
+    font-weight: 500;
+  }
+  .pd-lib-search { flex: 1 1 180px; }
+  .pd-lib-search input { inline-size: 100%; }
+  .pd-lib-check { display: inline-flex; align-items: center; gap: 8px; min-block-size: var(--dj-target); font-size: var(--dj-t-1); cursor: pointer; }
+  /* A library of hundreds of tracks stays quick (500 rows, the laptop, the largest of three runs; tests/browser/library.mjs
+     holds it to limits):
+     - a row off screen is neither laid out nor painted (in Firefox a new order took 155 ms of style and layout without
+       this and 97 ms with it, in Chromium 62 and 16 ms). The row then paints nothing outside itself, so it keeps room
+       at its ends for the focus ring of its keys;
+     - the list is a plain block of rows, not a grid of one column (Firefox: 76 to 115 ms for a new order as a grid,
+       32 to 42 ms as a block);
+     - the panel's one column is as wide as its box and no wider: a row that is not laid out would otherwise hold the
+       list at the width it last had (a search typed and cleared on a laptop, then the window made narrow: 1200 px in
+       a box of 280, measured in Chromium). */
+  pd-tracks { grid-template-columns: minmax(0, 1fr); }
+  .pd-tr-list { display: block; }
+  .pd-tr-list li { content-visibility: auto; contain-intrinsic-block-size: auto 76px; padding-inline: calc(var(--dj-stroke-2) * 2 + 2px); }
+
+  /* the page's own width, not the window's: on a desk the Rotate key turned (rotate.js) the window stays a phone's upright
+     width while the page is as wide as the screen is high (body: container pd-page, above) */
+  @container pd-page (min-width: 561px) {
     .pd { padding-inline: 20px; --dj-pad: 20px; }
     .pd-name { flex: 0 1 auto; }
     .pd-tr-list li { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-areas: "box name len acts" "box beat beat acts" "box state state acts"; }

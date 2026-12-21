@@ -7,6 +7,40 @@
 // finds by asking the browser (playsType), never by its name. And what the person reads when a
 // track does not fit a deck here.
 
+import { say } from "@chethandvg/design-system/units.js";
+import { num, t } from "./text.js";
+
+/** Why our own readers (web-audio-kit's) refuse a file: the code of each reason, and its words here. @type {Readonly<Record<string, import("./text.js").TextKey>>} */
+export const READER_KEYS = Object.freeze({
+  "aiff-damaged": "read.aiff.damaged",
+  "aiff-format": "read.aiff.format",
+  "aiff-parts": "read.aiff.parts",
+  "aiff-unknown": "read.aiff.unknown",
+  "bits": "read.bits",
+  "blocks": "read.blocks",
+  "channels": "read.channels",
+  "cut": "read.cut",
+  "cut-before": "read.cut.before",
+  "damaged-at": "read.damaged.at",
+  "fragments": "read.fragments",
+  "memory": "read.memory",
+  "not-alac": "read.notalac",
+  "settings-cut": "read.settings.cut",
+  "settings-damaged": "read.settings.damaged",
+  "settings-missing": "read.settings.missing",
+  "stopped": "read.stopped",
+  "table-damaged": "read.table.damaged",
+  "table-missing": "read.table.missing",
+  "version": "read.version",
+});
+
+/** Why one of our own readers could not read a file, in words (undefined: it was not our reader that failed). @param {any} err */
+export function readerReason(err) {
+  if (!err?.reader) return undefined;
+  const key = READER_KEYS[err.code];
+  return key ? t(key, { ...err.values, time: say.time(err.values?.seconds ?? 0) }) : String(err.message);
+}
+
 /** Minutes rounded up to a tenth, so that more than a deck holds never reads as the same. @param {number} m */
 const upToTenth = (m) => Math.ceil(m * 10) / 10;
 
@@ -19,14 +53,14 @@ const upToTenth = (m) => Math.ceil(m * 10) / 10;
  * @param {number} engineRate The engine's sample rate.
  */
 export function tooLong(name, minutes, sound, share, engineRate) {
-  const kHz = `${sound.rate / 1000} kHz`;
+  const rate = t("kit.unit.khz", { v: num(sound.rate / 1000) });
   // a rate above the engine's: a deck keeps the samples at the file's rate, so the track takes more room than its length
-  if (sound.rate > engineRate) return `“${name}” does not fit a deck on this device: at ${kHz} it takes the room of ${upToTenth(minutes * share)} minutes, more than the ${minutes} minutes a deck holds. It was not loaded.`;
+  if (sound.rate > engineRate) return t("load.long.rate", { name, rate, takes: t("load.room", { n: upToTenth(minutes * share) }), room: t("load.room", { n: minutes }) });
   // a deck holds more of mono sound, or of sound at a lower rate, than of stereo at the engine's rate
-  const held = Math.round((sound.frames / sound.rate / 60 / share) * 10) / 10;
-  const mono = sound.channels === 1;
-  const of = mono || sound.rate < engineRate ? `${held} minutes of ${mono ? "mono " : ""}sound${sound.rate < engineRate ? ` at ${kHz}` : ""}` : `${minutes} minutes`;
-  return `“${name}” is longer than a deck holds on this device (${of}). It was not loaded.`;
+  const n = Math.round((sound.frames / sound.rate / 60 / share) * 10) / 10;
+  const [mono, low] = [sound.channels === 1, sound.rate < engineRate];
+  const room = !mono && !low ? t("load.room", { n: minutes }) : !low ? t("load.room.mono", { n }) : t(mono ? "load.room.mono.rate" : "load.room.rate", { n, rate });
+  return t("load.long", { name, room });
 }
 
 /**
@@ -34,15 +68,13 @@ export function tooLong(name, minutes, sound, share, engineRate) {
  * @param {string} name The file's name.
  * @param {string | null} format What is inside it ("Dolby Digital Plus (E-AC-3)"), or null when not known.
  * @param {{ reason?: string, plays?: boolean | null }} [why] `reason`: why our own reader could not
- *   read it, when it tried (the kit's plain words). `plays`: whether this browser plays that format
+ *   read it, when it tried (readerReason). `plays`: whether this browser plays that format
  *   (null when it cannot be asked).
  */
 export function unreadable(name, format, { reason, plays = null } = {}) {
-  if (!format) return `This browser cannot read the sound of “${name}”. It was not loaded.`;
-  if (reason) return `“${name}” holds ${format}, but its sound could not be read: ${reason}. It was not loaded.`;
-  if (plays === true) return `“${name}” holds ${format}, which this browser plays, but its sound could not be read: the file may be damaged or cut short. It was not loaded.`;
-  if (plays === false) return `“${name}” holds ${format}, which this browser cannot read. It was not loaded.`;
-  return `“${name}” holds ${format}, and this browser could not read its sound. It was not loaded.`;
+  if (!format) return t("load.unreadable", { name });
+  if (reason) return t("load.unreadable.reason", { name, format, reason });
+  return t(plays === true ? "load.unreadable.damaged" : plays === false ? "load.unreadable.format" : "load.unreadable.unknown", { name, format });
 }
 
 /**

@@ -34,7 +34,7 @@ const ON = [['deck:A', MATCH[0]], ['deck:B', MATCH[1]], ['deck:C', MATCH[1]], ['
  */
 export async function rig7Run(name, type, launch, h) {
   if (name === 'webkit') return;
-  const { check, ready, until, sleep, URL_ } = h;
+  const { check, ready, until, soon, sleep, URL_ } = h;
   const say = (what, ok, detail = '') => check(name, what, ok, typeof detail === 'string' ? detail : JSON.stringify(detail));
   const browser = await type.launch(launch);
   say('browser (level 7, the whole path)', true, `${name} ${browser.version()}, Playwright, muted`);
@@ -117,7 +117,7 @@ export async function rig7Run(name, type, launch, h) {
     // a hardware control: CC 7 at the top catches the Level where it stands (pickup), then moves it to 100
     await page.evaluate(() => window.standInMidi.send([0xb0, 7, 127]));
     await page.evaluate(() => window.standInMidi.send([0xb0, 7, 100]));
-    await sleep(300);
+    await soon(page, (to) => { const at = window.patchdeck.rig.get('ch:A').controls.level; return Math.abs(at - to) <= 0.0025 && document.querySelector('[module="ch:A"]').parts.level.value === at; }, abs7(100), 300);
     const midi = await page.evaluate(() => ({ rig: window.patchdeck.rig.get('ch:A').controls.level, el: document.querySelector('[module="ch:A"]').parts.level.value }));
     // the visuals draw: their picture changes from moment to moment and is not dark
     await page.locator('dj-visuals').scrollIntoViewIfNeeded();
@@ -131,7 +131,7 @@ export async function rig7Run(name, type, launch, h) {
       }
       return { sum, hash };
     });
-    const [p1, p2] = [await picture(), await (async () => { await sleep(700); return picture(); })()];
+    const [p1, p2] = [await picture(), await (async () => { await sleep(700); return picture(); })()]; // (the window the picture must change in)
     const st = await page.evaluate(async () => {
       const p = window.patchdeck;
       const [s, r] = [p.sound, p.rig];

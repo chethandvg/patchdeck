@@ -16,6 +16,8 @@
 import { DjModule, BAND_NAMES, bandOf, clamp, clock, decibels, hzAt, shade, slot, surface, tone } from "@chethandvg/design-system";
 import { FX } from "@chethandvg/web-audio-kit/table.js";
 import { FX_TIMES } from "../kinds.js";
+import { att, choices, joined, t } from "../text.js";
+import { fraction, sayBeats, sayBpm, sayShort } from "../units.js";
 import "./fx.css";
 
 // The engine's own numbers (web-audio-kit's FX, from mixing-core): the feedback at full amount, the
@@ -27,19 +29,6 @@ const REPEATS = 8;
 const FLOOR_DB = -48;
 const SLOTS = 40;
 const SILENT = Object.freeze({ low: 0, mid: 0, high: 0 });
-const NAME = Object.freeze({ echo: "Echo", reverb: "Reverb", flanger: "Flanger" });
-
-/** A number of beats as a fraction: "1/4", "3/4", "2" (a sixteenth at the finest). @param {number} beats */
-const fraction = (beats) => {
-  const d = [1, 2, 4, 8, 16].find((n) => Number.isInteger(beats * n)) ?? 1;
-  return d === 1 ? String(beats) : `${beats * d}/${d}`;
-};
-
-/** A time in beats, said: "1/2 beat", "2 beats". @param {number} beats */
-export const sayBeats = (beats) => `${fraction(beats)} beat${beats > 1 ? "s" : ""}`;
-
-/** Seconds, said briefly: "242 ms", "1.94 s". @param {number} s */
-const sayShort = (s) => (s < 1 ? `${Math.round(s * 1000)} ms` : `${s.toFixed(2)} s`);
 
 /**
  * What the time is at the desk's tempo, in words: "Echo every 1/2 beat: 242 ms at 124.0 BPM".
@@ -48,11 +37,8 @@ const sayShort = (s) => (s < 1 ? `${Math.round(s * 1000)} ms` : `${s.toFixed(2)}
  * @param {number} bpm
  */
 export function sayTime(effect, beats, bpm) {
-  const beat = 60 / bpm;
-  const at = ` at ${bpm.toFixed(1)} BPM`;
-  if (effect === "reverb") return `Tail of ${sayBeats(TAIL_PER_BEAT * beats)}: ${sayShort(TAIL_PER_BEAT * beats * beat)}${at}`;
-  if (effect === "flanger") return `One sweep in ${sayBeats(SWEEP_PER_BEAT * beats)}: ${sayShort(SWEEP_PER_BEAT * beats * beat)}${at}`;
-  return `Echo every ${sayBeats(beats)}: ${sayShort(beats * beat)}${at}`;
+  const long = beats * (effect === "reverb" ? TAIL_PER_BEAT : effect === "flanger" ? SWEEP_PER_BEAT : 1);
+  return t(effect === "reverb" ? "fx.reverb.time" : effect === "flanger" ? "fx.flanger.time" : "fx.echo.time", { beats: sayBeats(long), time: sayShort(long * (60 / bpm)), bpm: sayBpm(bpm) });
 }
 
 /** What reaches a module now, in the calm light of a wide light: its first input's `wide` reading. @param {DjModule} m */
@@ -166,19 +152,19 @@ class PdFxView extends HTMLElement {
 if (!customElements.get("pd-fxview")) customElements.define("pd-fxview", PdFxView);
 
 class DjFx extends DjModule {
-  static label = "Effects";
-  static caption = "Pick an effect and its time in beats; it keeps time with the desk's tempo, which the leading deck sets: of the playing decks with a beat grid, the first not on Sync (deck A before B). On brings it in; taken out, an echo's repeats and a reverb's tail ring out.";
+  static label = t("fx.name");
+  static caption = t("fx.caption");
   static ports = "in:left out:bottom";
 
   build() {
-    return `<div class="fx"><dj-choice name="effect" label="Effect" options="echo:Echo|reverb:Reverb|flanger:Flanger"></dj-choice>
+    return `<div class="fx"><dj-choice name="effect" ${att("label", "fx.effect")} ${choices([["echo", "fx.echo"], ["reverb", "fx.reverb"], ["flanger", "fx.flanger"]])}></dj-choice>
       <pd-fxview name="view"></pd-fxview><p class="fx-say" name="say"></p>
-      <dj-choice name="time" label="Time (beats)"></dj-choice>
-      <div class="fx-run"><dj-knob name="amount" label="Amount" scale="plain" bands="all" default="0.5"></dj-knob><dj-button name="engaged" label="On" aria="Effect on" size="l" toggle lamp></dj-button></div>${this.caption}</div>`;
+      <dj-choice name="time" ${att("label", "fx.time")}></dj-choice>
+      <div class="fx-run"><dj-knob name="amount" ${att("label", "fx.amount")} scale="plain" bands="all" default="0.5"></dj-knob><dj-button name="engaged" ${att("label", "fx.on")} ${att("aria", "fx.on.how")} size="l" toggle lamp></dj-button></div>${this.caption}</div>`;
   }
 
   wire(p) {
-    p.time.options = FX_TIMES.map((t) => [t, fraction(t)]);
+    p.time.options = FX_TIMES.map((beats) => [beats, fraction(beats)]);
     this.bind(p.effect, "effect");
     this.bind(p.time, "time");
     this.bind(p.amount, "amount");
@@ -198,7 +184,7 @@ class DjFx extends DjModule {
     const text = sayTime(c.effect, Number(c.time), this.rig?.bpm ?? 120);
     if (p.say.textContent !== text) {
       p.say.textContent = text;
-      p.view.setAttribute("aria-label", `What the ${NAME[/** @type {keyof typeof NAME} */ (c.effect)] ?? "Echo"} does. ${text}`);
+      p.view.setAttribute("aria-label", joined([t(c.effect === "reverb" ? "fx.reverb.view" : c.effect === "flanger" ? "fx.flanger.view" : "fx.echo.view"), text]));
     }
   }
 }

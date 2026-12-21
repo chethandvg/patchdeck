@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
 // The recorder and the visuals of level 7 (the part "recvis" of tests/browser/run.mjs), on level 6's desk with the
-// recorder and the visuals added (level 7's list is the join's), with two analysed tracks of known tempo on the decks.
+// recorder and the visuals added (level 7 itself is checked by the part "rig7"), with two analysed tracks of known tempo on the decks.
 // In Chromium and Firefox:
 //   - a 65 s take while the decks play, with seeks, pauses, crossfader, master and EQ moves, levels 6 to 5 and back, a
 //     1 s pause of the sound and bursts of work on the page: downloaded with the app's own Download key and compared
@@ -26,6 +26,7 @@
 //     motion pressed with the visuals scrolled out of view stops the second screen; in silence no pixel changes in a
 //     second and the picture is as dark as unlit (within 0.002 of luminance); playing, at least 0.02 lighter; with
 //     less motion the place in the bar stands still;
+//   - the take being recorded is in the list, and its row says so, also when its sidecar is written late (held back 300 ms);
 //   - a take recording while the page reloads is mended at the next visit (its header matches its size); the list of
 //     takes is kept; Delete asks for a second press, by the keys too, and the focus goes on to the next take and stays
 //     there; an ask left unanswered runs out after 4 s, the focus kept on its key;
@@ -39,7 +40,7 @@ import { TABLE } from '../../src/device.js';
 import { setupOf } from '../../src/setups.js';
 import { frameBytes, headerBytes, readHeader } from '../../src/take.js';
 import { MATCH } from '../beat-track.mjs';
-import { compareTake, downloadTake, endCapture, startCapture } from './compare.mjs';
+import { compareTake, downloadTake, endCapture, startCapture, takeWritten } from './compare.mjs';
 import { MIN_FRAMES, judge, lightsOver } from './lights.mjs';
 
 const here = (p) => fileURLToPath(new URL(`../../${p}`, import.meta.url));
@@ -85,7 +86,7 @@ const pictureNow = (page, sel = 'dj-visuals pd-picture canvas') => page.evaluate
  * @param {any} h The runner's helpers.
  */
 export async function recvisRun(name, type, launch, h) {
-  const { check, ready, until, sleep, traceTransport, keyboardWalk, smallTargets, layoutNow, fingerDrag, pointOn, URL_ } = h;
+  const { check, ready, until, soon, sleep, drawn, sizeTo, layoutStill, traceTransport, keyboardWalk, smallTargets, layoutNow, URL_ } = h;
   const say = (what, ok, detail = '') => check(name, what, ok, typeof detail === 'string' ? detail : JSON.stringify(detail));
   const browser = await type.launch(launch);
   say('browser (the recorder and the visuals)', true, `${name} ${browser.version()}, Playwright, muted`);
@@ -98,7 +99,7 @@ export async function recvisRun(name, type, launch, h) {
       await page.goto(URL_);
       await ready(page);
       await page.evaluate(([s]) => window.patchdeck.useSetup(s, 6), [watched(6)]);
-      await sleep(500);
+      await soon(page, () => !!document.querySelector('dj-visuals pd-picture canvas') && (document.querySelector('dj-recorder [name="say"]')?.textContent ?? '').length > 10, null, 500);
       const seen = await page.evaluate(() => ({ recorder: !!document.querySelector('dj-recorder .rc'), visuals: !!document.querySelector('dj-visuals pd-picture canvas'), says: document.querySelector('dj-recorder [name="say"]')?.textContent ?? '' }));
       say('WebKit: the recorder and the visuals render and say what this browser can do', seen.recorder && seen.visuals && seen.says.length > 10, seen);
     } catch (err) {
@@ -158,6 +159,8 @@ export async function recvisRun(name, type, launch, h) {
     await page.click('dj-recorder dj-button[name="record"] button');
     await until(page, () => !window.patchdeck.recorder.take && !window.patchdeck.recorder.stopping, null, 20000);
   };
+  /** The line of the recorder that says why a take stopped; it is drawn once a frame. */
+  const saying = async () => (await drawn(page), page.locator('dj-recorder [name="say"]').textContent());
   /** Waits until the take has run `s` seconds (of the take: a pause of the sound does not count). */
   const at = (s) => until(page, (t) => window.patchdeck.recorder.seconds >= t, s, 30000);
   /** A take's file (`list`: its sidecar) through the app's own keys, into tests/results/recvis/. */
@@ -248,8 +251,9 @@ export async function recvisRun(name, type, launch, h) {
     let small = null;
     if (smallType) {
       const take = await startTake('small');
-      await sleep(8000);
+      await sleep(8000); // the length of the take, by the clock
       await stopTake();
+      await takeWritten(page, until, take.name);
       small = await page.evaluate(async (n) => {
         const r = window.patchdeck.recorder;
         const info = r.list.find((t) => t.name === n);
@@ -288,7 +292,7 @@ export async function recvisRun(name, type, launch, h) {
       const take = await startTake('f32');
       const t0 = Date.now();
       await until(page, () => !window.patchdeck.recorder.take && !window.patchdeck.recorder.stopping, null, 15000);
-      full = { seconds: (Date.now() - t0) / 1000, reason: await page.evaluate(() => window.patchdeck.recorder.state.reason), says: await page.locator('dj-recorder [name="say"]').textContent(), name: take.name, first: take.first };
+      full = { seconds: (Date.now() - t0) / 1000, reason: await page.evaluate(() => window.patchdeck.recorder.state.reason), says: await saying(), name: take.name, first: take.first };
       fullWav = await download(full.name);
       // a 16-bit take with 2 MiB of room: storage refuses a piece part of the way, so its last piece is cut short
       const usage16 = await page.evaluate(async () => (await navigator.storage.estimate()).usage);
@@ -304,7 +308,7 @@ export async function recvisRun(name, type, launch, h) {
       await cdp.send('Storage.overrideQuotaForOrigin', { origin, quotaSize: usageTight + 128 * 1024 });
       await startTake('f32');
       await until(page, () => !window.patchdeck.recorder.take && !window.patchdeck.recorder.stopping, null, 15000);
-      const tight = { reason: await page.evaluate(() => window.patchdeck.recorder.state.reason), says: await page.locator('dj-recorder [name="say"]').textContent() };
+      const tight = { reason: await page.evaluate(() => window.patchdeck.recorder.state.reason), says: await saying() };
       say('storage too tight even for the take\'s sidecar: the take stops, and the page says why in plain words, not the browser\'s message', tight.reason === 'full' && /storage for this site is full/.test(tight.says) && !/Failed|execute|FileSystem|Exception|Error|operation/.test(tight.says), tight);
       await cdp.send('Storage.overrideQuotaForOrigin', { origin });
     } else {
@@ -314,7 +318,7 @@ export async function recvisRun(name, type, launch, h) {
       const take = await startTake('f32');
       const t0 = Date.now();
       await until(page, () => !window.patchdeck.recorder.take && !window.patchdeck.recorder.stopping, null, 15000).catch(() => {});
-      full = { seconds: (Date.now() - t0) / 1000, reason: await page.evaluate(() => window.patchdeck.recorder.state.reason), says: await page.locator('dj-recorder [name="say"]').textContent(), name: take.name, first: take.first };
+      full = { seconds: (Date.now() - t0) / 1000, reason: await page.evaluate(() => window.patchdeck.recorder.state.reason), says: await saying(), name: take.name, first: take.first };
       if (await page.evaluate(() => !!window.patchdeck.recorder.take)) await stopTake();
       await page.evaluate((row) => (window.patchdeck.recorder.row = row), await page.evaluate(() => window.patchdeck.row));
       fullWav = await download(full.name);
@@ -367,8 +371,7 @@ export async function recvisRun(name, type, launch, h) {
     let fullShown = null;
     const fullScreens = async (rate) => {
       for (const [w, hh] of name === 'chromium' ? FULL_SIZES : [[1280, 800]]) {
-        await page.setViewportSize({ width: w, height: hh });
-        await sleep(300);
+        await sizeTo(page, w, hh);
         await page.click('dj-visuals dj-button[name="full"] button');
         const on = await until(page, () => document.fullscreenElement?.localName === 'pd-picture', null, 5000).then(() => true, () => false);
         const at = await page.evaluate(() => ({ element: document.fullscreenElement?.localName ?? null, w: innerWidth, h: innerHeight }));
@@ -376,10 +379,10 @@ export async function recvisRun(name, type, launch, h) {
         if (on) await flash(`full screen at ${at.w} by ${at.h}`, rate, page, name === 'chromium' && at.w <= 1920 ? 150 : MIN_FRAMES);
         else say(`Full screen at ${w} by ${hh} shows the picture`, false, at);
         await page.evaluate(() => document.exitFullscreen?.().catch(() => {}));
-        await sleep(500);
+        await soon(page, () => !document.fullscreenElement, null, 500);
+        await layoutStill(page);
       }
-      await page.setViewportSize({ width: 1280, height: 800 });
-      await sleep(300);
+      await sizeTo(page, 1280, 800);
     };
     /**
      * A hand held on a key of the visuals (30 presses a second for 3 s) while every cell of the picture is read: an arrow
@@ -392,7 +395,7 @@ export async function recvisRun(name, type, launch, h) {
       const measuring = lightsOver(page, 3);
       for (let i = 0; i < 90; i += 1) {
         await (how === 'arrow' ? page.keyboard.press('ArrowRight') : page.keyboard.down('Enter'));
-        await sleep(33);
+        await sleep(33); // the time between two repeats of a held key
       }
       if (how !== 'arrow') await page.keyboard.up('Enter');
       const m = await measuring;
@@ -419,20 +422,20 @@ export async function recvisRun(name, type, launch, h) {
     // a key held on Picture, then on Source (the master and deck A sound, deck B stands)
     await restart();
     await setLook('rings');
-    await sleep(1200);
+    await sleep(1200); // the lights settle, and another picture has cross-faded
     const radio = (name) => page.locator('dj-visuals').getByRole('radio', { name, exact: true });
     await heldOn(radio('Rings'), 'Picture');
     // the tracks last 12 s, and a slow browser's 90 presses take more than 4 s: from their start again each time
     await restart();
     await page.click('dj-deck[module="deck:B"] dj-button[name="play"] button');
     await setLook('field');
-    await sleep(1200);
+    await sleep(1200); // as above
     await heldOn(radio('Master'), 'Source');
     // Enter held on the power switch: one press switches it once (the kit acts once per press), and off and on go
     // through the picture's cross-fade
     await restart();
     await setLook('field');
-    await sleep(1200);
+    await sleep(1200); // as above
     await heldOn(page.locator('dj-visuals .dj-power'), 'the power switch (Enter held)', 'enter');
     const powered = await page.evaluate(() => window.patchdeck.rig.get('visuals').on);
     say('visuals: Enter held on the power switch switches it once (off), not on every repeat', powered === false, { on: powered });
@@ -467,13 +470,13 @@ export async function recvisRun(name, type, launch, h) {
     await setLook('rings');
     const picture = page.locator('dj-visuals pd-picture');
     await picture.scrollIntoViewIfNeeded(); // a picture draws only while it is on screen
-    await sleep(1500);
+    await sleep(1500); // real time: the light of the second picture has risen to the music
     const playing = await pictureNow(page);
     await play(false);
     await picture.scrollIntoViewIfNeeded();
-    await sleep(5000);
+    await sleep(5000); // the picture's slow light has gone out
     const quiet1 = await pictureNow(page);
-    await sleep(1000);
+    await sleep(1000); // the second in which no pixel may change
     const quiet2 = await pictureNow(page);
     say('silent: no pixel of the picture changes in a second, and it is as dark as unlit (within 0.002)', quiet1.hash === quiet2.hash && Math.abs(quiet1.mean - quiet1.behind) <= 0.002, { first: quiet1, second: quiet2 });
     say('playing: the picture differs from unlit by at least 0.02 of luminance (on a light body a light is darker, as ink)', Math.abs(playing.mean - playing.behind) >= 0.02, playing);
@@ -482,7 +485,7 @@ export async function recvisRun(name, type, launch, h) {
     await page.click('#settings summary');
     await page.click('#pause button');
     const phase1 = await page.evaluate(() => document.querySelector('dj-visuals pd-picture').picture.phase);
-    await sleep(2000);
+    await sleep(2000); // the window in which the place in the bar must stand still
     const phase2 = await page.evaluate(() => document.querySelector('dj-visuals pd-picture').picture.phase);
     await page.click('#pause button');
     await page.click('#settings summary');
@@ -491,16 +494,14 @@ export async function recvisRun(name, type, launch, h) {
     // --- layout, targets and the keyboard -----------------------------------------------------------------------
     const sizes = [];
     for (const [w, hh] of SIZES) {
-      await page.setViewportSize({ width: w, height: hh });
-      await sleep(700);
+      await sizeTo(page, w, hh);
       const l = await layoutNow(page);
       const t = await smallTargets(page, 'dj-recorder, dj-visuals');
       sizes.push({ size: `${w}x${hh}`, form: l.form, sideways: l.sw - l.cw, height: l.sh, small: t.small.length, past: l.keys.out.filter((k) => /^(recorder|visuals):/.test(k)) });
     }
-    await page.setViewportSize({ width: 1280, height: 800 });
+    await sizeTo(page, 1280, 800);
     say('at every size with analysed tracks on the decks: no sideways scroll, no target of the recorder or the visuals under the least, nothing past their frames', sizes.every((s) => s.sideways <= 0 && s.small === 0 && s.past.length === 0), sizes);
     say('the page\'s height at 3440 by 1080 (long form, level 6 with the watchers), reported', true, `${sizes.find((s) => s.size === '3440x1080')?.height} px`);
-    await sleep(500);
     const stops = await keyboardWalk(page, 260);
     const ours = stops.filter((s) => /^(recorder|visuals)\|/.test(s.id));
     const need = ['recorder|dj-button|record', 'recorder|dj-button|marker', 'recorder|dj-choice|format', 'recorder|list key', 'visuals|dj-choice|preset', 'visuals|dj-knob|strength', 'visuals|dj-choice|source', 'visuals|dj-button|full', 'visuals|dj-button|second'];
@@ -509,7 +510,17 @@ export async function recvisRun(name, type, launch, h) {
 
     // --- a take while the page reloads is mended; the list is kept; Delete asks twice -------------------------------
     const before = await page.evaluate(() => window.patchdeck.recorder.list.length);
+    // the list is read from the takes' sidecars: this one's reaches the worker late, so a list read too soon would not have it
+    await page.evaluate(() => {
+      const w = window.patchdeck.recorder.worker;
+      const send = w.postMessage.bind(w);
+      w.postMessage = (m, ...more) => (m.type === 'meta' ? setTimeout(send, 300, m, ...more) : send(m, ...more));
+    });
     const cut = await startTake('f32');
+    const rowSays = (/** @type {string} */ n) => [...document.querySelectorAll('dj-recorder .rc-takes li')].find((li) => li.querySelector('.rc-name').textContent === n)?.querySelector('.rc-len').textContent ?? '';
+    await until(page, rowSays, cut.name, 5000).catch(() => {});
+    const live = await page.evaluate(rowSays, cut.name);
+    say('the take being recorded is in the list of takes and its row says so, also when its sidecar is written late', / · recording$/.test(live), live || 'not in the list after 5 s');
     await at(12);
     await page.reload();
     await ready(page);
@@ -533,15 +544,15 @@ export async function recvisRun(name, type, launch, h) {
     const asked = Date.now(); // the first press asks, and its ask runs out 4 s later
     for (let n = 0; n < 30; n += 1) {
       await page.keyboard.down('Enter');
-      await sleep(33);
+      await sleep(33); // the time between two repeats of a held key
     }
     await page.keyboard.up('Enter');
-    await sleep(300);
+    await sleep(300); // a window: no take may go in it
     held.after = await listed();
     say('Enter held on the Delete key of a take (30 repeats) only asks: no take is deleted (a held key acts once; a confirmation needs a fresh press)', held.after === held.before, held);
     // Marker pressed while nothing records: the reason stays in the module's line (drawn every frame) for seconds
     await page.evaluate(() => document.querySelector('dj-recorder dj-button[name="marker"] button').click());
-    await sleep(2000);
+    await sleep(2000); // the window the reason must outlast
     const reason = await page.locator('dj-recorder [name="say"]').textContent();
     say('Marker pressed while nothing records: its reason is still in the line of the module 2 s later (not wiped by the next frame)', /press Record first/.test(reason), reason);
     const once = await page.evaluate((n) => ({ listed: window.patchdeck.recorder.list.some((t) => t.name === n), says: document.querySelector(`dj-recorder button[data-act="delete"][data-take="${n}"]`)?.textContent, focus: document.activeElement?.dataset?.take === n }), victim);
@@ -562,7 +573,7 @@ export async function recvisRun(name, type, launch, h) {
     await page.keyboard.press('Enter');
     const deleteKey = (n) => page.evaluate((x) => document.querySelector(`dj-recorder button[data-act="delete"][data-take="${x}"]`)?.textContent, n);
     const asking = await deleteKey(twice.next);
-    await sleep(4500);
+    await sleep(4500); // the ask runs out 4 s after its press
     const ranOut = { asking, says: await deleteKey(twice.next), focus: await focusNow(), listed: await page.evaluate((n) => window.patchdeck.recorder.list.some((t) => t.name === n), twice.next) };
     say('an ask of Delete left unanswered runs out after 4 s: the key says Delete again, the take stays, and the focus stays on the key', /Sure/.test(ranOut.asking ?? '') && ranOut.says === 'Delete' && ranOut.listed && ranOut.focus === `delete ${twice.next}`, ranOut);
   } catch (err) {
@@ -582,7 +593,7 @@ export async function recvisRun(name, type, launch, h) {
  * @param {(what: string, ok: any, detail?: any) => void} say
  */
 async function recvisFinger(name, browser, h, say) {
-  const { ready, until, sleep, fingerDrag, pointOn, URL_ } = h;
+  const { ready, until, sleep, layoutStill, fingerDrag, pointOn, URL_ } = h;
   const context = await browser.newContext({ viewport: { width: 1080, height: 1920 }, hasTouch: true });
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
@@ -591,7 +602,7 @@ async function recvisFinger(name, browser, h, say) {
   // a tap while the page still moves (a scroll just made, a drag's fling) only stops it: let the page rest first
   const tap = async (locator) => {
     await locator.scrollIntoViewIfNeeded();
-    await sleep(400);
+    await sleep(400); // the time a fling takes to end
     const p = await pointOn(locator);
     await page.touchscreen.tap(p.x, p.y);
   };
@@ -601,18 +612,18 @@ async function recvisFinger(name, browser, h, say) {
     await page.evaluate(([s]) => window.patchdeck.useSetup(s, 6), [watched(6)]);
     await tap(page.locator('dj-recorder dj-button[name="record"] button'));
     await until(page, () => !!window.patchdeck.recorder.take, null, 20000);
-    await sleep(1500);
+    await sleep(1500); // real time: the take runs before its marker
     await tap(page.locator('dj-recorder dj-button[name="marker"] button'));
     const marked = await page.evaluate(() => window.patchdeck.recorder.markers.length);
     await tap(page.locator('dj-recorder dj-button[name="record"] button'));
     await until(page, () => !window.patchdeck.recorder.take && !window.patchdeck.recorder.stopping && window.patchdeck.recorder.list.every((t) => t.state !== 'recording'), null, 20000);
-    await sleep(500); // the list of takes has its new row: nothing moves under the next tap
+    await layoutStill(page); // the list of takes has its new row: nothing moves under the next tap
     say('a finger: Record starts a take (and the sound), Marker places one, Record ends it', marked === 1, { marked });
     await tap(page.getByRole('radio', { name: 'Field', exact: true }));
     const s0 = await page.evaluate(() => window.patchdeck.rig.get('visuals').controls.strength);
     const strength = page.locator('dj-visuals dj-knob[name="strength"] .dj-c-body');
     await strength.scrollIntoViewIfNeeded();
-    await sleep(400);
+    await sleep(400); // the time a fling takes to end
     await fingerDrag(cdp, await pointOn(strength), -80);
     const s1 = await page.evaluate(() => window.patchdeck.rig.get('visuals').controls.strength);
     say('a finger: the picture\'s choice by a tap, Strength by a drag', (await page.evaluate(() => window.patchdeck.rig.get('visuals').controls.preset)) === 'field' && s1 < s0, { preset: await page.evaluate(() => window.patchdeck.rig.get('visuals').controls.preset), strength: [s0, s1] });

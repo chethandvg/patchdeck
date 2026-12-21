@@ -20,16 +20,15 @@
 //                  hidden, closed or reloaded, put aside in the device's small storage too, for the next page
 //                  (keepLeftDesk)
 
-import { announce } from "@chethandvg/design-system";
+import { announce, under } from "@chethandvg/design-system";
 import { keepLeft, takeLeft } from "./device.js";
 import { KINDS, addModule, addable, itemWords, moveModule, removable, removeWords, toSaved } from "./free.js";
+import { moduleWords } from "./names.js";
 import { removeModule } from "./rig.js";
+import { esc, html, says, t } from "./text.js";
 
 /** Where the free desk is kept: the settings store, under this key (no new store, so no database version). */
 export const FREE_KEY = "desk:free";
-
-/** A kind's name: its element's label, so each name has one source. @param {string} type */
-export const labelOf = (type) => /** @type {any} */ (customElements.get(KINDS[type]?.tag ?? ""))?.label ?? type;
 
 /** @param {string} id */
 const at = (id) => `[module="${CSS.escape(id)}"]`;
@@ -153,8 +152,7 @@ export function editDesk({ rig, desk, bar, toggle, store, limits, laid }) {
     if (!next) return;
     const id = /** @type {any} */ (next.modules.find((m) => !rig.get(m.id) && m.type === type)).id;
     rig.load(next);
-    const name = itemWords({ type, id, deck, n: rig.get(id)?.n ?? 1, ok: true, why: null }, labelOf(type)).name;
-    announce(`${name} added`);
+    announce(t("edit.added", { name: moduleWords(id) }));
     requestAnimationFrame(() => /** @type {HTMLElement | null} */ (desk.querySelector(`${at(id)} .dj-power`))?.focus());
   };
 
@@ -168,17 +166,17 @@ export function editDesk({ rig, desk, bar, toggle, store, limits, laid }) {
     const items = addable(rig.current(), limits);
     list.innerHTML = items
       .map((item) => {
-        const { name, why } = itemWords(item, labelOf(item.type));
+        const { name, why } = itemWords(item);
         const data = `data-type="${item.type}"${item.deck ? ` data-deck="${item.deck}"` : ""}`;
-        return `<li><button type="button" class="pd-key" ${data}${item.ok ? "" : ` aria-disabled="true" aria-describedby="why-${item.id.replace(":", "-")}"`}>${name}</button>${item.ok ? "" : `<span class="pd-why" id="why-${item.id.replace(":", "-")}">${why}</span>`}</li>`;
+        return `<li><button type="button" class="pd-key" ${data}${item.ok ? "" : ` aria-disabled="true" aria-describedby="why-${item.id.replace(":", "-")}"`}>${esc(name)}</button>${item.ok ? "" : `<span class="pd-why" id="why-${item.id.replace(":", "-")}">${esc(why)}</span>`}</li>`;
       })
       .join("");
     // empty sockets: where a deck can go (by its letter), and at the end of the players' row
     for (const item of items.filter((i) => i.ok && i.type === "deck")) {
-      desk.insertAdjacentHTML("beforeend", `<div class="pd-socket" data-deck="${item.deck}"><button type="button" class="pd-key" data-type="deck" data-deck="${item.deck}">Add deck ${item.deck}</button></div>`);
+      desk.insertAdjacentHTML("beforeend", `<div class="pd-socket" data-deck="${item.deck}"><button type="button" class="pd-key" data-type="deck" data-deck="${item.deck}">${html("edit.add.deck", { deck: String(item.deck) })}</button></div>`);
     }
     const players = items.filter((i) => i.ok && KINDS[i.type].group === "play");
-    if (players.length) desk.querySelector(".pd-play")?.insertAdjacentHTML("beforeend", `<div class="pd-socket" data-group="play" style="order: 999">${players.map((i) => `<button type="button" class="pd-key" data-type="${i.type}">Add ${itemWords(i, labelOf(i.type)).name.toLowerCase()}</button>`).join("")}</div>`);
+    if (players.length) desk.querySelector(".pd-play")?.insertAdjacentHTML("beforeend", `<div class="pd-socket" data-group="play" style="order: 999">${players.map((i) => `<button type="button" class="pd-key" data-type="${i.type}">${esc(itemWords(i, t(/** @type {import("./text.js").TextKey} */ (KINDS[i.type].add))).name)}</button>`).join("")}</div>`);
     laid();
   };
 
@@ -186,7 +184,7 @@ export function editDesk({ rig, desk, bar, toggle, store, limits, laid }) {
   const press = (/** @type {Event} */ e) => {
     const key = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest("button[data-type]"));
     if (!key) return;
-    if (key.getAttribute("aria-disabled") === "true") return announce(`${key.textContent}: ${key.nextElementSibling?.textContent ?? ""}`);
+    if (key.getAttribute("aria-disabled") === "true") return announce(says(key.textContent ?? "", key.nextElementSibling?.textContent ?? ""));
     add(/** @type {string} */ (key.dataset.type), key.dataset.deck);
   };
   bar.addEventListener("click", press);
@@ -198,13 +196,13 @@ export function editDesk({ rig, desk, bar, toggle, store, limits, laid }) {
    * @param {string} id @param {number} by @param {string} [key] "move" for a move key
    */
   const move = (id, by, key) => {
-    const state = rig.get(id);
-    const name = state ? itemWords({ type: state.type, id, n: state.n, ok: true, why: null }, labelOf(state.type)).name : id;
+    const name = moduleWords(id);
+    const group = KINDS[rig.get(id)?.type ?? ""]?.group;
     const next = moveModule(rig.current(), id, by);
-    if (!next) return announce(`${name} stays where it is: ${KINDS[state?.type ?? ""]?.group === "deck" || KINDS[state?.type ?? ""]?.group === "strip" ? "decks and their strips stand by their letter" : "it stands in the order the sound flows"}`);
+    if (!next) return announce(t(group === "deck" || group === "strip" ? "edit.still.letter" : "edit.still.order", { name }));
     rig.load(next);
     /** @type {HTMLElement | null} */ (desk.querySelector(`${at(id)} ${key === "move" ? `.dj-move[data-by="${by}"]` : ".dj-grip"}`))?.focus(); // moved in the page, it was built again
-    announce(`${name} moved ${by < 0 ? "back" : "on"}`);
+    announce(t(by < 0 ? "edit.moved.back" : "edit.moved.on", { name }));
   };
   desk.addEventListener("dj-move", (e) => {
     const id = /** @type {HTMLElement} */ (e.target).closest("[module]")?.getAttribute("module");
@@ -238,7 +236,7 @@ export function editDesk({ rig, desk, bar, toggle, store, limits, laid }) {
         const to = next ? keyOf(next.getAttribute("module")) : null;
         const target = to ?? /** @type {HTMLElement} */ (bar.querySelector(".pd-add summary"));
         target?.focus();
-        announce(`${name} removed. The focus is on ${to ? next.label : "Add a module"}.`);
+        announce(t("edit.removed", { name, focus: to ? next.label : t("edit.add") }));
       });
     },
     { capture: true },
@@ -253,7 +251,7 @@ export function editDesk({ rig, desk, bar, toggle, store, limits, laid }) {
     grip.addEventListener(
       "pointerup",
       (/** @type {PointerEvent} */ up) => {
-        const over = document.elementFromPoint(up.clientX, up.clientY)?.closest("[module]");
+        const over = under(up)?.closest("[module]");
         if (!over || over === module || over.parentElement !== module.parentElement) return;
         const id = /** @type {string} */ (module.getAttribute("module"));
         const place = () => rig.current().modules.findIndex((m) => m.id === id);
@@ -264,7 +262,7 @@ export function editDesk({ rig, desk, bar, toggle, store, limits, laid }) {
           if (!next) break;
           rig.load(next);
         }
-        announce(`${itemWords({ type: rig.get(id)?.type ?? "", id, n: rig.get(id)?.n ?? 1, ok: true, why: null }, labelOf(rig.get(id)?.type ?? "")).name} moved`);
+        announce(t("edit.moved", { name: moduleWords(id) }));
       },
       { once: true },
     );
@@ -311,7 +309,7 @@ export function editDesk({ rig, desk, bar, toggle, store, limits, laid }) {
     }
     toggle.pressed = editing();
     render();
-    if (free()) announce(editing() ? "Edit mode: add a module, move one by its grip, switch one off or remove it. The music plays on." : "Edit mode off");
+    if (free()) announce(t(editing() ? "edit.mode.on" : "edit.mode.off"));
   };
   toggle.addEventListener("click", () => edit(!editing()));
   return { editing, edit, sockets: () => desk.querySelectorAll(".pd-socket[data-deck]").length, flush };

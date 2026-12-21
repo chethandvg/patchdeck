@@ -1,0 +1,44 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+   SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
+/* Save and share (share-panel.js): a panel under the header as Settings is (its classes pd-settings and pd-set lay it out),
+   its fields in the Library's plain look (pd-lib-field), and the dialogs that ask before anything is used. Every colour, size
+   and time is a token of the kit. */
+@layer sheets {
+  pd-share { display: contents; }
+  pd-share [hidden] { display: none; }
+  .pd-set.pd-sh, .pd:not([data-form="phone"]) .pd-set.pd-sh { max-inline-size: min(40rem, calc(100% - 2 * var(--dj-pad))); }
+  .pd-sh-keys { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+  .pd-sh .pd-lib-field input { inline-size: min(22rem, 100%); }
+  .pd-sh-wide { flex: 1 1 100%; }
+  .pd-sh-wide input { inline-size: 100%; font-family: var(--dj-font-num); }
+  pd-share input:focus-visible { outline: var(--dj-stroke-2) solid var(--dj-focus); outline-offset: 2px; box-shadow: 0 0 0 calc(var(--dj-stroke-2) * 2 + 2px) var(--dj-focus-2); }
+  .pd-sh-code { display: grid; justify-items: start; gap: 6px; flex: 1 1 100%; margin: 0; }
+  /* a code is drawn 8 px a module and shown smaller, each module kept square */
+  .pd-sh-code canvas { display: block; inline-size: min(100%, 320px); aspect-ratio: 1; image-rendering: pixelated; border-radius: var(--dj-r-1); }
+  .pd-sh-code figcaption, .pd-sh-msg, .pd-sh-note { font-family: var(--dj-font-label); font-size: var(--dj-t-1); }
+  .pd-sh-msg, .pd-sh-note { flex: 1 1 100%; margin: 0; max-inline-size: 60ch; overflow-wrap: anywhere; }
+  .pd-sh-note { color: var(--dj-ink-2); }
+  .pd-sh-msg:empty { display: none; }
+
+  .pd-sh-dialog {
+    max-inline-size: min(36rem, calc(var(--pd-vw) - 2 * var(--dj-pad)));
+    max-block-size: calc(var(--pd-vh) - 2 * var(--dj-pad));
+    padding: var(--dj-pad);
+    border: var(--dj-stroke) solid var(--dj-line);
+    border-radius: var(--dj-r-3);
+    background: var(--dj-body);
+    color: var(--dj-ink);
+    box-shadow: var(--dj-bevel), var(--dj-shadow-2);
+    font-family: var(--dj-font-label);
+    font-size: var(--dj-t-2);
+    overflow-wrap: anywhere;
+  }
+  .pd-sh-dialog::backdrop { background: color-mix(in oklch, var(--dj-ground) 72%, transparent); }
+  .pd-sh-dialog p { margin: 0 0 10px; }
+  .pd-sh-title { margin: 0 0 10px; font-family: var(--dj-font-display); font-size: var(--dj-t-3); font-weight: 800; }
+  .pd-sh-video { display: block; inline-size: 100%; max-block-size: calc(var(--pd-vh) / 2); margin-block-end: 10px; border-radius: var(--dj-r-2); background: var(--dj-well); }
+  /* the camera's picture comes upright for the upright screen, so it matches the world it shows. On a desk the page turned
+     itself (rotate.js, way b) its dialog turns a quarter with the desk, and the picture is turned back inside it, so it still
+     matches the world: in a square box, which a quarter turn leaves where it was, the whole picture in it */
+  :root[data-pd-turn] .pd-sh-video { inline-size: min(100%, calc(var(--pd-vh) / 2)); aspect-ratio: 1; margin-inline: auto; object-fit: contain; rotate: -90deg; }
+}

@@ -47,7 +47,7 @@
 
   /* long: the outer decks at the two ends, the inner ones next to them, the four strips between with the mixer under them,
      the players under all; the track list under the desk. The row is higher than the box: the page scrolls down. */
-  .pd[data-form="long"]:has(.pd-desk[data-four]) { block-size: auto; min-block-size: 100dvh; }
+  .pd[data-form="long"]:has(.pd-desk[data-four]) { block-size: auto; min-block-size: var(--pd-vh); }
   .pd[data-form="long"]:has(.pd-desk[data-four]) .pd-main { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
   .pd[data-form="long"]:has(.pd-desk[data-four]) :is(.pd-desk, pd-tracks) { grid-column: 1; grid-row: auto; block-size: auto; }
   .pd[data-form="long"] .pd-desk[data-four] {

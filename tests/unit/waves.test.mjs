@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import init, { mono_mix, tempo_alternatives } from '@chethandvg/track-analysis/web';
 import { analyzeChannels } from '@chethandvg/track-analysis/worker';
-import { ANALYSIS_FORM, Analyses, MOST_READINGS, analysisBytes, factsOf, fitsAnalysis, kept, monoOf, sayFacts, withReading } from '../../src/analysis.js';
+import { ANALYSIS_FORM, Analyses, MOST_READINGS, analysisBytes, analysisDue, factsOf, fitsAnalysis, kept, sayFacts, withReading } from '../../src/analysis.js';
 import { TABLE } from '../../src/device.js';
 import { NUDGE, Rig, matchRate, phaseShift, rateOf, tempoBpm, tempoOf } from '../../src/rig.js';
 import { setupOf } from '../../src/setups.js';
@@ -178,19 +178,19 @@ test('Sync: two analysed tracks of 120 and 124 bpm play at one tempo, their beat
     const same = Math.abs(tempoBpm(b) / tempoBpm(a) - 1);
     engine.render(48000 * 30);
     const later = offset();
-    t.diagnostic(`said "Deck B${said}"`);
+    t.diagnostic(`said "Deck B: ${said}"`);
     t.diagnostic(`tempo: deck A ${tempoBpm(a).toFixed(9)} bpm, deck B ${tempoBpm(b).toFixed(9)} bpm (off by ${same.toExponential(2)})`);
     t.diagnostic(`beats apart before Sync ${before.truth.toFixed(2)} ms; after it ${after.truth.toFixed(3)} ms by the true beats, ${after.grid.toExponential(2)} ms by the two grids; 30 s later ${later.truth.toFixed(3)} ms`);
     assert.equal(b.controls.sync, true);
-    assert.match(said, /^: Sync to deck A, 120\.0 BPM; beats lined up\. The tempos of deck B and deck A are as analysed$/);
+    assert.match(said, /^Sync to deck A, 120\.0 BPM; beats lined up\. The tempos of deck B and deck A are as analysed$/);
     assert.ok(same < 1e-9, `tempos ${tempoBpm(a)} and ${tempoBpm(b)}`);
     assert.ok(Math.abs(after.grid) < 0.001, `by the grids ${after.grid} ms`);
     assert.ok(Math.abs(after.truth) < 5, `by the true beats ${after.truth} ms`);
     assert.ok(Math.abs(later.truth - after.truth) < 0.5, `drift over 30 s: ${later.truth - after.truth} ms`);
     // Sync off, then a deck with no grid cannot sync, and says why.
-    assert.equal(await b.sync(false), ': Sync off');
+    assert.equal(await b.sync(false), 'Sync off');
     await sound.load(a, tone(300, 30, 0.3, 48000), { id: 'c', title: 'C' }).catch(() => {});
-    assert.equal(await b.sync(true), ': Sync needs another deck with a track that has a beat grid');
+    assert.equal(await b.sync(true), 'Sync needs another deck with a track that has a beat grid');
     assert.equal(b.controls.sync, false);
     assert.equal(engine.x.eng_refused(), 0);
   } finally {
@@ -292,18 +292,18 @@ test('a track loaded before its analysis has no overview made for it, takes the 
   }
 });
 
-test('the one channel the page hands to the worker is track-analysis\'s own mix: the same peaks, tempo and key as from both channels', async () => {
+test('the decoded channels the page hands to the worker give the peaks, tempo and key that the one-channel mix it handed over before gave, bit for bit; the loudness is that of the channels, not of their mix', () => {
   const sr = 44100;
   const l = samplesOf(beatTrack(124, { first: 0.311 }), 20, sr);
   const r = Float32Array.from(l, (v, i) => 0.6 * v + 0.1 * Math.sin(i / 7));
-  const mono = await monoOf([l, r]);
   const both = new Float32Array(2 * l.length);
   l.forEach((v, i) => ((both[2 * i] = v), (both[2 * i + 1] = r[i])));
-  assert.ok(Buffer.from(mono.buffer).equals(Buffer.from(mono_mix(both, 2).buffer)), 'bit for bit track-analysis\'s mono_mix');
+  const mono = mono_mix(both, 2); // track-analysis's own mix, which the page made itself until it handed the channels over
   const [one, two] = [analyzeChannels(sr, [mono], undefined, MAX), analyzeChannels(sr, [l, r], undefined, MAX)];
   assert.ok(Buffer.from(one.peaks.values.buffer).equals(Buffer.from(two.peaks.values.buffer)), 'the same peaks');
   assert.deepEqual(one.tempo, two.tempo);
   assert.deepEqual(one.key, two.key);
+  assert.ok(Number.isFinite(one.loudness) && Number.isFinite(two.loudness) && Math.abs(one.loudness - two.loudness) > 0.1, `the mix on both sides reads ${one.loudness} LUFS, the two channels ${two.loudness}`);
 });
 
 test('a deck lays its Tempo reading row out for the most readings a track can have: the tracker\'s own and track-analysis\'s related tempos', () => {
@@ -332,6 +332,11 @@ test('a track is analysed only when its length is known and its analysis fits th
   assert.equal(sayFacts(factsOf(/** @type {any} */ (a))), '128.0 BPM (as analysed), key Gm (uncertain)');
   assert.equal(sayFacts(factsOf(withReading(/** @type {any} */ ({ ...a, key: { ...a.key, confidence: 0.7 } }), 1))), '64.0 BPM, key Gm');
   assert.equal(sayFacts({ bpm: null, key: 'Am', keySure: true }), 'No steady beat, key Am');
+  // the loudness, where one was measured: kept with the track's other facts, and said after them
+  assert.equal(factsOf(/** @type {any} */ (a)).lufs, null);
+  assert.equal(factsOf(/** @type {any} */ ({ ...a, loudness: -9.26 })).lufs, -9.26);
+  assert.equal(sayFacts(factsOf(/** @type {any} */ ({ ...a, loudness: -9.26 }))), '128.0 BPM (as analysed), key Gm (uncertain), loudness −9.3 LUFS');
+  assert.equal(sayFacts({ bpm: null, key: '', lufs: -30 }), 'No steady beat, loudness −30.0 LUFS');
 });
 
 /** A store in memory, with what the Analyses use of the IndexedDB one. */
@@ -356,7 +361,7 @@ function fakeWorker(log) {
   return /** @type {any} */ (w);
 }
 
-test('a track is analysed once, in the worker, from one channel, and kept: a later visit reads it; another file under its fingerprint, a removed one, a failure and a silent worker', async () => {
+test('a track is analysed once, in the worker, from its decoded channels, and kept: a later visit reads it; one kept in an older form is made again, with the tempo reading the person chose; another file under its fingerprint, a removed one, a failure and a silent worker', async () => {
   const sr = 44100;
   const l = samplesOf(beatTrack(120, { first: 0.137 }), 20, sr);
   const r = Float32Array.from(l, (v) => 0.5 * v);
@@ -373,10 +378,12 @@ test('a track is analysed once, in the worker, from one channel, and kept: a lat
   assert.equal(one, two);
   assert.equal(log.read, 1, 'the file read once, through the reader');
   assert.equal(log.posted, 1, 'analysed once');
-  // only the one-channel mix goes to the worker, handed over: the decoded channels stay on the page and are let go
-  assert.equal(log.message.channels.length, 1);
-  assert.ok(Buffer.from(log.message.channels[0].buffer).equals(Buffer.from((await monoOf([l, r])).buffer)));
-  assert.deepEqual(log.transfer, [log.message.channels[0].buffer]);
+  // the decoded channels go to the worker as they are, handed over (each buffer once): the page makes no mix and keeps no copy
+  assert.ok(log.message.channels.length === 2 && log.message.channels[0] === l && log.message.channels[1] === r);
+  assert.deepEqual(log.transfer, [l.buffer, r.buffer]);
+  assert.ok(Number.isFinite(one.loudness), `its loudness is kept with it: ${one.loudness} LUFS`);
+  const top = l.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  assert.ok(Math.abs(one.peakDbfs - 20 * Math.log10(top)) < 1e-12, `and its sample peak: ${one.peakDbfs} dBFS`);
   assert.equal(first.runs, 1);
   assert.equal(log.ended, 1, 'the worker is ended once the queue is empty');
   assert.equal(first.worker, null);
@@ -399,13 +406,49 @@ test('a track is analysed once, in the worker, from one channel, and kept: a lat
   assert.equal(read.form, ANALYSIS_FORM);
   assert.equal(read.tempo.bpm, 60);
   assert.deepEqual([...read.peaks.slice(0, 30)], [...one.peaks.slice(0, 30)]);
+  // one kept in the form before (it has no loudness) is not used: the track is analysed again, and the new one is kept;
+  // it keeps the tempo reading the person chose in the old one (the same multiple of the tracker's, at the same tempo),
+  // and one the new analysis does not offer is not guessed: the person is asked again
+  const { loudness: _none, peakDbfs: _nor, ...before } = chosen;
+  store.data.set('old', { ...before, form: ANALYSIS_FORM - 1 });
+  store.data.set('odd', { ...before, form: ANALYSIS_FORM - 1, tempo: { ...before.tempo, readings: before.tempo.readings.map((x, i) => (i === half ? { ...x, bpm: 61 } : x)) } });
+  const later = new Analyses(/** @type {any} */ (store), /** @type {any} */ (parts));
+  await later.open();
+  assert.equal(later.state('old'), 'done', 'kept, until it is read');
+  const made = await later.want('old', file);
+  assert.deepEqual([log.posted, made.form, made.loudness, made.peakDbfs, store.data.get('old').form], [2, ANALYSIS_FORM, one.loudness, one.peakDbfs, ANALYSIS_FORM]);
+  assert.deepEqual([made.tempo.chosen, made.tempo.bpm, made.tempo.grid, store.data.get('old').tempo.chosen], [half, 60, one.tempo.readings[half].grid, half], 'the chosen reading is kept');
+  const odd = await later.want('odd', file);
+  assert.deepEqual([log.posted, odd.form, odd.tempo.chosen, odd.tempo.bpm], [3, ANALYSIS_FORM, -1, 120], 'a reading not offered again is not guessed');
+  // the list's walk (main.js, analysisDue): a kept analysis of an older form, and one whose form the list does not know yet,
+  // come after the tracks with none; asked for, the older one is made again and the other is taken as it is, and once their
+  // facts (with the form) are noted, neither is due again
+  store.data.set('stale', { ...before, form: ANALYSIS_FORM - 1 });
+  store.data.set('t2', store.data.get('t'));
+  const walk = new Analyses(/** @type {any} */ (store), /** @type {any} */ (parts));
+  await walk.open();
+  const entries = [{ id: 'new' }, { id: 'stale' }, { id: 't' }, { id: 't2', form: ANALYSIS_FORM }];
+  const due = analysisDue(entries, walk, () => true);
+  assert.deepEqual([due.fresh.map((e) => e.id), due.older.map((e) => e.id)], [['new'], ['stale', 't']]);
+  const [stale, kept] = await Promise.all(due.older.map((e) => walk.want(e.id, file)));
+  assert.deepEqual([log.posted, stale.form, kept.form, factsOf(stale).form], [4, ANALYSIS_FORM, ANALYSIS_FORM, ANALYSIS_FORM], 'the older one made again, the other read');
+  const noted = entries.map((e) => (e.id === 'stale' || e.id === 't' ? { ...e, ...factsOf(e.id === 'stale' ? stale : kept) } : e));
+  assert.deepEqual(analysisDue(noted, walk, () => true).older, []);
+  // two channels that share one buffer (a reader may give such): the buffer is handed over once
+  const shared = new Float32Array(2 * l.length);
+  shared.set(l);
+  shared.set(r, l.length);
+  const halves = [shared.subarray(0, l.length), shared.subarray(l.length)];
+  const one_buffer = new Analyses(/** @type {any} */ (memoryStore()), /** @type {any} */ ({ ...parts, decoder: () => ({ decodeAudioData: async () => ({ sampleRate: sr, numberOfChannels: 2, getChannelData: (c) => halves[c] }) }) }));
+  assert.equal((await one_buffer.want('s', file)).loudness, one.loudness);
+  assert.deepEqual(log.transfer, [shared.buffer]);
   // the same file: its analysis stays; another file with the same fingerprint (its pieces are the same): analysed again
   assert.equal(await again.check('t', 'h1'), read);
   assert.equal(await again.check('t', 'h2'), undefined);
   assert.equal(store.data.has('t'), false);
   hash = 'h2';
   assert.equal((await again.want('t', file)).fileHash, 'h2');
-  assert.equal(log.posted, 2);
+  assert.equal(log.posted, 6);
   again.forget(['t']);
   assert.equal(again.state('t'), undefined);
   // a sound the decoder cannot read: failed, said, and not tried again this visit

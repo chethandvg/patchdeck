@@ -1,0 +1,440 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/chethandvg/patchdeck/schema/theme.schema.json",
+  "title": "A Patchdeck body colour",
+  "description": "A theme's seeds as design tokens (Design Tokens Format 2025.10). Version 1 is the form Patchdeck 1.0 keeps: a later version reads every version-1 file as this one does, keeps the meaning of every token, adds tokens only as optional ones under a new version number, and still reads a token under the name it has here.",
+  "type": "object",
+  "required": [
+    "$extensions",
+    "seed"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$description": {
+      "type": "string",
+      "maxLength": 400
+    },
+    "$extensions": {
+      "type": "object",
+      "required": [
+        "io.github.chethandvg.patchdeck"
+      ],
+      "properties": {
+        "io.github.chethandvg.patchdeck": {
+          "type": "object",
+          "required": [
+            "format",
+            "version",
+            "name"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "format": {
+              "const": "patchdeck.theme"
+            },
+            "version": {
+              "const": 1
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "named": {
+              "enum": [
+                "olive",
+                "putty",
+                "graphite",
+                "clay"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "seed": {
+      "type": "object",
+      "required": [
+        "body",
+        "ink",
+        "light",
+        "lit",
+        "rest-l",
+        "light-c",
+        "radius",
+        "thick",
+        "grain",
+        "drop",
+        "slow"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "$description": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "body": {
+          "type": "object",
+          "required": [
+            "$type",
+            "$value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "$type": {
+              "const": "color"
+            },
+            "$value": {
+              "type": "object",
+              "required": [
+                "colorSpace",
+                "components"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "colorSpace": {
+                  "const": "oklch"
+                },
+                "components": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 360
+                  }
+                },
+                "alpha": {
+                  "const": 1
+                },
+                "hex": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                }
+              }
+            },
+            "$description": {
+              "type": "string",
+              "maxLength": 400
+            }
+          }
+        },
+        "ink": {
+          "type": "object",
+          "required": [
+            "$type",
+            "$value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "$type": {
+              "const": "color"
+            },
+            "$value": {
+              "type": "object",
+              "required": [
+                "colorSpace",
+                "components"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "colorSpace": {
+                  "const": "oklch"
+                },
+                "components": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 360
+                  }
+                },
+                "alpha": {
+                  "const": 1
+                },
+                "hex": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                }
+              }
+            },
+            "$description": {
+              "type": "string",
+              "maxLength": 400
+            }
+          }
+        },
+        "light": {
+          "type": "object",
+          "required": [
+            "$type",
+            "$value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "$type": {
+              "const": "number"
+            },
+            "$value": {
+              "enum": [
+                0,
+                1
+              ]
+            },
+            "$description": {
+              "type": "string",
+              "maxLength": 400
+            }
+          }
+        },
+        "lit": {
+          "type": "object",
+          "required": [
+            "$type",
+            "$value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "$type": {
+              "const": "number"
+            },
+            "$value": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "$description": {
+              "type": "string",
+              "maxLength": 400
+            }
+          }
+        },
+        "rest-l": {
+          "type": "object",
+          "required": [
+            "$type",
+            "$value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "$type": {
+              "const": "number"
+            },
+            "$value": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "$description": {
+              "type": "string",
+              "maxLength": 400
+            }
+          }
+        },
+        "light-c": {
+          "type": "object",
+          "required": [
+            "$type",
+            "$value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "$type": {
+              "const": "number"
+            },
+            "$value": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.15
+            },
+            "$description": {
+              "type": "string",
+              "maxLength": 400
+            }
+          }
+        },
+        "radius": {
+          "type": "object",
+          "required": [
+            "$type",
+            "$value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "$type": {
+              "const": "dimension"
+            },
+            "$value": {
+              "type": "object",
+              "required": [
+                "value",
+                "unit"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 24
+                },
+                "unit": {
+                  "const": "px"
+                }
+              }
+            },
+            "$description": {
+              "type": "string",
+              "maxLength": 400
+            }
+          }
+        },
+        "thick": {
+          "type": "object",
+          "required": [
+            "$type",
+            "$value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "$type": {
+              "const": "dimension"
+            },
+            "$value": {
+              "type": "object",
+              "required": [
+                "value",
+                "unit"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 16
+                },
+                "unit": {
+                  "const": "px"
+                }
+              }
+            },
+            "$description": {
+              "type": "string",
+              "maxLength": 400
+            }
+          }
+        },
+        "grain": {
+          "type": "object",
+          "required": [
+            "$type",
+            "$value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "$type": {
+              "const": "number"
+            },
+            "$value": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "$description": {
+              "type": "string",
+              "maxLength": 400
+            }
+          }
+        },
+        "drop": {
+          "type": "object",
+          "required": [
+            "$type",
+            "$value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "$type": {
+              "const": "number"
+            },
+            "$value": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 0.3
+            },
+            "$description": {
+              "type": "string",
+              "maxLength": 400
+            }
+          }
+        },
+        "slow": {
+          "type": "object",
+          "required": [
+            "$type",
+            "$value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "$type": {
+              "const": "duration"
+            },
+            "$value": {
+              "type": "object",
+              "required": [
+                "value",
+                "unit"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "unit": {
+                  "enum": [
+                    "ms",
+                    "s"
+                  ]
+                }
+              }
+            },
+            "$description": {
+              "type": "string",
+              "maxLength": 400
+            }
+          }
+        },
+        "spring": {
+          "type": "object",
+          "required": [
+            "$type",
+            "$value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "$type": {
+              "const": "cubicBezier"
+            },
+            "$value": {
+              "type": "array",
+              "minItems": 4,
+              "maxItems": 4,
+              "items": {
+                "type": "number",
+                "minimum": -2,
+                "maximum": 3
+              }
+            },
+            "$description": {
+              "type": "string",
+              "maxLength": 400
+            }
+          }
+        }
+      }
+    }
+  }
+}

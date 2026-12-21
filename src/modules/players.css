@@ -15,7 +15,7 @@
     .pp dj-grid { --cols: 8; }
   }
   @container dj-module (max-width: 779px) {
-    [data-dj-touch] .pp dj-grid { --cols: 4; } /* 56 px pads where whole hands work the desk */
+    :is([data-dj-touch], [data-pd-finger]) .pp dj-grid { --cols: 4; } /* 56 px pads where whole hands or a finger work the desk */
   }
   /* pads under 340 px inside (a 320 px phone's: about 58 px a pad): the names in the narrow numeral face, so
      that the longest (Cowbell, Shaker) are not cut */
@@ -43,11 +43,14 @@
     .dm-names dj-button { min-inline-size: 60px; }
   }
   /* where whole hands work the desk the steps are 56 px: sixteen across from 1280 px, eight from 660 */
+  /* 56 px targets (whole hands, or a finger: the kit's token on a coarse pointer) take fewer columns. A finger was left out
+     before: a phone on its side, which takes the laptop form, gave it steps 52 px wide at 667 by 375 and the synth's keys
+     47 px at 780 by 360 (levels 6 and 7, Chromium, measured 21 Dec 2026 for the Rotate key; upright, 56) */
   @container dj-module (max-width: 1279px) {
-    [data-dj-touch] .dm dj-grid { --cols: 8; }
+    :is([data-dj-touch], [data-pd-finger]) .dm dj-grid { --cols: 8; }
   }
   @container dj-module (max-width: 659px) {
-    [data-dj-touch] .dm dj-grid { --cols: 4; gap: 6px; }
+    :is([data-dj-touch], [data-pd-finger]) .dm dj-grid { --cols: 4; gap: 6px; }
   }
 
   /* the synth: the wave and its shape; Cutoff and Edge; the envelope's four controls and its shape; the
@@ -80,9 +83,9 @@
   }
   /* 56 px keys where whole hands work the desk: twelve across from 840 px, six from 440 */
   @container dj-module (max-width: 839px) {
-    [data-dj-touch] .sy dj-grid { --cols: 6; }
+    :is([data-dj-touch], [data-pd-finger]) .sy dj-grid { --cols: 6; }
   }
   @container dj-module (max-width: 439px) {
-    [data-dj-touch] .sy dj-grid { --cols: 4; }
+    :is([data-dj-touch], [data-pd-finger]) .sy dj-grid { --cols: 4; }
   }
 }

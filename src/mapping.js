@@ -6,7 +6,7 @@
 // A mapping is kept on the device in the settings store (the key "mapping:" and the controller's name), and
 // exported and imported as a file; check, toFile and fromFile read and write it, with any problem in words.
 //
-//   format   "patchdeck-mapping"      version  1      name  what the person calls it (1 to 80 characters)
+//   format   "patchdeck.mapping"      version  1      name  what the person calls it (1 to 80 characters)
 //   port     the controller's input as the browser names it (at most 200 characters)
 //   binds    up to 512 of:
 //     from   { kind: note | cc | cc14 | bend, channel 1 to 16, number } (a note's number 0 to 127; a control
@@ -20,9 +20,10 @@
 //     turn   a jog wheel's ticks in one turn (16 to 4096; 128 by default)
 
 import { FORMS } from "./midi.js";
-import { check as checkSchema } from "./schema.js";
+import { check as checkSchema, toText } from "./schema.js";
+import { t, words } from "./text.js";
 
-export const FORMAT = "patchdeck-mapping";
+export const FORMAT = "patchdeck.mapping";
 export const VERSION = 1;
 /** The most binds a mapping holds: more than any controller has controls. */
 export const MOST_BINDS = 512;
@@ -54,8 +55,8 @@ const BIND = {
       required: ["module", "part"],
       additionalProperties: false,
       properties: {
-        module: { type: "string", pattern: "^[a-z]+(:[A-Za-z0-9]+)?$", description: "a desk module's id, such as deck:A or master" },
-        part: { type: "string", pattern: "^[a-z][a-zA-Z0-9-]*$", description: "a control's name, such as tempo, play or power" },
+        module: { type: "string", pattern: "^[a-z]+(:[A-Za-z0-9]+)?$", description: t("schema.what.module") },
+        part: { type: "string", pattern: "^[a-z][a-zA-Z0-9-]*$", description: t("schema.what.part") },
         cell: { type: "integer", minimum: 0, maximum: 127 },
       },
     },
@@ -73,7 +74,8 @@ export const MAPPING_SCHEMA = Object.freeze({
   $schema: "https://json-schema.org/draft/2020-12/schema",
   $id: "https://github.com/chethandvg/patchdeck/schema/mapping.schema.json",
   title: "Patchdeck controller mapping",
-  description: "Joins the controls of a MIDI controller to controls on Patchdeck's desk.",
+  description:
+    "Joins the controls of a MIDI controller to controls on Patchdeck's desk. Version 1 is the form Patchdeck 1.0 keeps: a later version reads every version-1 file as this one does, keeps the meaning of every field and the default of anything left out (form absolute, first coarse, lights true, turn 128), adds fields only as optional ones under a new version number, and still reads a module or a control under the name it has here.",
   type: "object",
   required: ["format", "version", "name", "binds"],
   additionalProperties: false,
@@ -99,10 +101,10 @@ export const check = (file) => checkSchema(MAPPING_SCHEMA, file);
  * @param {{ name?: string, port?: string }} about
  * @returns {Mapping}
  */
-export const mappingOf = (binds, { name = "", port = "" }) => ({ format: FORMAT, version: VERSION, name: [...(name || port || "My controller")].slice(0, 80).join(""), ...(port && { port: [...port].slice(0, 200).join("") }), binds });
+export const mappingOf = (binds, { name = "", port = "" }) => ({ format: FORMAT, version: VERSION, name: [...(name || port || t("control.mapping.mine"))].slice(0, 80).join(""), ...(port && { port: [...port].slice(0, 200).join("") }), binds });
 
 /** A mapping as the file's text. @param {Bind[]} binds @param {{ name?: string, port?: string }} about */
-export const toFile = (binds, about) => `${JSON.stringify(mappingOf(binds, about), null, 2)}\n`;
+export const toFile = (binds, about) => toText(mappingOf(binds, about));
 
 /**
  * A mapping file's text read: the mapping, or its problems in words.
@@ -114,7 +116,7 @@ export function fromFile(text) {
   try {
     file = JSON.parse(text);
   } catch {
-    return { file: null, problems: ["the file is not JSON: it is not a mapping"] };
+    return { file: null, problems: [t("control.mapping.notjson")] };
   }
   const problems = check(file);
   return { file: problems.length ? null : file, problems };
@@ -127,12 +129,11 @@ export const CONTROLLER_KEY = "controller";
 
 /** A hardware control in words. @param {import("./midi.js").Source} from */
 export function sourceWords({ kind, channel, number = 0 }) {
-  const on = `channel ${channel}`;
-  if (kind === "note") return `Note ${number}, ${on}`;
-  if (kind === "cc") return `CC ${number}, ${on}`;
-  if (kind === "cc14") return `CC ${number} and ${number + 32}, ${on}`;
-  return `Pitch bend, ${on}`;
+  if (kind === "note") return t("control.source.note", { number, channel });
+  if (kind === "cc") return t("control.source.cc", { number, channel });
+  if (kind === "cc14") return t("control.source.cc14", { number, fine: number + 32, channel });
+  return t("control.source.bend", { channel });
 }
 
 /** Each form of a control change in words: absolute (a fader or a knob), or one of an endless knob's three relative forms. */
-export const FORM_WORDS = Object.freeze({ absolute: "Absolute", twos: "Two's complement", sign: "Sign bit", offset: "Offset 64" });
+export const FORM_WORDS = words({ absolute: "control.form.absolute", twos: "control.form.twos", sign: "control.form.sign", offset: "control.form.offset" });

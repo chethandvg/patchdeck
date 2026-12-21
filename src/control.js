@@ -22,10 +22,13 @@
 // - A jog wheel holds a playing deck's Nudge key while it turns and moves a paused deck's place once a frame
 //   (the call the ring's own Nudge keys make).
 
-import { announce, onFrame } from "@chethandvg/design-system";
+import { announce, boxOf, onFrame } from "@chethandvg/design-system";
 import { MIDI_WORDS, askMidi, midiGranted } from "./device.js";
 import { CONTROLLER_KEY, FORM_WORDS, fromFile, mappingKey, mappingOf, sourceWords, toFile } from "./mapping.js";
 import { JOG_QUIET_MS, JOG_TURN, Jog, Pairs, Pickup, Ports, decode, guess, lightsOut, optionAt, pairValue, probeOf, route, sameSource } from "./midi.js";
+import { controlWords, moduleWords, typeOf } from "./names.js";
+import { fileNameOf } from "./share.js";
+import { joined, says, t, words } from "./text.js";
 
 /** @typedef {import("./midi.js").Bind} Bind */
 /** @typedef {{ el: any, kind: (typeof import("./midi.js").TARGETS)[number], module: any, to: Bind["to"] }} Target */
@@ -39,17 +42,8 @@ const GRAB = /** @type {const} */ (["pointerdown", "pointerup", "click", "dblcli
 /** The kind of a screen control, by its element. */
 const KIND_OF = /** @type {Record<string, Target["kind"]>} */ ({ "dj-knob": "range", "dj-fader": "range", "dj-button": "key", "dj-choice": "choice", "dj-grid": "cell" });
 
-/** Map mode in words. */
-export const MAP_WORDS = Object.freeze({
-  pick: "Map: pick a control on the desk (tap or click it, or go to it with Tab and press Enter), then move a control on the controller. Escape ends Map.",
-  noInput: "Map: no controller is connected yet. Connect one, then pick a control on the desk and move a control on the controller.",
-  notControl: "That is not a control the controller can work. Pick a slider, a key, a choice, a pad or a step, a power switch, or a deck's place.",
-  edit: "Edit mode is on: Map waits until it ends.",
-  /** @param {string} words */
-  move: (words) => `Now move a control on the controller for ${words}. Escape ends Map.`,
-  /** @param {string} words @param {string} now */
-  pickup: (words, now) => `${words} waits for the controller: move its control past ${now}, where the screen's stands, to take it over.`,
-});
+/** What an endless knob's form is called where Map says what it joined. */
+const MAPPED_FORM = words({ twos: "control.mapped.twos", sign: "control.mapped.sign", offset: "control.mapped.offset" });
 
 /** A key pressed or let go as a hand on the keyboard does it: Enter down (with the key's click), Enter up. @param {any} key @param {boolean} on */
 function hold(key, on) {
@@ -103,8 +97,8 @@ export function targetOf(node, stage) {
 
 /** A screen control in words: its module's name and its own ("Deck A: Tempo", "Pads: Kick"). @param {Target} t */
 export function wordsOf({ el, kind, module, to }) {
-  const what = kind === "power" ? "Power" : kind === "jog" ? "Place (jog)" : kind === "cell" ? el.list[/** @type {number} */ (to.cell)].name : kind === "range" ? el.getAttribute("label") : el.text;
-  return `${module.label}: ${what || to.part}`;
+  const what = kind === "power" || kind === "jog" ? controlWords("", kind) : kind === "cell" ? el.list[/** @type {number} */ (to.cell)].name : kind === "range" ? el.getAttribute("label") : el.text;
+  return says(module.label, what || to.part);
 }
 
 /** Whether a screen control's light is on: a power switch on, a key or cell pressed, its lamp lit, or held by the controller. @param {Target} t @param {boolean} held */
@@ -179,7 +173,7 @@ export class Control extends EventTarget {
       if (this.mapping) this.map(false);
     });
     // Edit mode wins over Map mode: wherever the desk's edit mode is marked, on the desk or around it
-    new MutationObserver(() => this.mapping && this.#editing() && (this.map(false), this.say(MAP_WORDS.edit))).observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ["data-dj-edit"] });
+    new MutationObserver(() => this.mapping && this.#editing() && (this.map(false), this.say(t("control.map.edit")))).observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ["data-dj-edit"] });
     onFrame(() => this.#frame());
     if (caps.midi) midiGranted(nav).then((yes) => yes && this.connect());
   }
@@ -238,7 +232,7 @@ export class Control extends EventTarget {
     }
     const adopted = input.name !== this.port && (await this.#open(input.name));
     this.#lit = new Map(); // a controller plugged in (again) gets every light afresh
-    this.say(`${MIDI_WORDS.connected(input.name)}${this.ports?.output ? "" : ` ${MIDI_WORDS.noLights}`}${adopted ? ` The imported mapping “${this.name}” is this controller's now.` : ""}`);
+    this.say(`${MIDI_WORDS.connected(input.name)}${this.ports?.output ? "" : ` ${MIDI_WORDS.noLights}`}${adopted ? ` ${t("control.mapping.adopted", { name: this.name })}` : ""}`);
   }
 
   /**
@@ -315,7 +309,7 @@ export class Control extends EventTarget {
   #absolute(i, target, n) {
     const { el } = target;
     const pick = this.#pickups.get(i) ?? this.#pickups.set(i, new Pickup()).get(i);
-    const waits = MAP_WORDS.pickup(wordsOf(target), el.text);
+    const waits = t("control.map.pickup", { control: wordsOf(target), now: el.text });
     if (!pick?.take(n, el.norm(el.value))) return this.say(waits);
     if (this.status === waits && this.ports?.input) this.say(MIDI_WORDS.connected(this.ports.input.name)); // taken over: the wait is no longer said
     this.apply(el, el.min + n * (el.max - el.min));
@@ -430,7 +424,7 @@ export class Control extends EventTarget {
   /** Map mode on or off; false when it cannot start (edit mode is on). @param {boolean} on */
   map(on) {
     if (on && this.#editing()) {
-      this.say(MAP_WORDS.edit);
+      this.say(t("control.map.edit"));
       return false;
     }
     if (on === this.mapping) return on;
@@ -439,8 +433,8 @@ export class Control extends EventTarget {
     this.stage.ownerDocument[on ? "addEventListener" : "removeEventListener"]("keydown", this.#escape, { capture: true });
     this.stage.toggleAttribute("data-pd-map", on);
     this.#unpick();
-    announce(on ? "Map on" : "Map off");
-    if (on) this.say(this.ports?.input ? MAP_WORDS.pick : MAP_WORDS.noInput);
+    announce(t(on ? "control.map.on" : "control.map.off"));
+    if (on) this.say(t(this.ports?.input ? "control.map.pick" : "control.map.noinput"));
     else this.say(this.ports?.input ? MIDI_WORDS.connected(this.ports.input.name) : this.caps.midi ? MIDI_WORDS.ask : MIDI_WORDS.none);
     this.#changed();
     return on;
@@ -469,15 +463,15 @@ export class Control extends EventTarget {
   /** Picks the screen control a node of the desk belongs to; the next hardware control moved is joined to it. @param {any} node */
   pick(node) {
     if (!this.mapping) return null;
-    const t = targetOf(node, this.stage);
-    if (!t) {
-      this.say(MAP_WORDS.notControl);
+    const target = targetOf(node, this.stage);
+    if (!target) {
+      this.say(t("control.map.notcontrol"));
       return null;
     }
     this.#unpick();
-    this.picked = { ...t, words: wordsOf(t) };
+    this.picked = { ...target, words: wordsOf(target) };
     this.#mark(true);
-    this.say(MAP_WORDS.move(this.picked.words));
+    this.say(t("control.map.move", { control: this.picked.words }));
     this.#drawLine();
     return this.picked;
   }
@@ -518,7 +512,7 @@ export class Control extends EventTarget {
     clearTimeout(this.#learning);
     this.#learning = 0;
     // a short turn one way cannot tell a knob from an endless knob: Map keeps what it heard and asks for one more turn
-    if (p && g?.unsure) return this.say(`${sourceWords(g.from)}: turn it a little more, so Map can tell a knob or a fader from an endless knob.`);
+    if (p && g?.unsure) return this.say(t("control.map.more", { source: sourceWords(g.from) }));
     this.#heard = [];
     if (!p || !g) return;
     /** @type {Bind} */
@@ -529,10 +523,11 @@ export class Control extends EventTarget {
     this.binds = [...this.binds.filter((b) => !sameSource(b.from, bind.from)), bind];
     this.#reset();
     this.#save();
-    const said = `Mapped ${sourceWords(bind.from)}${bind.form ? ` (an endless knob, ${FORM_WORDS[bind.form].toLowerCase()})` : bind.first ? " (its fine half first)" : ""} to ${p.words}.`;
+    const how = bind.form ? MAPPED_FORM[/** @type {keyof typeof MAPPED_FORM} */ (bind.form)] : bind.first ? t("control.mapped.fine") : "";
+    const said = t("control.mapped", { source: how ? t("control.source.how", { source: sourceWords(bind.from), how }) : sourceWords(bind.from), target: p.words });
     announce(said);
     this.#unpick();
-    this.say(`${said} Pick the next control, or press Escape to end Map.`);
+    this.say(joined([said, t("control.map.next")]));
   }
 
   /** The dotted line from the picked control to the controller module, in the stage's own box. */
@@ -544,8 +539,9 @@ export class Control extends EventTarget {
       this.stage.insertAdjacentHTML("beforeend", '<svg class="pd-map-line" aria-hidden="true"><line></line></svg>');
       this.#line = /** @type {SVGSVGElement} */ (this.stage.lastElementChild);
     }
-    const box = this.stage.getBoundingClientRect();
-    const [a, b] = [p.kind === "cell" ? p.el.list[/** @type {number} */ (p.to.cell)].button : p.el, to].map((n) => n.getBoundingClientRect());
+    // in the desk's directions (the design system's turn.js), where the line is drawn, also on a desk the page turned
+    const box = boxOf(this.stage);
+    const [a, b] = [p.kind === "cell" ? p.el.list[/** @type {number} */ (p.to.cell)].button : p.el, to].map((n) => boxOf(n));
     const line = /** @type {SVGLineElement} */ (this.#line.firstElementChild);
     const at = (/** @type {DOMRect} */ r) => [r.left + r.width / 2 - box.left, r.top + r.height / 2 - box.top].map((v) => v.toFixed(1));
     const [[x1, y1], [x2, y2]] = [at(a), at(b)];
@@ -560,7 +556,7 @@ export class Control extends EventTarget {
     const bind = this.binds[i];
     if (!bind) return;
     this.#letGo();
-    const said = `Removed ${sourceWords(bind.from)} to ${this.wordsFor(bind).target}.`;
+    const said = t("control.removed", { source: sourceWords(bind.from), target: this.wordsFor(bind).target });
     this.binds = this.binds.filter((_b, k) => k !== i);
     this.#reset();
     this.#save();
@@ -586,15 +582,15 @@ export class Control extends EventTarget {
 
   /** A bind in words: its hardware control, the screen control (or where it was, when it is not on this desk). @param {Bind} bind */
   wordsFor(bind) {
-    const t = this.#find(bind.to);
+    const here = this.#find(bind.to);
     const { module, part, cell } = bind.to;
-    return { source: sourceWords(bind.from), target: t ? wordsOf(t) : `${module}: ${part}${cell === undefined ? "" : ` ${cell + 1}`} (not on this desk)`, here: !!t };
+    return { source: sourceWords(bind.from), target: here ? wordsOf(here) : t("control.away", { control: says(moduleWords(module), controlWords(typeOf(module), part, cell)) }), here: !!here };
   }
 
   /** The mapping as a file: its name and text. */
   exportFile() {
     const file = mappingOf(this.binds, { name: this.name, port: this.port });
-    return { name: `patchdeck-mapping-${file.name.replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "") || "controller"}.json`, text: toFile(this.binds, file) };
+    return { name: fileNameOf("mapping", file.name), text: toFile(this.binds, file) };
   }
 
   /**
@@ -610,7 +606,8 @@ export class Control extends EventTarget {
   importFile(text, replace = this.binds.length === 0) {
     const { file, problems } = fromFile(text);
     if (!file) {
-      this.say(`The file was not imported: ${problems.slice(0, 3).join("; ")}${problems.length > 3 ? ` (and ${problems.length - 3} more)` : ""}. Nothing changed.`);
+      const first = joined(problems.slice(0, 3), "kit.problems");
+      this.say(t("control.import.refused", { why: problems.length > 3 ? t("control.import.more.problems", { first, n: problems.length - 3 }) : first }));
       return "refused";
     }
     if (!replace) return "ask";
@@ -622,18 +619,20 @@ export class Control extends EventTarget {
     const n = this.binds.length;
     const again = file.binds.length - n;
     const dead = this.binds.flatMap((b) => {
-      const t = this.#find(b.to);
-      const r = t && route(b, probeOf(b.from), t.kind);
-      return t && r && "refuse" in r ? [`${sourceWords(b.from)} to ${wordsOf(t)}`] : [];
+      const at = this.#find(b.to);
+      const r = at && route(b, probeOf(b.from), at.kind);
+      return at && r && "refuse" in r ? [t("control.pair", { source: sourceWords(b.from), target: wordsOf(at) })] : [];
     });
-    const said = [
-      `Imported “${file.name}”: ${n} ${n === 1 ? "control" : "controls"} mapped.`,
-      again && `${again} ${again === 1 ? "bind was" : "binds were"} left out: the file binds the same hardware control again further on, and the last bind of each is kept, as in Map.`,
-      dead.length && `${dead.length} cannot work and ${dead.length === 1 ? "does" : "do"} nothing: ${dead.slice(0, 3).join("; ")}${dead.length > 3 ? ` and ${dead.length - 3} more` : ""}.`,
-      !this.port && "It is kept on this device once a controller is connected.",
-    ]
-      .filter(Boolean)
-      .join(" ");
+    const first = joined(dead.slice(0, 3), "kit.problems");
+    const said = joined(
+      [
+        t("control.import.done", { name: file.name, n }),
+        again && t("control.import.again", { n: again }),
+        dead.length && t("control.import.dead", { n: dead.length, which: dead.length > 3 ? t("control.import.more.dead", { first, n: dead.length - 3 }) : first }),
+        !this.port && t("control.import.waits"),
+      ],
+      "kit.sentences.stopped",
+    );
     announce(said);
     this.say(said);
     return "done";

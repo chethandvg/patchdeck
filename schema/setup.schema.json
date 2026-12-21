@@ -1,7 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/chethandvg/patchdeck/schema/setup.schema.json",
   "title": "A Patchdeck setup",
-  "description": "A desk: its modules in the order the sound flows, what each takes its sound from, whether it is on, and the value of every control. Where each module stands follows from its kind, so a setup holds no layout.",
+  "description": "A desk: its modules in the order the sound flows, what each takes its sound from, whether it is on (only false is written), and each control whose value differs from its kind's default (a control left out has that default). Where each module stands follows from its kind, so a setup holds no layout. A level's desk names its level. Version 1 is the form Patchdeck 1.0 keeps: a later version reads every version-1 file as this one does, keeps the meaning of every field and each kind's default for anything left out, adds fields only as optional ones under a new version number, and still reads a kind or a control under the name it has here.",
   "type": "object",
   "required": [
     "format",
@@ -21,6 +22,11 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 80
+    },
+    "level": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 7
     },
     "modules": {
       "type": "array",

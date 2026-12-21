@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/chethandvg/patchdeck/schema/mapping.schema.json",
   "title": "Patchdeck controller mapping",
-  "description": "Joins the controls of a MIDI controller to controls on Patchdeck's desk.",
+  "description": "Joins the controls of a MIDI controller to controls on Patchdeck's desk. Version 1 is the form Patchdeck 1.0 keeps: a later version reads every version-1 file as this one does, keeps the meaning of every field and the default of anything left out (form absolute, first coarse, lights true, turn 128), adds fields only as optional ones under a new version number, and still reads a module or a control under the name it has here.",
   "type": "object",
   "required": [
     "format",
@@ -13,7 +13,7 @@
   "additionalProperties": false,
   "properties": {
     "format": {
-      "const": "patchdeck-mapping"
+      "const": "patchdeck.mapping"
     },
     "version": {
       "const": 1

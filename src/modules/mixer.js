@@ -14,6 +14,7 @@
 
 import { BAND_NAMES, DjModule, announce, clamp, follow, gainOf, levelOf, say } from "@chethandvg/design-system";
 import { BLUETOOTH_WORDS, NO_SECOND_OUTPUT, ROUTE_WORDS, askOutputs, audioOutputs } from "../device.js";
+import { att, choices, esc, joined, t } from "../text.js";
 import "./mixer.css";
 
 /** Seconds the Limiter's lamp stays full after the limiter last held the sound down; then it goes out slowly. */
@@ -26,21 +27,21 @@ const LIMIT_HOLD = 1;
  * @param {string} [b]
  */
 export function sayBetween(v, a = "A", b = "B") {
-  if (v <= 0.005) return `${a} only`;
-  if (v >= 0.995) return `${b} only`;
-  if (Math.abs(v - 0.5) < 0.005) return "Middle";
-  return `${Math.round(Math.abs(v - 0.5) * 200)} % toward ${v < 0.5 ? a : b}`;
+  if (v <= 0.005) return t("cross.only", { end: a });
+  if (v >= 0.995) return t("cross.only", { end: b });
+  if (Math.abs(v - 0.5) < 0.005) return t("cross.middle");
+  return t("cross.toward", { part: say.share(Math.abs(v - 0.5) * 2), end: v < 0.5 ? a : b });
 }
 
 /** The crossfader's place, said in words: where it stands between the two decks. @param {number} v */
 export const sayCross = (v) => sayBetween(v);
 
 /** The Cue to Master blend in words. @param {number} v */
-export const sayBlend = (v) => sayBetween(v, "Cue", "Master");
+export const sayBlend = (v) => sayBetween(v, t("master.blend.cue"), t("master.name"));
 
 class DjCrossfader extends DjModule {
-  static label = "Crossfader";
-  static caption = "Slide toward a deck to hear more of it. Smooth keeps the loudness even across; sharp keeps both decks full until the very ends.";
+  static label = t("cross.name");
+  static caption = t("cross.caption");
   static ports = "in.left:left in.right:right out:bottom";
 
   /** A cable from deck A's side plugs in on the left, from B's side on the right. */
@@ -49,8 +50,8 @@ class DjCrossfader extends DjModule {
   }
 
   build() {
-    return `<div class="xf"><div class="xf-run"><span class="xf-end" aria-hidden="true">A</span><dj-fader name="value" label="A to B" flat step="0.01" fine="0.002" big="0.1" default="0.5" detent></dj-fader><span class="xf-end" aria-hidden="true">B</span></div>${this.caption}
-      <dj-choice name="curve" label="Curve" options="smooth:Smooth|sharp:Sharp"></dj-choice></div>`;
+    return `<div class="xf"><div class="xf-run"><span class="xf-end" aria-hidden="true">A</span><dj-fader name="value" ${att("label", "cross.value")} flat step="0.01" fine="0.002" big="0.1" default="0.5" detent></dj-fader><span class="xf-end" aria-hidden="true">B</span></div>${this.caption}
+      <dj-choice name="curve" ${att("label", "cross.curve")} ${choices([["smooth", "cross.curve.smooth"], ["sharp", "cross.curve.sharp"]])}></dj-choice></div>`;
   }
 
   wire(p) {
@@ -61,8 +62,8 @@ class DjCrossfader extends DjModule {
 }
 
 class DjMaster extends DjModule {
-  static label = "Master";
-  static caption = "What everyone hears. The limiter keeps every peak under full scale; its lamp is full while it holds the sound down, and for a second after. From level 5, the headphones: Cue to Master sets how much of the mix they hear besides the decks you cue.";
+  static label = t("master.name");
+  static caption = t("master.caption");
   static ports = "in:top";
   /** @type {string} what the late note says now */
   #late = "";
@@ -76,16 +77,16 @@ class DjMaster extends DjModule {
   build() {
     const routes = (this.rig?.routes ?? ["master", "split"]).map((r) => `${r}:${ROUTE_WORDS[/** @type {keyof typeof ROUTE_WORDS} */ (r)]?.name ?? r}`).join("|");
     const phones = this.state?.spec.phones
-      ? `<div class="ms-phones" role="group" aria-label="Headphones">
-      <div class="ms-blend"><dj-fader name="cueMix" label="Cue to Master" flat step="0.01" fine="0.002" big="0.1" default="0.5" detent></dj-fader></div>
-      <dj-knob name="phones" label="Phones" scale="gain" bands="all" detent></dj-knob>
-      <dj-choice name="route" label="Headphones out" options="${routes}"></dj-choice>
-      <p class="ms-say"><span name="routeText"></span> <span name="late">${BLUETOOTH_WORDS}</span></p>
-      <div class="ms-sink" name="sinkRow" hidden><dj-choice name="sink" label="Headphones on"></dj-choice><dj-button name="find" label="Find outputs" aria="Find outputs: the browser asks once for the microphone, to list them"></dj-button></div></div>`
+      ? `<div class="ms-phones" role="group" ${att("aria-label", "master.phones.group")}>
+      <div class="ms-blend"><dj-fader name="cueMix" ${att("label", "master.blend")} flat step="0.01" fine="0.002" big="0.1" default="0.5" detent></dj-fader></div>
+      <dj-knob name="phones" ${att("label", "master.phones")} scale="gain" bands="all" detent></dj-knob>
+      <dj-choice name="route" ${att("label", "master.route")} options="${esc(routes)}"></dj-choice>
+      <p class="ms-say"><span name="routeText"></span> <span name="late">${esc(BLUETOOTH_WORDS)}</span></p>
+      <div class="ms-sink" name="sinkRow" hidden><dj-choice name="sink" ${att("label", "master.sink")}></dj-choice><dj-button name="find" ${att("label", "master.find")} ${att("aria", "master.find.how")}></dj-button></div></div>`
       : "";
-    return `<div class="ms"><dj-knob name="level" label="Level" scale="gain" bands="all" detent></dj-knob>
-      <dj-meter name="meter" sides label="Master meters: left and right"></dj-meter>${this.caption}
-      <dj-button name="limit" label="Limiter" toggle lamp></dj-button>${phones}</div>`;
+    return `<div class="ms"><dj-knob name="level" ${att("label", "master.level")} scale="gain" bands="all" detent></dj-knob>
+      <dj-meter name="meter" sides ${att("label", "master.meters")}></dj-meter>${this.caption}
+      <dj-button name="limit" ${att("label", "master.limiter")} toggle lamp></dj-button>${phones}</div>`;
   }
 
   wire(p) {
@@ -122,10 +123,10 @@ class DjMaster extends DjModule {
     const list = await (ask ? askOutputs() : audioOutputs());
     const p = this.parts;
     if (!p.sink) return;
-    p.sink.options = list.map((o) => [o.id, o.name]);
+    p.sink.options = list.map((o, i) => [o.id, o.name || t("master.sink.named", { number: i + 1 })]);
     p.sink.value = this.state.controls.sink ?? "";
     p.sink.hidden = !list.length;
-    if (ask) announce(list.length ? `${list.length} outputs found: choose the one for your headphones` : "The browser lists no other output");
+    if (ask) announce(list.length ? t("master.find.found", { n: list.length }) : t("master.find.none"));
   }
 
   draw(dt) {
@@ -166,7 +167,7 @@ class DjMaster extends DjModule {
     if (this.#lateAt > 0) return;
     this.#lateAt = 1;
     const ms = rig.sound?.lateMs ?? null;
-    const late = ms == null ? BLUETOOTH_WORDS : `This output is about ${ms} ms late: too late to cue by ear. ${BLUETOOTH_WORDS}`;
+    const late = ms == null ? BLUETOOTH_WORDS : joined([t("master.late", { time: t("unit.ms", { v: ms }) }), BLUETOOTH_WORDS]);
     if (late !== this.#late) p.late.textContent = this.#late = late;
   }
 }

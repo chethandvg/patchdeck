@@ -6,18 +6,13 @@
 // guesses, and that it reads a run of new values one way as a fader or knob; what a message does to each kind
 // of screen control and what it refuses; the jog; the lights; the ports, with the stand-in MIDI device
 // (tests/stand-in-midi.mjs); the mapping file through export and import, broken files each refused with its
-// problem, and its schema against the checker's keywords and the written file.
+// problem. Its schema against the checker's keywords and the written file: tests/unit/share.test.mjs, with every file the app shares.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { JOG_QUIET_MS, Jog, MOST_TICKS, PICKUP_NEAR, Pairs, Pickup, Ports, REFUSED, RELATIVE, abs14, abs7, decode, guess, guessForm, lightsOut, optionAt, pairValue, probeOf, route } from '../../src/midi.js';
-import { FORMAT, MAPPING_SCHEMA, MOST_BINDS, check, fromFile, mappingOf, sourceWords, toFile } from '../../src/mapping.js';
+import { FORMAT, MOST_BINDS, check, fromFile, mappingOf, sourceWords, toFile } from '../../src/mapping.js';
 import { check as checkSchema } from '../../src/schema.js';
 import { install } from '../stand-in-midi.mjs';
-
-const root = fileURLToPath(new URL('../../', import.meta.url));
 
 test('absolute forms: 7-bit, 14-bit and pitch bend give 0, exactly 0.5 and 1 at their ends and middle, and rise at every step', () => {
   assert.deepEqual([abs7(0), abs7(64), abs7(127)], [0, 0.5, 1]);
@@ -253,23 +248,4 @@ test('broken mapping files are each refused with their problem named', () => {
   assert.ok(proto.file === null && proto.problems.includes('the file has an unknown property "__proto__"'), JSON.stringify(proto.problems));
   assert.deepEqual(checkSchema({ type: 'object', required: ['constructor'], properties: { constructor: { type: 'string' } } }, {}), ['the file has no "constructor"']);
   assert.ok(check({ ...every(), binds: [{ from: { kind: 'note', channel: 1, number: 1 }, form: 'twos', to: { module: 'm', part: 'p' } }] }).some((p) => p.includes('binds[0].from.kind should be "cc"')), 'a form only on a control change');
-});
-
-test('the mapping schema uses only the checker\'s keywords, and schema/mapping.schema.json is what src/ gives', () => {
-  // the subset src/schema.js applies (its header), and the words that only describe
-  const known = new Set(['type', 'const', 'enum', 'required', 'properties', 'additionalProperties', 'items', 'minItems', 'maxItems', 'minLength', 'maxLength', 'pattern', 'minimum', 'maximum', 'allOf', 'if', 'then', 'else', '$schema', '$id', 'title', 'description', 'default']);
-  const unknown = [];
-  const walk = (s, at) => {
-    if (typeof s !== 'object' || s === null) return;
-    for (const [key, v] of Object.entries(s)) {
-      if (!known.has(key)) unknown.push(`${at}.${key}`);
-      if (key === 'properties') for (const [name, inner] of Object.entries(v)) walk(inner, `${at}.properties.${name}`);
-      else if (key === 'allOf') v.forEach((inner, i) => walk(inner, `${at}.allOf[${i}]`));
-      else if (['items', 'additionalProperties', 'if', 'then', 'else'].includes(key)) walk(v, `${at}.${key}`);
-    }
-  };
-  walk(MAPPING_SCHEMA, 'schema');
-  assert.deepEqual(unknown, []);
-  assert.equal(readFileSync(`${root}schema/mapping.schema.json`, 'utf8'), `${JSON.stringify(MAPPING_SCHEMA, null, 2)}\n`);
-  execFileSync(process.execPath, ['scripts/schema.mjs', '--check'], { cwd: root, stdio: 'pipe' });
 });

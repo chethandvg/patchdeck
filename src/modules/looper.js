@@ -8,7 +8,9 @@
 //                                a length that fits at the desk's tempo), Level, and a line that says what it does.
 
 import { BAND_NAMES, DjModule, announce, clock, levelOf, peakOf, rim, say, surface } from "@chethandvg/design-system";
-import { CLEAR_MS, LOOP_BARS, LOOP_LAYERS, barsSaid, deskBpmOf, roomSaid } from "../kinds.js";
+import { CLEAR_MS, LOOP_BARS, LOOP_LAYERS, deskBpmOf, roomSaid } from "../kinds.js";
+import { att, joined, num, says, t } from "../text.js";
+import { bpmNumber, sayBars, sayBpm } from "../units.js";
 import "./looper.css";
 
 /** Slots round each ring. */
@@ -24,37 +26,37 @@ const bandsAt = (/** @type {any} */ l, /** @type {number} */ p) => {
 };
 
 class DjLooper extends DjModule {
-  static label = "Looper";
-  static caption = "Record a few bars of what you play: they repeat on the bar, one turn of the ring a loop. Overdub adds a layer on the next turn; Undo takes the newest away.";
+  static label = t("looper.name");
+  static caption = t("looper.caption");
   #sf = /** @type {any} */ (null);
   #said = "";
   #turn = "";
 
   build() {
     return `<div class="lp"><div class="lp-show"><div class="lp-ring"><canvas name="ring"></canvas><i class="lp-mark" name="mark"></i><b class="lp-hub" name="hub" aria-hidden="true"></b></div>
-      <div class="lp-keys"><dj-button name="record" label="Record" lamp size="l"></dj-button><dj-button name="overdub" label="Overdub" lamp></dj-button>
-      <dj-button name="play" label="Play" toggle lamp></dj-button><dj-button name="undo" label="Undo"></dj-button><dj-button name="clear" label="Clear" lamp></dj-button></div></div>
+      <div class="lp-keys"><dj-button name="record" ${att("label", "looper.record")} lamp size="l"></dj-button><dj-button name="overdub" ${att("label", "looper.overdub")} lamp></dj-button>
+      <dj-button name="play" ${att("label", "looper.play")} toggle lamp></dj-button><dj-button name="undo" ${att("label", "looper.undo")}></dj-button><dj-button name="clear" ${att("label", "looper.clear")} lamp></dj-button></div></div>
       <p class="lp-say" name="say"></p>${this.caption}
-      <div class="lp-foot"><dj-choice name="bars" label="Length"></dj-choice><dj-knob name="level" label="Level" scale="level" default="0.8"></dj-knob></div></div>`;
+      <div class="lp-foot"><dj-choice name="bars" ${att("label", "looper.length")}></dj-choice><dj-knob name="level" ${att("label", "looper.level")} scale="level" default="0.8"></dj-knob></div></div>`;
   }
 
   wire(p) {
     this.#sf = surface(p.ring);
     this.bind(p.play, "playing");
     this.bind(p.level, "level", say.level);
-    p.bars.options = LOOP_BARS.map((b) => [b, barsSaid(b)]);
+    p.bars.options = LOOP_BARS.map((b) => [b, sayBars(b)]);
     p.bars.value = this.state.controls.bars;
     // The length is set while there is no loop, and only to one that fits; else the choice goes back and says why.
     p.bars.addEventListener("input", () => {
       const s = this.state;
       const bars = Number(p.bars.value);
-      const why = s.layers.length ? `the length stays ${barsSaid(s.bars)} while there is a loop; Clear it first` : !s.fits.includes(bars) ? `${barsSaid(bars)} do not fit at ${deskBpmOf(this.rig).toFixed(1)} BPM` : "";
+      const why = s.layers.length ? t("looper.length.stays", { bars: sayBars(s.bars) }) : !s.fits.includes(bars) ? t("looper.no.fit", { bars: sayBars(bars), bpm: sayBpm(deskBpmOf(this.rig)) }) : "";
       if (why) {
         p.bars.value = s.controls.bars;
-        return announce(`${this.label}: ${why}`);
+        return announce(says(this.label, why));
       }
       this.rig.set(s.id, "bars", bars);
-      announce(`${this.label}: length ${barsSaid(bars)}`);
+      announce(says(this.label, t("looper.length.said", { bars: sayBars(bars) })));
     });
     return [p.ring, [p.record, p.overdub, p.play, p.undo, p.clear], [p.bars, p.level]];
   }
@@ -62,26 +64,30 @@ class DjLooper extends DjModule {
   press(name) {
     const act = /** @type {Record<string, () => string>} */ ({ record: this.state.record, overdub: this.state.overdub, undo: this.state.undo, clear: this.state.clear })[name];
     const said = act?.();
-    if (said) announce(`${this.label}: ${said}`);
+    if (said) announce(says(this.label, said));
   }
 
   /** What the looper does now, in words. */
   #words() {
     const s = this.state;
-    if (!s.on) return "Switched off: the loop keeps its place and is not heard.";
-    if (!s.ready) return "Making room for the layers.";
+    if (!s.on) return t("looper.is.off");
+    if (!s.ready) return t("looper.is.making");
     const take = s.layers.find((/** @type {any} */ l) => l.state !== "heard");
     const heard = s.layers.length - (take ? 1 : 0);
     const bpm = deskBpmOf(this.rig);
-    const wait = `${s.wait.toFixed(1)} s`;
-    if (take && !heard) return take.state === "waiting" ? `Waiting for the bar (${wait}), then recording ${barsSaid(s.bars)}.` : `Recording ${barsSaid(s.bars)}.`;
-    if (take) return take.state === "waiting" ? `Layer ${s.layers.length} records the next turn (${wait}).` : `Recording layer ${s.layers.length}.`;
-    if (!heard) {
-      const fits = `${!s.fits.length ? "no length fits" : s.fits.length === LOOP_BARS.length ? "every length fits" : `up to ${barsSaid(Math.max(...s.fits))} fit`} at ${bpm.toFixed(1)} BPM`;
-      return s.short ? `No loop: ${roomSaid(s, this.rig)} (${fits}).` : `No loop: pick a length and press Record (${fits}).`;
+    const [bars, n] = [sayBars(s.bars), s.layers.length];
+    if (take?.state === "waiting") {
+      const wait = t("unit.seconds", { v: num(s.wait, { digits: 1 }) });
+      return heard ? t("looper.is.waiting.layer", { number: n, wait }) : t("looper.is.waiting", { wait, bars });
     }
-    const tempo = Math.abs(s.loopBpm - bpm) >= 0.05 ? `The loop keeps ${s.loopBpm.toFixed(1)} BPM; the desk is at ${bpm.toFixed(1)}.` : `At ${s.loopBpm.toFixed(1)} BPM.`;
-    return `${heard} layer${heard === 1 ? "" : "s"} of ${barsSaid(s.bars)}. ${tempo}${s.controls.playing ? "" : " Play is off."}`;
+    if (take) return heard ? t("looper.is.recording.layer", { number: n }) : t("looper.is.recording", { bars });
+    if (!heard) {
+      const at = sayBpm(bpm);
+      const fits = !s.fits.length ? t("looper.fits.none", { bpm: at }) : s.fits.length === LOOP_BARS.length ? t("looper.fits.all", { bpm: at }) : t("looper.fits.most", { bars: sayBars(Math.max(...s.fits)), bpm: at });
+      return s.short ? t("looper.is.empty.short", { room: roomSaid(s, this.rig), fits }) : t("looper.is.empty", { fits });
+    }
+    const tempo = Math.abs(s.loopBpm - bpm) >= 0.05 ? t("looper.is.tempo.own", { bpm: sayBpm(s.loopBpm), desk: bpmNumber(bpm) }) : t("looper.is.tempo", { bpm: sayBpm(s.loopBpm) });
+    return joined([t("looper.is.heard", { n: heard, bars }), tempo, !s.controls.playing && t("looper.is.silent")], "kit.sentences.stopped");
   }
 
   draw() {
@@ -98,7 +104,7 @@ class DjLooper extends DjModule {
     const beats = Math.max(1, s.bars * 4);
     const at = clock.reduced ? Math.floor(s.at * beats) / beats : s.at;
     const bar = s.bars ? Math.floor(s.at * s.bars) + 1 : 0;
-    const hub = bar ? String(bar) : "";
+    const hub = bar ? num(bar) : "";
     if (p.hub.textContent !== hub) p.hub.textContent = hub;
     // the play mark goes round clockwise, a turn a loop (only the mark moves: transform, on its own element)
     const turn = `rotate(${at.toFixed(4)}turn)`;
