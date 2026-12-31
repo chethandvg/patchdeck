@@ -13,8 +13,11 @@
 import { DjModule, announce, clock, ownSeeds, shade, slot, surface, tone, unwatch, watch } from "@chethandvg/design-system";
 import { READING_STRIDE } from "@chethandvg/web-audio-kit/table.js";
 import { capabilities } from "../device.js";
+import { moduleWords } from "../names.js";
 import { PRESETS, PRESET_NAMES, Picture } from "../picture.js";
+import { HEADS } from "../rig.js";
 import { att, esc, pageAddress, t } from "../text.js";
+import { whyOf } from "../why.js";
 import "./visuals.css";
 
 /** The kit's drawing helpers, for the picture. */
@@ -101,14 +104,14 @@ class DjVisuals extends DjModule {
   static caption = t("visuals.caption");
   static ports = "in:top";
 
-  /** The decks on the desk decide the sources. */
+  /** The decks on the desk decide the sources, and the outside inputs in a deck's place. */
   get key() {
-    return this.#decks().join("");
+    return this.#decks().map((m) => m.id).join();
   }
 
-  /** The letters of the decks on the desk. */
+  /** The decks and the outside inputs on the desk: a source each, by its letter. */
   #decks() {
-    return [...(this.rig?.modules.values() ?? [])].filter((m) => m.type === "deck").map((m) => m.spec.deck ?? m.id.slice(-1));
+    return [...(this.rig?.modules.values() ?? [])].filter((m) => HEADS.has(m.type));
   }
 
   build() {
@@ -120,9 +123,10 @@ class DjVisuals extends DjModule {
   }
 
   wire(p) {
-    p.source.options = [["master", t("master.name")], ...this.#decks().map((d) => [d, t("kit.module.named", { name: t("deck.name"), which: d })])];
+    const heads = this.#decks();
+    p.source.options = [["master", t("master.name")], ...heads.map((m) => [m.spec.deck, moduleWords(m.id)])];
     // a deck that left the desk: the master again
-    if (this.state.controls.source !== "master" && !this.#decks().includes(this.state.controls.source)) this.rig.set(this.state.id, "source", "master");
+    if (this.state.controls.source !== "master" && !heads.some((m) => m.spec.deck === this.state.controls.source)) this.rig.set(this.state.id, "source", "master");
     this.bind(p.preset, "preset");
     this.bind(p.strength, "strength");
     this.bind(p.source, "source");
@@ -132,11 +136,11 @@ class DjVisuals extends DjModule {
     return [p.screen, p.preset, [p.strength, p.source], [p.full, p.second, p.say]];
   }
 
-  /** The module whose light the picture follows: the master, or a deck's channel (else the deck itself). */
+  /** The module whose light the picture follows: the master, or a letter's channel (else its deck or outside input itself). */
   get sourceId() {
     const s = this.state?.controls.source ?? "master";
     if (s === "master") return "master";
-    return this.rig?.get(`ch:${s}`) ? `ch:${s}` : `deck:${s}`;
+    return ["ch", ...HEADS].map((stem) => `${stem}:${s}`).find((id) => this.rig?.get(id)) ?? `deck:${s}`;
   }
 
   /** @param {number} _seconds @returns {Feed} */
@@ -163,7 +167,7 @@ class DjVisuals extends DjModule {
   #full() {
     const pic = this.parts.screen;
     if (!capabilities().fullscreen) return this.#say(t("visuals.full.none"));
-    pic.requestFullscreen().catch((/** @type {any} */ err) => this.#say(t("visuals.full.failed", { why: String(err?.message ?? err) })));
+    pic.requestFullscreen().catch((/** @type {any} */ err) => this.#say(t("visuals.full.failed", { why: whyOf(err) })));
   }
 
   async #second() {

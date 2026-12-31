@@ -24,6 +24,9 @@
 //     wanted sums again for a new one, its cables moved in the same batch as all the others: a change holds
 //     no more of them than the larger of the two desks (blocksAtPeak), and sums whose groups change (a
 //     crossfader taken out: both its sides go into the effects unit's sum) are heard the same throughout;
+//   - where a change makes more blocks of a kind than the engine has free (a desk that places other sounds, opened over
+//     one that places as many), a new one takes the very block of one that leaves, in the frame the cables move: until
+//     then it passes its input, from then on it is a new block. So any desk this device holds can follow any other;
 //   - the desk's clock (the engine's output block: `tempo` and `beat`) follows the deck that leads (one
 //     that plays with a beat grid, not synced first): the pads' snap and the drum machine's steps keep
 //     time with the music. While that deck repeats (its loop, or a loop roll of the pads) the clock takes
@@ -32,20 +35,31 @@
 //     of their own (hit, cueJump, roll, note); the pads and the drum machine get the built-in sounds as
 //     they are made, and a person's own sound for a pad of the second bank (loadSound);
 //   - the looper's actions (record, overdub, undo, clear) are messages of their own too (loop); its room
-//     (four layers of the settings table's loopSeconds) is made on the audio thread as it is added.
+//     (four layers of the settings table's loopSeconds) is made on the audio thread as it is added;
+//   - a live input's module (the microphone, the outside input) holds an input block, which plays what its port is fed
+//     (inputs.js opens and closes it; portOf says which port). The microphone's voice joins the music in a talk-over: the
+//     music is that block's input a, so the chain's first blocks stand beside the flow, not in it (`takes`);
+//   - the Space module has no block in the flow of its own: each sound it places gets one block (`place`) between the sound
+//     and whoever takes it. Where a module takes several placed sounds, their blocks stand in one chain, each with the one
+//     before it (at first, the sum of the sounds that are not placed) on input b, so they share one field and one pair of
+//     ears, and need no gain that sums them (sumsOf). What only listens (the looper) takes a sound before its place.
 
 import { BAND_NAMES, BEATS_PER_BAR, clamp, follow, gainOf, peakOf } from "@chethandvg/design-system/core.js";
-import { KINDS as BLOCK_KINDS } from "@chethandvg/web-audio-kit/table.js";
+import { CONTROLS, KINDS as BLOCK_KINDS } from "@chethandvg/web-audio-kit/table.js";
 import { Rig as Blocks } from "@chethandvg/web-audio-kit/rig.js";
-import { ROUTES, heardAt, loopBars, loopRoom, resample, tooLateToCue } from "./device.js";
-import { DELAYS_KEPT, DRUM_ROWS, FX_EFFECTS, PADS, PAD_SOUNDS, WAVE_NAMES, followLoop, paint, stepNotes, timeOf } from "./kinds.js";
-import { lightOfLevel, widen } from "./levels.js";
+import { ROUTES, engineLimits, heardAt, loopBars, loopRoom, resample, tooLateToCue } from "./device.js";
+import { stepSounds } from "./instrument.js";
+import { stopWanting, want } from "./instruments.js";
+import { DELAYS_KEPT, DRUM_ROWS, FX_EFFECTS, PADS, PAD_SOUNDS, WAVE_NAMES, dipDb, followLoop, paint, stepNotes, talks, timeOf } from "./kinds.js";
+import { heardLight, heardOf, lightOfLevel, widen } from "./levels.js";
 import { OVERVIEW_PER_SECOND, overview } from "./overview.js";
 import { CUTS, filterControl } from "./response.js";
-import { bands, deckRate, leaderOf, matchGain, matchRate, phaseShift, tempoBpm, tempoOf, wrapLoop } from "./rig.js";
+import { bands, deckRate, inputsOf, kindOf, leaderOf, matchGain, matchRate, phaseShift, tempoBpm, tempoOf, wrapLoop } from "./rig.js";
 import { COLUMNS_PER_BEAT } from "./signal.js";
+import { degreesOf, placeName, spotOf } from "./space.js";
 import { joined, says, t } from "./text.js";
 import { bpmNumber, sayBpm, sayLength } from "./units.js";
+import { because } from "./why.js";
 
 /**
  * @typedef {import("./rig.js").Module} Module
@@ -55,6 +69,8 @@ import { bpmNumber, sayBpm, sayLength } from "./units.js";
  * @typedef {[number | "out", string, number]} Value [index of the block in the chain, or "out" for the engine's output (block 0: the headphones), control, value]
  * @typedef {object} Half The sound half of a kind.
  * @property {string[]} chain Engine kinds, in signal order; the first takes the module's inputs, the last is heard.
+ * @property {number} [takes] The place in the chain of the block that takes the module's inputs, where that is not the first: the
+ *   blocks before it are a source of their own, which it takes on input b (the microphone's voice, into its talk-over).
  * @property {boolean} [sides] The inputs are spec.left (input a) and spec.right (input b), as a crossfader's.
  * @property {(module: Module) => Value[]} values Every control's value in the engine, for the module as it is now.
  * @property {(module: any, readings: Reading[], seconds: number, sound: Sound) => void} [read] The kind's other readings, from those of its blocks.
@@ -62,6 +78,41 @@ import { bpmNumber, sayBpm, sayLength } from "./units.js";
 
 /** A light of a level (lightOfLevel) from an RMS level, with the slow fall of every light. @param {number} now @param {number} rms @param {number} seconds */
 const lamp = (now, rms, seconds) => follow(now, lightOfLevel(rms), seconds);
+
+/**
+ * A live input's own light, number and Clip sign (module.voice), from its input block's reading times its Level: what
+ * comes in, also while Talk or Hear is off, so that a person sees it before anyone hears it.
+ * @param {any} m @param {Reading} r @param {number} seconds
+ */
+function inputLight(m, r, seconds) {
+  const gain = gainOf(m.controls.level);
+  const v = m.voice;
+  const now = { low: lightOfLevel(r.low * gain), mid: lightOfLevel(r.mid * gain), high: lightOfLevel(r.high * gain) };
+  for (const band of BAND_NAMES) v.lit[band] = follow(v.lit[band], now[band], seconds);
+  widen(v, now, seconds);
+  v.rms = r.rms * gain;
+  v.clip = r.peak * gain > 1;
+}
+
+/** The share of its ceiling a limiter keeps to under a highest level, a place of the master's Level fader (Rig.most), less what sounds beside the desk has of it (Rig.beside). @param {{ most?: number, aside?: number }} master */
+const ceilingOf = ({ most = 1, aside = 0 }) => clamp(Math.min(1, gainOf(most)) - aside, CONTROLS.ceiling.min, 1);
+
+/**
+ * Keeps that sound `key` of a player ("pads|3") begins to be heard at `at`, on the context's clock. On an output that is far behind
+ * the next one is on its way before the last one is heard: each keeps its own time.
+ * @param {Map<string, number[]>} hits @param {string} key @param {number} at @param {number} now
+ */
+function strike(hits, key, at, now) {
+  const times = [...(hits.get(key) ?? []), at].sort((a, b) => a - b);
+  while (times.length > 1 && times[1] <= now) times.shift();
+  hits.set(key, times);
+}
+/** When the sound `key` heard last began, or the first one that is still on its way; undefined for none. @param {Map<string, number[]>} hits @param {string} key @param {number} now */
+function struck(hits, key, now) {
+  const times = hits.get(key);
+  while (times && times.length > 1 && times[1] <= now) times.shift();
+  return times?.[0];
+}
 
 /** @type {Record<string, Half>} */
 export const HALVES = {
@@ -141,7 +192,7 @@ export const HALVES = {
       // each sound's light: its own measured level (its envelope, kept when it was loaded) from the frame it began to sound
       const now = sound.ctx.currentTime;
       for (let n = 0; n < m.lights.length; n += 1) {
-        const hit = sound.hits.get(`${m.id}|${n}`);
+        const hit = struck(sound.hits, `${m.id}|${n}`, now);
         const env = hit && sound.envelopes.get(`${m.id}|${n}`);
         const at = env && hit !== undefined ? Math.floor((now - hit) * ENVELOPE_RATE) : -1;
         m.lights[n] = lamp(m.lights[n], m.on && env && at >= 0 && at < env.length ? env[at] * m.controls.level : 0, seconds);
@@ -160,17 +211,17 @@ export const HALVES = {
       [0, "fill", m.controls.fill ? 1 : 0],
     ],
     read(m, [r], seconds, sound) {
+      const now = sound.ctx.currentTime;
       const step = m.on && m.controls.play ? r.position : -1;
       // a row's light rises as a step of it plays and falls as its sound does (its envelope)
       if (step >= 0 && step !== m.step) {
         DRUM_ROWS.forEach((_row, row) => {
-          if ((((m.controls.steps[row] >> step) & 1) === 1 || (m.controls.fill && row === 1)) && !m.controls.mutes[row]) sound.hits.set(`${m.id}|${row}`, sound.ctx.currentTime);
+          if ((((m.controls.steps[row] >> step) & 1) === 1 || (m.controls.fill && row === 1)) && !m.controls.mutes[row]) strike(sound.hits, `${m.id}|${row}`, now + (sound.lateMs ?? 0) / 1000, now);
         });
       }
       m.step = step;
-      const now = sound.ctx.currentTime;
       DRUM_ROWS.forEach((_row, row) => {
-        const hit = sound.hits.get(`${m.id}|${row}`);
+        const hit = struck(sound.hits, `${m.id}|${row}`, now);
         const env = sound.envelopes.get(`${m.id}|${row}`);
         const at = env && hit !== undefined ? Math.floor((now - hit) * ENVELOPE_RATE) : -1;
         m.rowLights[row] = lamp(m.rowLights[row], m.on && env && at >= 0 && at < env.length ? env[at] * m.controls.level : 0, seconds);
@@ -205,6 +256,24 @@ export const HALVES = {
       }
     },
   },
+  // The instrument: one block that holds the pack of the sound chosen (instruments.js, want: a choice that `values` cannot
+  // say, so push starts it). While a new pack is handed over the block is off (web-audio-kit's chooseInstrument). Its
+  // attack, release and ring are the pack's own.
+  instrument: {
+    chain: ["instrument"],
+    values: (/** @type {any} */ m) => [
+      [0, "on", m.on && !m.handing ? 1 : 0],
+      [0, "level", clamp(m.controls.level)],
+      [0, "snap", Number(m.controls.snap)],
+      [0, "bend", m.bend],
+    ],
+    read(m, [r], seconds) {
+      if (!m.on) m.silence(); // switched off, its voices stop
+      stepSounds(m, seconds);
+      // the engine's own word on whether a note sounds (the recorder keeps a recorded instrument's credit by it)
+      m.sounds = m.on && r.state > 0;
+    },
+  },
   // The looper: the engine's looper block, its level and Play; off it is silent (its loop keeps its place). Its reading's
   // place is the first frame of the turn it is in, or of the take that waits, and its state the layers it keeps: `read`
   // takes the page's layers from them (kinds.js, followLoop) and paints the layer that records.
@@ -228,7 +297,7 @@ export const HALVES = {
       m.wait = pos > r.frame ? Math.max(0, (pos - now) / sr) : 0; // a take waits for its bar or turn
       const frames = (m.bars * 4 * 60 * sr) / (m.loopBpm || sound.deskBpm);
       m.at = m.turnAt >= 0 && frames > 0 ? (((now - m.turnAt) / frames) % 1 + 1) % 1 : 0;
-      if (m.on && sound.rig) paint(m, sound.rig.sum(m.inputs, (m.heard ??= bands())));
+      if (m.on && sound.rig) paint(m, sound.rig.sum(m.inputs, (m.heard ??= bands())), m.inputs.map((/** @type {string} */ id) => sound.rig?.get(id)));
     },
   },
   // A gain that sums two inputs, in front of a module whose kind takes more than two, or of a crossfader's side
@@ -258,11 +327,15 @@ export const HALVES = {
   // Phones level and the route (Split: the master in mono on the left, the headphones on the right).
   // Below level 5 the main output is the master in stereo, and the headphones' channels (3 and 4, for a
   // four-channel output or a second device) carry the master.
+  // A highest level (Rig.most) is held by the limiters too, the headphones' own as well: what boosts the sound before the
+  // master never gets past it.
   master: {
     chain: ["gain", "limiter"],
     values: (m) => [
       [0, "gain", m.on ? gainOf(m.controls.level) : 0],
       [1, "on", m.controls.limit ? 1 : 0],
+      [1, "ceiling", ceilingOf(m)],
+      ["out", "ceiling", ceilingOf(m)],
       ["out", "route", m.spec.phones ? (ROUTES[/** @type {keyof typeof ROUTES} */ (m.controls.route)] ?? 0) : 0],
       ["out", "blend", m.spec.phones ? clamp(m.controls.cueMix) : 1],
       ["out", "phones", m.spec.phones ? gainOf(m.controls.phones) : 1],
@@ -276,7 +349,85 @@ export const HALVES = {
       m.limiting = m.controls.limit && m.rms < before.rms * 0.944;
     },
   },
+  // The microphone: its input block, a gain (its Level while the voice goes out, else nothing) and the talk-over, which takes
+  // the music on input a and that voice on b. Switched off, the input is silent and the talk-over passes the music exactly.
+  mic: {
+    chain: ["input", "gain", "talkover"],
+    takes: 2,
+    values: (m) => [
+      [0, "on", m.on ? 1 : 0],
+      [1, "gain", talks(m) ? gainOf(m.controls.level) : 0],
+      [2, "on", m.on ? 1 : 0],
+      [2, "talk", talks(m) ? 1 : 0],
+      [2, "depth", dipDb(m.controls.depth)],
+      [2, "fall", Number(m.controls.fall)],
+    ],
+    read(m, [live, , over], seconds) {
+      inputLight(m, live, seconds);
+      m.dip = over.position;
+    },
+  },
+  // The outside input: its input block and a gain (its Level while Hear is on, else nothing). A source, as a deck is.
+  line: {
+    chain: ["input", "gain"],
+    values: (m) => [
+      [0, "on", m.on ? 1 : 0],
+      [1, "gain", m.on && m.controls.hear ? gainOf(m.controls.level) : 0],
+    ],
+    read: (m, [live], seconds) => inputLight(m, live, seconds),
+  },
+  // The Space module: what the whole desk is heard on and Turn, both the engine output's, and where each sound it places is
+  // now, from the reading of that sound's own block: on an output that is far behind, where it was as the sound heard now was made.
+  space: {
+    chain: [],
+    values: (m) => [
+      ["out", "ears", m.controls.ears === "phones" ? 1 : 0],
+      ["out", "turn", degreesOf(m.controls.turn)],
+    ],
+    read(m, _r, _seconds, sound) {
+      sound.rig?.sum(m.inputs, m.out);
+      for (const band of BAND_NAMES) m.out[band] = Math.min(1, m.out[band]);
+      for (const input of m.inputs) {
+        const name = placeName(input);
+        const block = sound.made.get(`${m.id}~${name}`)?.blocks[0];
+        const r = block === undefined ? null : sound.engine.reading(block);
+        if (!r) continue;
+        if (sound.lateMs === null) m.past.delete(name);
+        else if (!m.past.has(name)) m.past.set(name, []);
+        const at = sound.lateMs === null ? [r.position, r.state] : heardOf(m.past.get(name), [r.position, r.state], sound.lateMs, performance.now());
+        if (at) m.now.set(name, at);
+      }
+    },
+  },
+  // One sound the Space places (placesOf): the engine's space block. Off, it passes its sound and what is there already.
+  place: {
+    chain: ["space"],
+    values: (m) => [[0, "on", m.on ? 1 : 0], ...Object.entries(m.controls).map(([control, value]) => /** @type {Value} */ ([0, control, value]))],
+  },
 };
+
+HALVES.tab = HALVES.line; // another tab's sound is an outside input to the engine
+
+/** No sound is placed. @type {ReadonlyMap<string, string>} */
+const NONE = new Map();
+/**
+ * The sounds a desk's Space module places, each with the name its block goes by ("space~atA": by the letter, so a strip that
+ * changes keeps it).
+ * @param {Iterable<{ id: string, type: string, in?: string | string[] }>} specs
+ * @returns {ReadonlyMap<string, string>}
+ */
+const placedOn = (specs) => {
+  const space = [...specs].find((m) => m.type === "space");
+  return space ? new Map(inputsOf(space).map((id) => [id, `${space.id}~${placeName(id)}`])) : NONE;
+};
+/** The blocks of a Space module, each as a module of its own here: on as the Space is, its controls the engine's. @param {any} space @returns {Module[]} */
+const placesOf = (space) => space.inputs.map((/** @type {string} */ id) => {
+  const name = placeName(id);
+  return /** @type {unknown} */ ({ id: `${space.id}~${name}`, type: "place", on: space.on, controls: spotOf(space.controls[name]), inputs: [id], spec: { id, type: "place" } });
+});
+
+/** Whether a kind passes its input when it is off: the block that takes its inputs does. One that does not (a deck, a player, the looper, an outside input) is silent. @param {Half} half */
+const passes = (half) => !half.chain.length || BLOCK_KINDS[half.chain[half.takes ?? 0]].offIsDry;
 
 /** A deck with no track. */
 export const NO_TRACK = Object.freeze({ id: "", title: t("deck.notrack"), loaded: false, bpm: 60, t0: 0, from: 0, beats: 1, bars: 1, columns: 0, seconds: 0, sampleRate: 48000, low: new Float32Array(0), mid: new Float32Array(0), high: new Float32Array(0), grid: false, analysed: false, analysis: null, tempo: null, keyInfo: null });
@@ -382,57 +533,74 @@ const AHEAD = 0.12;
 const ENGINE_WORDS = Object.freeze({ "load-late": "load.late", "engine-silent": "load.silent" });
 
 /** The limit (web-audio-kit's Limits, device.js's engineLimits) that holds each kind of engine block. */
-const LIMIT_OF = Object.freeze({ deck: "decks", tone: "tones", gain: "gains", split: "splits", crossfader: "crossfaders", limiter: "limiters", filter: "filters", fx: "fx", pads: "pads", drums: "drums", synth: "synths", looper: "loopers" });
+const LIMIT_OF = Object.freeze({ deck: "decks", tone: "tones", gain: "gains", split: "splits", crossfader: "crossfaders", limiter: "limiters", filter: "filters", fx: "fx", pads: "pads", drums: "drums", synth: "synths", looper: "loopers", input: "inputs", talkover: "talkovers", instrument: "instruments", space: "spaces" });
 
 /**
- * How module `owner`'s first block takes the sound of `ids` through `room` inputs (2; a crossfader's side 1): up to
+ * How module `owner` takes the sound of `ids` through `room` inputs of its block (2; a crossfader's side, and a talk-over's music, 1): up to
  * `room` of them as they are; past that, gains in front of it sum them two by two from the first (the first two, then
  * that sum and the next, and so on), so its first input is the sum of all but the last `room - 1`. Each gain is named by
  * its owner and the sounds it sums ("master~fx:1+pads+drums"): an input added at the end keeps every gain there was,
  * and one taken out keeps those before it.
+ * The sounds of `placed` are not summed by gains: each has a block of its own (`places`), which takes it on input a and what
+ * is there already on input b, one after the other, from the first of the module's inputs on.
  * @param {string} owner
  * @param {string[]} ids
  * @param {number} room
- * @returns {{ gains: { id: string, a: string | null, b: string }[], ports: (string | null)[] }}
+ * @param {ReadonlyMap<string, string>} [placed] The names of the blocks of the sounds the Space places (placedOn).
+ * @returns {{ gains: { id: string, a: string | null, b: string }[], places: { id: string, a: string, b: string | null }[], ports: (string | null)[] }}
  */
-export function sumsOf(owner, ids, room) {
-  const fold = Math.max(0, ids.length - room);
+export function sumsOf(owner, ids, room, placed = NONE) {
+  const plain = ids.filter((id) => !placed.has(id));
+  const fold = Math.max(0, plain.length - room);
   const gains = [];
-  let first = ids[0] ?? null;
+  let first = plain[0] ?? null;
   for (let k = 1; k <= fold; k += 1) {
-    const id = `${owner}~${ids.slice(0, k + 1).join("+")}`;
-    gains.push({ id, a: first, b: ids[k] });
+    const id = `${owner}~${plain.slice(0, k + 1).join("+")}`;
+    gains.push({ id, a: first, b: plain[k] });
     first = id;
   }
-  return { gains, ports: [first, ...ids.slice(fold + 1)] };
+  const places = [];
+  for (const a of ids) {
+    const id = placed.get(a);
+    if (!id) continue;
+    places.push({ id, a, b: first });
+    first = id;
+  }
+  return { gains, places, ports: [first, ...plain.slice(fold + 1)] };
 }
 
-/** The sums a module's first block needs (sumsOf): a crossfader's two sides, or its inputs. @param {{ id: string, type: string, in?: string | string[], left?: string[], right?: string[] }} spec */
-const sumsFor = (spec) => {
-  if (!HALVES[spec.type]?.sides) return [sumsOf(spec.id, /** @type {string[]} */ ([]).concat(spec.in ?? []), 2)];
-  return [sumsOf(spec.id, spec.left ?? [], 1), sumsOf(spec.id, spec.right ?? [], 1)];
+/** The sums the block that takes a module's inputs needs (sumsOf): a crossfader's two sides, or its inputs (one port where the other is its own source's); `placed`: the sounds the Space places, which a module that only listens takes before their place. @param {{ id: string, type: string, in?: string | string[], left?: string[], right?: string[] }} spec @param {ReadonlyMap<string, string>} placed */
+const sumsFor = (spec, placed) => {
+  if (spec.type === "space") return []; // its blocks stand with those that take the sounds it places
+  const there = kindOf(spec.type)?.listens ? NONE : placed;
+  if (!HALVES[spec.type]?.sides) return [sumsOf(spec.id, inputsOf(spec), HALVES[spec.type]?.takes ? 1 : 2, there)];
+  return [sumsOf(spec.id, spec.left ?? [], 1, there), sumsOf(spec.id, spec.right ?? [], 1, there)];
 };
 
 /**
  * @typedef {{ modules: { id: string, type: string, in?: string | string[], left?: string[], right?: string[] }[] }} Desk
- * @typedef {{ limit: string, source: boolean, sum: boolean }} BlockOf
+ * @typedef {{ limit: string, source: boolean, sum: boolean, own: boolean }} BlockOf
  */
 
 /**
  * The engine blocks of a setup, each by a name that a change keeps: a kind's chain by its module's id, kind and place in
  * the chain ("ch:A|channel|1"), a gain that sums by its own id (sumsOf); each with the limit that holds it, and whether
- * it is a source (a deck, a player) or a gain that sums.
+ * it is of a module that is silent when off, whose blocks leave first (a deck, a player), a gain that sums, or a gain of a
+ * module's own source (the microphone's), which leaves last (#reconcile).
  * @param {Desk} setup
  * @returns {Map<string, BlockOf>}
  */
 function blocksOf(setup) {
   /** @type {Map<string, BlockOf>} */
   const out = new Map();
+  const placed = placedOn(setup.modules);
   for (const module of setup.modules) {
     const half = HALVES[module.type];
     if (!half) continue;
-    half.chain.forEach((kind, k) => out.set(`${module.id}|${module.type}|${k}`, { limit: LIMIT_OF[/** @type {keyof typeof LIMIT_OF} */ (kind)], source: BLOCK_KINDS[kind].source, sum: false }));
-    for (const { id } of sumsFor(module).flatMap((s) => s.gains)) out.set(id, { limit: "gains", source: false, sum: true });
+    half.chain.forEach((kind, k) => out.set(`${module.id}|${module.type}|${k}`, { limit: LIMIT_OF[/** @type {keyof typeof LIMIT_OF} */ (kind)], source: !passes(half), sum: false, own: k > 0 && k < (half.takes ?? 0) }));
+    const sums = sumsFor(module, placed);
+    for (const { id } of sums.flatMap((s) => s.gains)) out.set(id, { limit: "gains", source: false, sum: true, own: false });
+    for (const { id } of sums.flatMap((s) => s.places)) out.set(id, { limit: LIMIT_OF.space, source: false, sum: false, own: false });
   }
   return out;
 }
@@ -454,9 +622,9 @@ export const blocksNeeded = (setup) => countOf(blocksOf(setup).values());
 
 /**
  * The engine blocks held at once while the engine goes from desk `from` to desk `to` (#reconcile's order): the sources
- * that leave go first; every new block is made while the other blocks that leave still pass the sound; a gain that
- * summed and is not wanted any more sums again for a new one. So every block of `to`, and every block of `from` that
- * leaves and is not a source, less the gains that sum again. The Add list and the Remove keys count this (free.js).
+ * that leave go first; every new block is made while the other blocks that leave still pass the sound, and takes the block
+ * of one of these where the engine has no other free. So every block of `to`, and those of `from` that leave, are no source and
+ * are more than what comes. The Add list and the Remove keys count this (free.js).
  * @param {Desk} from
  * @param {Desk} to
  */
@@ -464,8 +632,8 @@ export function blocksAtPeak(from, to) {
   const [was, will] = [blocksOf(from), blocksOf(to)];
   const leaving = [...was].filter(([name, b]) => !will.has(name) && !b.source).map(([, b]) => b);
   const need = countOf([...will.values(), ...leaving]);
-  const again = Math.min(leaving.filter((b) => b.sum).length, [...will].filter(([name, b]) => b.sum && !was.has(name)).length);
-  if (again) need.gains -= again;
+  const fresh = countOf([...will].filter(([name]) => !was.has(name)).map(([, b]) => b));
+  for (const [limit, n] of Object.entries(countOf(leaving.filter((b) => !b.own)))) need[limit] -= Math.min(n, fresh[limit] ?? 0);
   return need;
 }
 
@@ -496,15 +664,15 @@ const MOVING_READINGS = 12;
 
 export class Sound {
   /**
-   * @param {{ ctx: AudioContext, engine: Engine, wasm: { module: WebAssembly.Module }, row: import("./device.js").Settings }} parts
+   * @param {{ ctx: AudioContext, engine: Engine, wasm: { module: WebAssembly.Module }, row: import("./device.js").Settings, packs?: import("./instruments.js").Packs | null }} parts
    */
-  constructor({ ctx, engine, wasm, row }) {
+  constructor({ ctx, engine, wasm, row, packs = null }) {
     this.ctx = ctx;
     this.engine = engine;
     this.wasm = wasm;
     this.row = row;
     this.blocks = new Blocks(engine);
-    /** @type {Map<string, { type: string, blocks: number[] }>} the engine blocks of each module, in the order they were made */
+    /** @type {Map<string, { type: string, blocks: number[], module?: Module }>} the engine blocks of each module, in the order they were made */
     this.made = new Map();
     /** @type {AppRig | null} */
     this.rig = null;
@@ -518,7 +686,7 @@ export class Sound {
     this.queue = Promise.resolve();
     /** @type {Promise<void> | null} a follow that has not started yet */
     this.pending = null;
-    /** @type {Map<string, number>} when each sound of a player last began to sound, on the context's clock ("pads|3") */
+    /** @type {Map<string, number[]>} when each sound of a player last began to be heard, on the context's clock, and those still on their way ("pads|3"; strike) */
     this.hits = new Map();
     /** @type {Map<string, Float32Array>} each loaded sound's envelope, for its light ("pads|3") */
     this.envelopes = new Map();
@@ -538,6 +706,10 @@ export class Sound {
     });
     /** @type {Promise<void>} sounds load one after the other */
     this.loading = Promise.resolve();
+    /** The recorded instruments' packs (instruments.js); the page gives its own. */
+    this.packs = packs;
+    /** The 16-bit samples one instrument may hold. */
+    this.instrumentRoom = engineLimits(row, ctx.sampleRate).instrumentSamples;
   }
 
   /** @type {any} an instance of the engine's WebAssembly on the page, once asked for */
@@ -570,8 +742,12 @@ export class Sound {
       const module = rig.get(/** @type {CustomEvent} */ (e).detail.id);
       if (module) this.push(module);
     });
-    // A deck starts: every synced deck that plays lines its beats up again (both must play for that).
-    rig.addEventListener("transport", (e) => /** @type {CustomEvent} */ (e).detail.playing && this.realign());
+    // A deck starts: every synced deck that plays lines its beats up again (both must play for that). An outside input that
+    // is heard is told the same way (inputs.js) and has no beat: the decks stay as the person set them.
+    rig.addEventListener("transport", (e) => {
+      const { id, playing } = /** @type {CustomEvent} */ (e).detail;
+      if (playing && rig.get(id)?.type === "deck") this.realign();
+    });
     return this.follow();
   }
 
@@ -589,6 +765,12 @@ export class Sound {
     const last = this.#work;
     this.#work = { ms: w.ms, calls: w.calls };
     return last && w.calls > last.calls ? (w.ms - last.ms) / (w.calls - last.calls) : null;
+  }
+
+  /** How loud the person set the desk: the master's gain now (0 while it is off). What plays beside the desk, past its engine, goes down with it (delay.js). */
+  get level() {
+    const master = [...(this.rig?.modules.values() ?? [])].find((m) => m.type === "master");
+    return master ? (master.on ? gainOf(master.controls.level) : 0) : 1;
   }
 
   /** The output's delay in ms when it is too late to cue by ear (device.js), else null. */
@@ -657,15 +839,19 @@ export class Sound {
     const rig = /** @type {AppRig} */ (this.rig);
     /** @type {Map<string, { module: Module, half: Half, a: string | null, b: string | null }>} */
     const want = new Map();
-    for (const module of rig.modules.values()) {
+    const all = [...rig.modules.values()];
+    const placed = placedOn(all.map((m) => m.spec));
+    const places = new Map(all.filter((m) => m.type === "space").flatMap(placesOf).map((m) => [m.id, m]));
+    for (const module of all) {
       const half = HALVES[module.type];
       if (!half) continue;
-      const sums = sumsFor({ ...module.spec, in: module.inputs });
+      const sums = sumsFor({ ...module.spec, in: module.inputs }, placed);
       for (const { id, a, b } of sums.flatMap((s) => s.gains)) want.set(id, { module: /** @type {Module} */ (/** @type {unknown} */ ({ id, type: "mix", on: true, controls: {}, inputs: [a, b], spec: { id, type: "mix" } })), half: HALVES.mix, a, b });
-      const [a, b] = half.sides ? sums.map((s) => s.ports[0]) : sums[0].ports;
+      for (const { id, a, b } of sums.flatMap((s) => s.places)) want.set(id, { module: /** @type {Module} */ (places.get(id)), half: HALVES.place, a, b });
+      const [a, b] = half.sides ? sums.map((s) => s.ports[0]) : (sums[0]?.ports ?? []);
       want.set(module.id, { module, half, a: a ?? null, b: b ?? null });
     }
-    const master = [...rig.modules.values()].find((m) => m.type === "master")?.id ?? null;
+    const master = all.find((m) => m.type === "master")?.id ?? null;
     return { want, master };
   }
 
@@ -681,32 +867,43 @@ export class Sound {
       // one that is silent when off (a deck, a player, the looper) carries nothing before its blocks are made: a
       // looper not made yet does not pass what it would record
       const half = HALVES[this.rig?.get(id)?.type ?? ""];
-      if (half && !BLOCK_KINDS[half.chain[0]].offIsDry) return -1;
+      if (half && !passes(half)) return -1;
       id = this.rig?.get(id)?.inputs[0] ?? null;
     }
     return -1;
   }
 
   /**
-   * Throws, before anything changes, where the engine has not the free blocks a change needs: each block it makes, but
-   * for the gains that sum again; the blocks of the sources that leave first count as free (blocksAtPeak counts the same).
+   * Which of the new modules are made only as the others leave, since the engine has not the free blocks for them: each then
+   * takes a block of `leaving`. The blocks of the sources that leave first count as free, and a gain that sums again needs none
+   * (blocksAtPeak counts the same). Throws, before anything changes, where these are too few as well.
    * @param {[string, { half: Half }][]} fresh
    * @param {number} spare The gains that summed and are not wanted any more.
    * @param {[string, { blocks: number[] }][]} sounds The sources that leave.
+   * @param {number[]} leaving The other blocks that leave and may serve again.
+   * @returns {Set<string>}
    */
-  #room(fresh, spare, sounds) {
+  #late(fresh, spare, sounds, leaving) {
+    const { blocks } = this.blocks;
+    const freed = new Set(sounds.flatMap(([, made]) => made.blocks));
+    const free = (/** @type {string} */ kind) => blocks.filter((b, id) => b.kind === kind && (!b.present || freed.has(id))).length;
     /** @type {Record<string, number>} */
     const need = {};
+    const late = new Set();
     let again = spare;
-    for (const [, w] of fresh) {
-      if (w.half === HALVES.mix && again > 0) again -= 1;
-      else for (const kind of w.half.chain) need[kind] = (need[kind] ?? 0) + 1;
+    for (const [id, { half }] of fresh) {
+      if (half === HALVES.mix && again > 0) {
+        again -= 1;
+        continue;
+      }
+      for (const kind of half.chain) need[kind] = (need[kind] ?? 0) + 1;
+      if (half.chain.some((kind) => need[kind] > free(kind))) late.add(id);
     }
-    const freed = new Set(sounds.flatMap(([, made]) => made.blocks));
     for (const [kind, n] of Object.entries(need)) {
-      const free = this.blocks.blocks.filter((b, id) => b.kind === kind && (!b.present || freed.has(id))).length;
-      if (n > free) throw new Error(`no room for the change: it needs ${n} more ${kind} blocks, and the engine on this device has ${free} free`);
+      const all = free(kind) + leaving.filter((id) => blocks[id].kind === kind).length;
+      if (n > all) throw new Error(`no room for the change: it needs ${n} more ${kind} blocks, and the engine on this device has ${all} free`);
     }
+    return late;
   }
 
   async #reconcile() {
@@ -718,17 +915,23 @@ export class Sound {
     const { want, master } = this.#want();
     const blocks = this.blocks;
     const gone = [...this.made].reverse().filter(([id, made]) => want.get(id)?.module.type !== made.type);
-    const sounds = gone.filter(([, made]) => !BLOCK_KINDS[HALVES[made.type].chain[0]].offIsDry);
+    const sounds = gone.filter(([, made]) => !passes(HALVES[made.type]));
     const others = gone.filter((g) => !sounds.includes(g));
     // the gains that summed and are gone: each sums again for a new one (they are all alike), moved in the batch of 3
     const spare = others.filter(([, made]) => made.type === "mix");
     const fresh = [...want].filter(([id, w]) => this.made.get(id)?.type !== w.module.type);
-    this.#room(fresh, spare.length, sounds);
+    // the blocks one of those may take: all that pass their input after one glide (the gains that sum again are taken first; a
+    // module's own gain, the microphone's, stays longer: step 3)
+    const mixes = fresh.filter(([, w]) => w.half === HALVES.mix).length;
+    const usable = others.filter((g) => !spare.slice(0, mixes).includes(g)).flatMap(([, made]) => made.blocks.filter((_block, k) => k === 0 || k >= (HALVES[made.type].takes ?? 0)));
+    const late = this.#late(fresh, spare.length, sounds, usable);
     // 1. A module that is gone and is silent when off (a deck, a player, the looper) fades to silence and leaves
     //    first, so that what it fed carries silence (a crossfader switched off passes both its sides in full, and deck
-    //    B was heard at full while a level went down to 1), and its blocks are free for what comes.
+    //    B was heard at full while a level went down to 1), and its blocks are free for what comes. Its source goes
+    //    first: the gain of an outside input that is not heard would pass it in full as it is switched off.
     for (const [id, made] of sounds) {
-      for (const block of [...made.blocks].reverse()) await this.#drop(block);
+      if (made.type === "instrument" && made.module) stopWanting(made.module); // a sound still on its way to it stops
+      for (const block of made.blocks) await this.#drop(block);
       this.made.delete(id);
     }
     // 2. What is new, made switched off and read by nothing yet: off, a block passes its input exactly (a deck or a
@@ -739,6 +942,7 @@ export class Sound {
     /** @type {[Half, { blocks: number[] }, Value[]][]} */
     const born = [];
     for (const [id, w] of fresh) {
+      if (late.has(id)) continue;
       const reuse = w.half === HALVES.mix ? spare.shift() : undefined;
       if (reuse) {
         if (this.made.get(reuse[0]) === reuse[1]) this.made.delete(reuse[0]);
@@ -747,10 +951,11 @@ export class Sound {
         continue;
       }
       const values = w.half.values(w.module);
-      const made = { type: w.module.type, blocks: /** @type {number[]} */ ([]) };
+      const made = { type: w.module.type, module: w.module, blocks: /** @type {number[]} */ ([]) };
       w.half.chain.forEach((kind, k) => {
         const controls = Object.fromEntries(values.filter(([i]) => i === k).map(([, control, value]) => [control, value]));
-        made.blocks.push(blocks.add(kind, { a: k ? made.blocks[k - 1] : -1, controls: { ...controls, on: 0 } }));
+        const before = k ? made.blocks[k - 1] : -1;
+        made.blocks.push(blocks.add(kind, { ...(k === w.half.takes ? { b: before } : { a: before }), controls: { ...controls, on: 0 } }));
       });
       this.made.set(id, made);
       born.push([w.half, made, values]);
@@ -761,7 +966,8 @@ export class Sound {
     //    (a browser that hands the page its readings in bursts, so that a wait for readings ends at once):
     //    - frame 0: every block of the other modules that are gone switches off, in one go: each passes what reaches it,
     //      so after one glide the whole chain passes its input and no module is heard half gone (a channel's Level
-    //      gone before its Gain swelled the sound); a gain that sums passes the sum of its inputs as it is;
+    //      gone before its Gain swelled the sound); a gain that sums passes the sum of its inputs as it is, and the
+    //      microphone's own gain stays until its input is silent, or a voice that does not go out would pass it;
     //    - one glide later: every cable as the rig wants it, each port that changes cleared and then set in the same
     //      frame (no loop can form on the way). What leaves and what comes both pass their input now, so each reader
     //      hears the same sounds before and after, however the sums are grouped (a crossfader taken out: the sums of
@@ -770,24 +976,55 @@ export class Sound {
     //      switches off;
     //    - two glides later: what left leaves, each after the blocks that left and read it (a crossfader made before
     //      the strips put in front of it reads them): nothing else reads it now.
+    //    A new module the engine had no block for (`late`) comes in the frame of the cables: every port that still reads the
+    //    block it takes is cleared there, that block goes, and it is made again, new, passing its input as the others did.
     const g = this.engine.glideFrames;
+    /** @type {Set<number>} the blocks the late ones are made of, and those of them that leave for it */
+    const taken = new Set();
+    /** @type {number[]} */
+    const claimed = [];
+    /** @type {{ frame: number, block: number, control: string, value: number }[]} */
+    const comes = [];
+    for (const [id, w] of fresh) {
+      if (!late.has(id)) continue;
+      const values = w.half.values(w.module);
+      const made = { type: w.module.type, module: w.module, blocks: /** @type {number[]} */ ([]) };
+      w.half.chain.forEach((kind, k) => {
+        let block = blocks.blocks.findIndex((b, n) => b.kind === kind && !b.present && !taken.has(n));
+        if (block < 0) claimed.push((block = /** @type {number} */ (usable.find((n) => blocks.blocks[n].kind === kind && !taken.has(n)))));
+        taken.add(block);
+        const send = (/** @type {string} */ control, /** @type {number} */ value) => comes.push({ frame: g, block, control, value });
+        send("present", 1);
+        if (k) send(k === w.half.takes ? "in_b" : "in_a", made.blocks[k - 1]);
+        for (const [i, control, value] of values) if (i === k && control !== "on") send(control, value);
+        made.blocks.push(block);
+      });
+      this.made.set(id, made);
+      born.push([w.half, made, values]);
+    }
     const leaving = others.filter(([, made]) => !again.has(made));
     /** @type {{ frame: number, block: number, control: string, value: number }[]} */
     const batch = others
-      .filter(([, made]) => made.type !== "mix")
-      .flatMap(([, made]) => made.blocks)
+      .flatMap(([, made]) => made.blocks.filter((block, k) => (made.type === "mix" ? claimed.includes(block) : k === 0 || k >= (HALVES[made.type].takes ?? 0))))
       .filter((block) => blocks.value(block, "on") !== 0)
       .map((block) => ({ frame: 0, block, control: "on", value: 0 }));
     /** @type {[number, "in_a" | "in_b", number][]} */
     const wires = [[0, "in_a", this.#heard(master)], [0, "in_b", -1]];
     for (const [id, w] of want) {
-      const first = this.made.get(id)?.blocks[0];
-      if (first !== undefined && !BLOCK_KINDS[w.half.chain[0]].source) wires.push([first, "in_a", this.#heard(w.a)], [first, "in_b", this.#heard(w.b)]);
+      const { takes = 0 } = w.half;
+      const first = this.made.get(id)?.blocks[takes];
+      if (first === undefined || BLOCK_KINDS[w.half.chain[takes]].source) continue;
+      wires.push([first, "in_a", this.#heard(w.a)]);
+      if (!takes) wires.push([first, "in_b", this.#heard(w.b)]); // else the block's own source is there
     }
-    const moved = wires.filter(([block, port, source]) => blocks.value(block, port) !== source);
-    batch.push(...moved.map(([block, control]) => ({ frame: g, block, control, value: -1 })), ...moved.filter(([, , source]) => source >= 0).map(([block, control, value]) => ({ frame: g, block, control, value })));
-    batch.push(...born.flatMap(([, made, values]) => made.blocks.map((block, k) => ({ frame: g, block, control: "on", value: values.find(([i, c]) => i === k && c === "on")?.[2] ?? 1 }))).filter((m) => m.value !== 0));
-    const out = readersFirst(leaving.flatMap(([, made]) => made.blocks), (r, b) => blocks.value(r, "in_a") === b || blocks.value(r, "in_b") === b);
+    // what a port reads as the cables move: nothing, where its block or the one it read is made anew there
+    const reads = (/** @type {number} */ block, /** @type {"in_a" | "in_b"} */ port) => (taken.has(block) || claimed.includes(blocks.value(block, port)) ? -1 : blocks.value(block, port));
+    const moved = wires.filter(([block, port, source]) => reads(block, port) !== source);
+    batch.push(...moved.filter(([block]) => !taken.has(block)).map(([block, control]) => ({ frame: g, block, control, value: -1 })));
+    batch.push(...claimed.flatMap((block) => blocks.readers(block)).map(([block, control]) => ({ frame: g, block, control, value: -1 })), ...claimed.map((block) => ({ frame: g, block, control: "present", value: 0 })), ...comes);
+    batch.push(...moved.filter(([, , source]) => source >= 0).map(([block, control, value]) => ({ frame: g, block, control, value })));
+    batch.push(...born.flatMap(([, made, values]) => made.blocks.map((block, k) => ({ frame: g, block, control: "on", value: values.find(([i, c]) => i === k && c === "on")?.[2] ?? 1 }))).filter((m) => m.value !== 0 || taken.has(m.block)));
+    const out = readersFirst(leaving.flatMap(([, made]) => made.blocks).filter((block) => !claimed.includes(block)), (r, b) => blocks.value(r, "in_a") === b || blocks.value(r, "in_b") === b);
     batch.push(...out.filter((block) => blocks.value(block, "on") !== 0 && !batch.some((m) => m.block === block && m.control === "on")).map((block) => ({ frame: g, block, control: "on", value: 0 })));
     batch.push(...out.map((block) => ({ frame: 2 * g, block, control: "present", value: 0 })));
     if (batch.length) {
@@ -829,6 +1066,8 @@ export class Sound {
     const half = HALVES[module.type];
     if (!made || !half || made.blocks.length !== half.chain.length) return;
     if (module.deck instanceof TrackDeck) module.deck.rate = deckRate(module);
+    if (module.type === "instrument") want(module, this);
+    if (module.type === "space") for (const place of placesOf(module)) this.push(place);
     const batch = half
       .values(module)
       .map(([k, control, value]) => ({ frame: 0, block: k === "out" ? 0 : made.blocks[k], control, value }))
@@ -949,11 +1188,19 @@ export class Sound {
    * @param {number} from
    */
   beatFrameAfter(grid, from) {
+    return this.engine.reading(0) ? this.beatFrame(Math.ceil(this.beatOfFrame(from) / grid - 1e-9) * grid) : Math.round(from);
+  }
+
+  /** The desk's place in beats at engine frame `frame`, by the clock's latest reading (0 before the first). @param {number} frame */
+  beatOfFrame(frame) {
     const out = this.engine.reading(0);
-    if (!out) return Math.round(from);
-    const per = (60 * this.ctx.sampleRate) / this.deskBpm;
-    const beat = out.position + (from - out.frame) / per;
-    return Math.ceil(out.frame + (Math.ceil(beat / grid - 1e-9) * grid - out.position) * per - 1e-6);
+    return out ? out.position + ((frame - out.frame) * this.deskBpm) / (60 * this.ctx.sampleRate) : 0;
+  }
+
+  /** The engine frame a beat of the desk falls on (the engine's own rule: the first frame at or after its time); now, before the clock's first reading. @param {number} beat */
+  beatFrame(beat) {
+    const out = this.engine.reading(0);
+    return out ? Math.ceil(out.frame + ((beat - out.position) * 60 * this.ctx.sampleRate) / this.deskBpm - 1e-6) : Math.round(this.now());
   }
 
   /**
@@ -1028,6 +1275,16 @@ export class Sound {
     if (block !== undefined) this.engine.send({ block, control: action, value });
   }
 
+  /**
+   * The engine's port of a live input's module (web-audio-kit's Engine.input takes it): its input block's number among the
+   * engine's input blocks; -1 while it has none.
+   * @param {Module} module
+   */
+  portOf(module) {
+    const block = this.made.get(module.id)?.blocks[0];
+    return block === undefined ? -1 : this.engine.layout.slice(0, block).filter((kind) => kind === "input").length;
+  }
+
   /** The built-in sounds, into new pads (sounds 1 to 16) or a new drum machine (its four rows), one after the other. @param {Module} module */
   #kit(module) {
     const count = module.type === "pads" ? PADS : DRUM_ROWS.length;
@@ -1084,19 +1341,22 @@ export class Sound {
   }
 
   /**
-   * A pad's hit: sound `n` of the pads, at once or on the desk's next snapped beat (the engine snaps it).
-   * Its light starts when it sounds.
+   * A pad's hit: sound `n` of the pads, at once or on the desk's next snapped beat (the engine snaps it); with Snap off
+   * and `at`, on that engine frame. Its light starts when it sounds.
    * @param {Module} module
    * @param {number} n
+   * @param {number} [at]
    */
-  hit(module, n) {
+  hit(module, n, at) {
     const block = this.made.get(module.id)?.blocks[0];
     if (block === undefined) return;
-    this.engine.send({ block, control: "hit", value: n });
     const snap = +module.controls.snap;
     const now = this.now();
-    const wait = snap > 0 ? Math.max(0, this.beatFrameAfter(snap, now) - now) : 0;
-    this.hits.set(`${module.id}|${n}`, this.ctx.currentTime + wait / this.ctx.sampleRate);
+    const frame = snap > 0 ? undefined : at;
+    this.engine.send({ block, control: "hit", value: n, ...(frame !== undefined && { frame }) });
+    const wait = Math.max(0, (snap > 0 ? this.beatFrameAfter(snap, now) : (frame ?? now)) - now);
+    const time = this.ctx.currentTime;
+    strike(this.hits, `${module.id}|${n}`, time + wait / this.ctx.sampleRate + (this.lateMs ?? 0) / 1000, time);
   }
 
   /**
@@ -1167,14 +1427,23 @@ export class Sound {
   }
 
   /**
-   * A synth note starts or is let go; a note is known by its frequency.
+   * A note of the synth or an instrument starts, as loud as `velocity` (0 to 1), or is let go; a note is known by its
+   * frequency.
    * @param {Module} module
    * @param {number} hz
    * @param {boolean} on
+   * @param {number} [velocity]
    */
-  note(module, hz, on) {
+  note(module, hz, on, velocity = 1) {
     const block = this.made.get(module.id)?.blocks[0];
-    if (block !== undefined) this.engine.send({ block, control: on ? "note_on" : "note_off", value: hz });
+    if (block !== undefined) this.engine.send(on ? [{ block, control: "velocity", value: velocity }, { block, control: "note_on", value: hz }] : [{ block, control: "note_off", value: hz }]);
+  }
+
+  /** How long a note started now waits for the desk's beat (its module's Snap), in seconds, as the page can tell; the engine lands it on the frame. @param {Module} module */
+  waits(module) {
+    const snap = module.type === "instrument" ? Number(module.controls.snap) : 0;
+    const now = this.now();
+    return snap > 0 ? Math.max(0, this.beatFrameAfter(snap, now + this.engine.glideFrames) - now) / this.ctx.sampleRate : 0;
   }
 
   /** The pitch of a key (69 is the A at 440 Hz) from pitch-math, through the engine's eng_note_hz. @param {number} key */
@@ -1305,7 +1574,8 @@ export class Sound {
     });
     const last = r?.at(-1);
     for (const band of BAND_NAMES) module.out[band] = last ? lightOfLevel(last[band]) : 0;
-    if (r && last && made.blocks.length === HALVES[module.type]?.chain.length) HALVES[module.type].read?.(module, r, seconds, this);
+    heardLight(module, this.lateMs, performance.now()); // on an output that is far too late (Bluetooth) the lights wait for its sound
+    if (r && (last || !r.length) && made.blocks.length === HALVES[module.type]?.chain.length) HALVES[module.type].read?.(module, r, seconds, this);
   }
 
   /**
@@ -1325,7 +1595,7 @@ export class Sound {
     await this.follow();
     const block = this.made.get(module.id)?.blocks[0];
     const deck = module.deck;
-    if (block === undefined || !(deck instanceof TrackDeck)) throw new Error(t("load.nodeck", { deck: module.spec.deck ?? "" }));
+    if (block === undefined || !(deck instanceof TrackDeck)) throw because(t("load.nodeck", { deck: module.spec.deck ?? "" }));
     if (deck.playing) {
       deck.playing = false;
       await this.settle();
@@ -1335,11 +1605,11 @@ export class Sound {
     let view;
     try {
       const [sent, drawn] = await Promise.all([this.engine.load(block, decoded, { chunkSamples: this.row.chunkSamples, window: this.row.loadWindow }), analysis || coming ? null : overview(this.wasm.module, decoded)]);
-      if (!sent.ok) throw new Error(t(sent.replaced ? "load.replaced" : "load.refused"));
+      if (!sent.ok) throw because(t(sent.replaced ? "load.replaced" : "load.refused"));
       view = drawn;
     } catch (/** @type {any} */ err) {
       if (deck.track === reading) deck.take(NO_TRACK); // a track loaded onto it meanwhile stays
-      throw ENGINE_WORDS[err.code] ? new Error(t(ENGINE_WORDS[err.code], { time: sayLength(err.values.seconds) })) : err;
+      throw ENGINE_WORDS[err.code] ? because(t(ENGINE_WORDS[err.code], { time: sayLength(err.values.seconds) })) : err;
     }
     const frames = decoded.channels[0].length;
     const seconds = frames / decoded.sampleRate;

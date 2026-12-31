@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The kinds of module that make or change sound in their own way (levels 6 and 7): pads, drum machine,
-// synth, looper and effects. Each is taught to the rig once, here; its element only shows it and sets its
+// The kinds of module that make or change sound in their own way (levels 6 and 7, and the live inputs of the free desk):
+// pads, drum machine, synth, looper, effects, microphone, outside input and tab input. Each is taught to the rig once, here; its element only shows it and sets its
 // controls. (Deck, EQ, filter, channel, crossfader and master are in rig.js. Recorder, visuals and
 // controller only watch, so they need no kind.) The pads, the drum machine and the synth have their
 // sound (sound.js; what each element may use is listed at each kind); the made-up signal still moves
@@ -12,9 +12,11 @@
 //           desk's tempo (rig.bpm), and engaged (On) starts off, so adding the unit changes nothing heard.
 
 import { BANDS, BAND_NAMES, axis, bandOf } from "@chethandvg/design-system/core.js";
-import { FX, LOOP_BARS, LOOP_LAYERS, NOTES } from "@chethandvg/web-audio-kit/table.js";
+import { CONTROLS, FX, LOOP_BARS, LOOP_LAYERS, NOTES } from "@chethandvg/web-audio-kit/table.js";
 import { Shots } from "./signal.js";
-import { bands, define, send } from "./rig.js";
+import { LINES, bands, define, inputsOf, send } from "./rig.js";
+import { PLACE, degreesOf, homeOf, placeName } from "./space.js";
+import { tabRule } from "./tabs.js";
 import { num, says, t } from "./text.js";
 import { sayBars, sayBpm } from "./units.js";
 
@@ -58,8 +60,8 @@ export const deckOfPad = (/** @type {number} */ index) => ["A", "B", "C", "D"][M
 // What an element may use on the pads' state, besides `controls`, `out` and `lit`:
 //   lights[n]     sound n's light, 0 to 1 (n = 16 · bank + pad): the sound's own level, fading as it fades
 //   sounds[n]     { name, f, mine }: its name, the hue of its light (0 to 1), and whether it is the person's own
-//   press(pad), lift(pad)   a pad of the bank shown, by mode: Samples plays its sound (on the next snapped beat,
-//                 or at once), Cues takes its deck to a cue point (sets it when empty), Loop roll repeats the
+//   press(pad, at), lift(pad)   a pad of the bank shown, by mode: Samples plays its sound (on the next snapped beat,
+//                 or at once; with Snap off and `at`, on that engine frame: a guest's hit, link/desk.js), Cues takes its deck to a cue point (sets it when empty), Loop roll repeats the
 //                 last part of a beat of its deck while held. Each returns what to say, or "".
 //   rolling(pad)  a loop roll of the pad's deck is held
 define("pads", {
@@ -70,17 +72,17 @@ define("pads", {
     module.sounds = [...PAD_SOUNDS.map((s) => ({ name: s.name, f: axis(s.hz), mine: false })), ...Array.from({ length: PADS }, () => ({ name: "", f: 0.5, mine: true }))];
     /** The deck module a pad of Cues or Loop roll works, if it is on the desk. @param {number} pad */
     const deckModule = (pad) => /** @type {any} */ ([...rig.modules.values()].find((m) => m.type === "deck" && m.spec.deck === deckOfPad(pad)));
-    module.press = (/** @type {number} */ pad) => {
+    module.press = (/** @type {number} */ pad, /** @type {number | undefined} */ at) => {
       if (!module.on) return "";
       const { mode, bank, snap } = module.controls;
       if (mode === "samples") {
         const n = +bank * PADS + pad;
-        if (rig.sound) rig.sound.hit(module, n);
+        if (rig.sound) rig.sound.hit(module, n, at);
         else if (n < PADS) module.shots.hit(n);
         return "";
       }
       const deck = deckModule(pad);
-      if (!deck) return t("pads.nodeck", { number: pad + 1 });
+      if (!deck || !rig.may(deck.id)) return t("pads.nodeck", { number: pad + 1 });
       if (mode === "cues") {
         const i = pad % 4;
         const set = deck.cues[i] == null;
@@ -198,31 +200,20 @@ export function envelopeAt(n, c) {
 //   notes         Map: key (0 to 23 of the keyboard) -> { hz, f, level, held, order }; with NOTES sounding, a new
 //                 key takes the place of the oldest let go, or of the oldest held when all are held (the engine's
 //                 rule, so that a key's light goes out when its note does)
-//   press(key, at), lift(key)   a key of the keyboard; `at` is the press's time (event.timeStamp), for the delay
+//   press(key, at, velocity), lift(key, only), silence()   a key of the keyboard (keyboard)
+//   keyAt(i), keyOf(note)   the key computer key i plays (KEY_CODES), and the key a MIDI keyboard's note plays
 //   delayMs       the time from the last press to its sound at the speaker, as the browser reports its output; null before
 //   delays        the same for the last presses (at most DELAYS_KEPT), newest last
 define("synth", {
   controls: { level: 0.8, wave: "saw", cutoff: 0.7, edge: 0.2, attack: 0.1, decay: 0.35, sustain: 0.6, release: 0.4, octave: 0 },
   setup(module, rig) {
-    module.notes = new Map();
     module.delayMs = null;
-    module.pressed = 0;
-    module.press = (/** @type {number} */ key, /** @type {number} */ at = performance.now()) => {
-      if (!module.on) return;
+    keyboard(module, rig, (key) => {
       const note = LOWEST_NOTE + key + 12 * module.controls.octave;
-      const hz = rig.sound ? rig.sound.noteHz(note) : hzOfNote(note);
-      if (module.notes.get(key)?.held) module.notes.delete(key); // the same key held twice (a finger and a computer key)
-      makeRoom(module.notes);
-      module.notes.set(key, { hz, f: axis(hz), level: 0, age: 0, held: true, order: (module.pressed += 1) });
-      module.pressedAt = at;
-      rig.sound?.note(module, hz, true);
-    };
-    module.lift = (/** @type {number} */ key) => {
-      const n = module.notes.get(key);
-      if (!n || !n.held) return;
-      Object.assign(n, { held: false, off: n.age });
-      rig.sound?.note(module, n.hz, false);
-    };
+      return rig.sound ? rig.sound.noteHz(note) : hzOfNote(note);
+    });
+    module.keyAt = (/** @type {number} */ i) => i;
+    module.keyOf = (/** @type {number} */ note) => note - LOWEST_NOTE - 12 * module.controls.octave;
   },
   process(module, _input, seconds) {
     const c = module.controls;
@@ -238,6 +229,49 @@ define("synth", {
     send(module, sum, () => (module.on ? c.level : 0));
   },
 });
+
+/**
+ * What every module played by notes has (the synth, the instrument): the notes that sound, by key, and
+ *   press(key, at, velocity)  a key goes down: its note, or null for a key that plays nothing now. `at` is the press's time
+ *                             (event.timeStamp), for the synth's delay; `velocity` 0 to 1 is how hard (a MIDI keyboard's; a
+ *                             finger's and a computer key's is 1)
+ *   lift(key, only)           it is let go; with `only`, just where the key still holds that very note
+ *   silence()                 every key held is let go
+ * @param {any} module @param {import("./rig.js").Rig} rig
+ * @param {(key: number) => number | null} hzOf What a key plays now, in Hz; null for nothing.
+ */
+export function keyboard(module, rig, hzOf) {
+  const notes = (module.notes = new Map());
+  let pressed = 0;
+  module.press = (/** @type {number} */ key, /** @type {number} */ at = performance.now(), velocity = 1) => {
+    const hz = module.on ? hzOf(key) : null;
+    if (hz === null) return null;
+    const had = notes.get(key);
+    if (had?.held) {
+      // the same key held twice (a finger and a computer key): the later note is the one that is held on, and the first is let go
+      // where the key sounds another pitch by now (the tuning follows the deck's tempo)
+      notes.delete(key);
+      if (had.hz !== hz) rig.sound?.note(module, had.hz, false);
+    }
+    makeRoom(notes);
+    const wait = rig.sound?.waits(module) ?? 0; // for the desk's beat (the instrument's Snap): its light waits with it
+    const n = { hz, f: axis(hz), level: 0, age: -wait, wait, held: true, velocity, order: (pressed += 1) };
+    notes.set(key, n);
+    module.pressedAt = at;
+    rig.sound?.note(module, hz, true, velocity);
+    return n;
+  };
+  module.lift = (/** @type {number} */ key, /** @type {unknown} */ only) => {
+    const n = notes.get(key);
+    if (!n?.held || (only && only !== n)) return;
+    // one let go before its beat sounds for as long as it was held (the engine's rule)
+    Object.assign(n, { held: false, off: n.age < 0 ? n.age + n.wait : n.age });
+    rig.sound?.note(module, n.hz, false);
+  };
+  module.silence = () => {
+    for (const [key, n] of notes) if (n.held) module.lift(key);
+  };
+}
 
 /**
  * With NOTES sounding (held, or let go and not yet silent: a note leaves the map once silent), the oldest let go
@@ -284,7 +318,7 @@ const LOOP_GRACE = 0.1;
  * @param {number} bars
  * @param {"waiting" | "recording" | "heard"} [state]
  */
-const layer = (bars, state = "waiting") => ({ state, columns: bars * 4 * LOOP_COLUMNS, low: new Float32Array(LOOP_MOST), mid: new Float32Array(LOOP_MOST), high: new Float32Array(LOOP_MOST), painted: -1, from: -1 });
+export const layer = (bars, state = "waiting") => ({ state, columns: bars * 4 * LOOP_COLUMNS, low: new Float32Array(LOOP_MOST), mid: new Float32Array(LOOP_MOST), high: new Float32Array(LOOP_MOST), painted: -1, from: -1 });
 
 /**
  * With sound, the looper's layers as the engine has them, from a reading of its block: `pos` is the first frame of the
@@ -355,13 +389,16 @@ function newTurn(module) {
 
 /**
  * The layer that records takes the sound heard now (`input`, per band, 0 to 1) at every column from the one it took
- * last to the one the loop is at (`at`, 0 to 1), so that a slow page leaves no gap in its picture.
+ * last to the one the loop is at (`at`, 0 to 1), so that a slow page leaves no gap in its picture. It also keeps the
+ * credits owed for what it records (`credits`: the recorded instruments among its inputs that sound).
  * @param {any} module
  * @param {{ low: number, mid: number, high: number }} input
+ * @param {any[]} [from] The modules it records.
  */
-export function paint(module, input) {
+export function paint(module, input, from = []) {
   const take = module.layers.find((/** @type {any} */ l) => l.state === "recording");
   if (!take) return;
+  for (const m of from) if (m?.on && m.sounds && m.info?.credit) (take.credits ??= new Set()).add(m.info.credit);
   const now = Math.min(take.columns - 1, Math.floor(module.at * take.columns));
   let i = take.painted < 0 || take.painted > now ? now : take.painted;
   for (;;) {
@@ -414,8 +451,10 @@ function loopAction(module, rig, action) {
   };
   const fading = t("looper.no.fading");
   if (action === "record" || action === "overdub") {
+    const held = tabRule(rig, "loop"); // another tab's sound is open: the looper takes nothing
+    if (held) return held;
     if (!module.on) return t("looper.no.off");
-    if (rig.makeDeck && !sound) return t("looper.no.sound");
+    if (rig.makeDeck && !sound && !rig.far) return t("looper.no.sound");
   }
   if (action === "record") {
     const bars = Number(module.controls.bars);
@@ -518,6 +557,15 @@ const FX_PAST = 4 * FX_COLUMNS; // four beats are remembered; the longest echo i
 export const FX_TIMES = FX.times;
 /** The three effects, in the engine's order (its `effect` control: 0, 1, 2). */
 export const FX_EFFECTS = ["echo", "reverb", "flanger"];
+/** What has fallen to this share of itself (60 dB) has rung out. */
+const RUNG_OUT = 1e-3;
+/**
+ * For how many beats at most an effects unit gives back a sound that has ended, until it is 60 dB down, at this Time and Amount: its
+ * first echo, and then the repeats, each Amount times FX.echoFeedback the one before, or the reverb's tail, whichever is longer. An effect that has just
+ * given its place to another rings out by its own Time and Amount, which were the same (mixing-core's FxUnit).
+ * @param {{ time: number, amount: number }} controls
+ */
+export const tailBeats = ({ time, amount }) => Number(time) * (1 + Math.max(FX.reverbTailPerBeat, Math.ceil(Math.log(RUNG_OUT) / Math.log(amount * FX.echoFeedback))));
 
 define("fx", {
   through: true, // switched off, the sound passes unchanged
@@ -571,3 +619,73 @@ define("fx", {
 define("visuals", { listens: true, controls: { preset: "rings", strength: 1, source: "master" } });
 // The recorder: its format is about the device's room, so it is kept on the device (device.js, keptFormat).
 define("recorder", { listens: true, controls: {} });
+
+// --- the live inputs (0.7, the free desk): the microphone, the outside input and the tab input ----------------------------------------
+
+/** The music's dip behind the voice, in dB, at a place of the microphone's slider (0 to 1): none at 0, the engine's own depth in the middle, twice it at the top. @param {number} v */
+export const dipDb = (v) => 2 * CONTROLS.depth.default * v || 0;
+/** How soon the music dips, in seconds: the engine's own time, then a soft and a slow one. */
+export const DIP_FALLS = Object.freeze([CONTROLS.fall.default, 0.2, 1]);
+/** Whether the voice goes out now: Talk is on, or its key is held. @param {any} module */
+export const talks = (module) => module.on && (module.controls.talk || module.holding);
+
+/** What both live inputs hold (the list below). @param {any} module */
+const liveInput = (module) => Object.assign(module, { live: { state: "closed", why: "", applied: null, name: "", delay: null }, voice: { lit: bands(), wide: bands(), wideIn: bands(), rms: 0, clip: false } });
+
+// What an element may use on the state of a live input, besides `controls`, `out`, `lit` and `wide`:
+//   live     what the page's inputs (inputs.js) say of it: state "closed", "opening" or "open"; why it closed or did not open,
+//            in words; and while it is open its device's name, what the browser applied, and its delay (device.js, inputDelay).
+//            It is of this visit alone: no setup holds it, and a module always comes closed
+//   voice    what comes in, before Talk or Hear and after Level, from the engine's readings: lit and wide (its light), rms,
+//            clip (over full scale)
+// The microphone (Level a gain control, 0.5 as it comes in; Talk; depth and fall, how far and how soon the music dips) also has
+//   holding, hold(on)   the voice goes out while its Hold to talk key is held
+//   dip      the gain the music has now behind the voice (1 at rest)
+// Talk and Hear are the moment's: both are off when an input opens, and no setup keeps them (free.js, DEVICE_CONTROLS).
+define("mic", {
+  through: true, // switched off, the music passes unchanged and the voice does not go out
+  controls: { level: 0.5, talk: false, depth: 0.5, fall: String(DIP_FALLS[0]) },
+  setup(module, rig) {
+    liveInput(module);
+    module.holding = false;
+    module.dip = 1;
+    module.hold = (/** @type {boolean} */ on) => {
+      if (module.holding === on) return;
+      module.holding = on;
+      rig.sound?.push(module);
+    };
+  },
+  // (on the demo desk no input opens: the music passes)
+  process: (module, input) => send(module, input),
+});
+// An outside input, and another tab's sound: two kinds with one state and one sound half.
+for (const type of LINES) define(type, { controls: { level: 0.5, hear: false }, setup: liveInput, process: (module) => send(module, bands()) });
+
+// --- the Space module (0.8, the free desk): sounds at a place, 3D sound -------------------------------------------------
+
+// One module places several sounds: they share one field, one picture and one choice of what the desk is heard on. Its spec's
+// `in` lists the sounds it places (free.js, placeSound): the end of a deck's or an outside input's strip, a player, the looper.
+// It only listens to them on the desk: each goes on to where it went, under its own fader before its place and under the
+// crossfader, the effects and the master after it; the engine's block that places it stands on that way (sound.js, "place").
+// What an element may use on its state, besides `on`, `out`, `lit` and `inputs`:
+//   controls.ears      what the desk is heard on: "speakers" or "phones" (this device's own, never a desk's: DEVICE_CONTROLS)
+//   controls.turn      turns every place round the listener (0.5: not turned; space.js, degreesOf)
+//   controls[placeName(id)]   the place of the sound `id`: six shares (space.js); a new list each time one is set
+//   now                where each sound is now by its control's name: metres to the right and to the front, from the engine's
+//                      readings (its movement and Turn in them); with no engine, where it stands
+define("space", {
+  listens: true,
+  controls: { ears: "speakers", turn: 0.5 },
+  own: (spec) => Object.fromEntries(inputsOf(spec).map((id) => [placeName(id), [...PLACE]])),
+  setup(module, rig) {
+    module.controls.ears = rig.ears;
+    /** @type {Map<string, readonly number[]>} */
+    module.now = new Map();
+    /** @type {Map<string, { at: number, value: number[] }[]>} the places whose sound is not heard yet, on an output that is far behind (sound.js) */
+    module.past = new Map();
+  },
+  process(module, input) {
+    send(module, input);
+    for (const id of module.inputs) module.now.set(placeName(id), homeOf(module.controls[placeName(id)], degreesOf(module.controls.turn)));
+  },
+});

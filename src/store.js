@@ -50,46 +50,68 @@ export class Store {
   }
 
   /**
-   * Runs one request on one store.
+   * Runs one request on one store: whether it was done, and what it gave. Never throws.
    * @template T
    * @param {(typeof STORES)[number]} store
    * @param {IDBTransactionMode} mode
    * @param {(s: IDBObjectStore) => IDBRequest<T> | void} act
-   * @returns {Promise<T | undefined>}
+   * @returns {Promise<{ ok: boolean, value?: T }>}
    */
   async #run(store, mode, act) {
     const db = await this.open();
-    if (!db) return undefined;
+    if (!db) return { ok: false };
     return new Promise((resolve) => {
       try {
         const tx = db.transaction(store, mode);
         const req = act(tx.objectStore(store));
-        tx.oncomplete = () => resolve(req ? req.result : undefined);
-        tx.onerror = tx.onabort = () => resolve(undefined);
+        tx.oncomplete = () => resolve({ ok: true, value: req ? req.result : undefined });
+        tx.onerror = tx.onabort = () => resolve({ ok: false });
       } catch {
-        resolve(undefined); // a value that cannot be stored (a handle in a browser that cannot keep one)
+        resolve({ ok: false }); // a value that cannot be stored (a handle in a browser that cannot keep one)
       }
     });
   }
 
-  /** @param {(typeof STORES)[number]} store @param {string} key */
-  get(store, key) {
+  /**
+   * What a store keeps under a key, and whether it could be read at all: `ok` false (no database, a read that failed) says
+   * nothing of what is kept, while `ok` with no value says that nothing is. Whoever acts on what is gone asks this way.
+   * @param {(typeof STORES)[number]} store @param {string} key
+   * @returns {Promise<{ ok: boolean, value?: any }>}
+   */
+  read(store, key) {
     return this.#run(store, "readonly", (s) => s.get(key));
+  }
+
+  /** What a store keeps under a key; undefined for nothing, or where it could not be read. @param {(typeof STORES)[number]} store @param {string} key */
+  async get(store, key) {
+    return (await this.read(store, key)).value;
   }
 
   /** Every value of a store. @param {(typeof STORES)[number]} store */
   async all(store) {
-    return /** @type {any[]} */ ((await this.#run(store, "readonly", (s) => s.getAll())) ?? []);
+    return /** @type {any[]} */ ((await this.#run(store, "readonly", (s) => s.getAll())).value ?? []);
   }
 
   /** Every key of a store, without reading its values. @param {(typeof STORES)[number]} store */
   async keys(store) {
-    return /** @type {string[]} */ ((await this.#run(store, "readonly", (s) => s.getAllKeys())) ?? []);
+    return /** @type {string[]} */ ((await this.#run(store, "readonly", (s) => s.getAllKeys())).value ?? []);
   }
 
   /** @param {(typeof STORES)[number]} store @param {string} key @param {any} value */
   put(store, key, value) {
     return this.#run(store, "readwrite", (s) => s.put(value, key));
+  }
+
+  /**
+   * Changes what is kept under a key: `change` gets what is there now and gives what is to be. One transaction, so a page of the app
+   * that is open beside this one loses nothing it kept there meanwhile.
+   * @param {(typeof STORES)[number]} store @param {string} key @param {(kept: any) => any} change @returns {Promise<{ ok: boolean }>}
+   */
+  update(store, key, change) {
+    return this.#run(store, "readwrite", (s) => {
+      const asked = s.get(key);
+      asked.onsuccess = () => s.put(change(asked.result), key);
+    });
   }
 
   /** Several values in one transaction. @param {(typeof STORES)[number]} store @param {[string, any][]} entries [key, value] */

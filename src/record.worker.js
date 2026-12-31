@@ -7,6 +7,7 @@
 // made by signal-core's writer inside the engine's WebAssembly (eng_wav16), on an instance of its own here.
 // The small file (the browser's own recorder, on the page) arrives as pieces and is added to its file.
 // Messages from the page:
+//   folder { name }             the folder of its takes (room.js, FOLDERS), before anything else
 //   probe                       what this worker can do (device-worker.js, workerStore)
 //   open { name, format, sampleRate, pieceFrames, seed, headerSeconds, marginBytes, module? }   a new take's file
 //   take { port }               the tap's port: samples from now on
@@ -18,12 +19,13 @@
 // Replies: opened, progress { frames, bytes, room } once a second, stopped { reason, frames, bytes, error },
 // closed { frames, bytes, gaps, doubles, grown, firstFrame, reason, lastPieceFrames }, meta-done, recovered, error { words }.
 import { workerStore } from "./device-worker.js";
-import { FOLDERS, privateFolder, roomLeft } from "./room.js";
+import { privateFolder, roomLeft } from "./room.js";
 import { SIDECAR_ROOM, TakeWriter, bytesPerSecond, recover, wav16Of } from "./take.js";
 
+let folderName = "";
 /** @type {FileSystemDirectoryHandle | null} */
 let folder = null;
-const takes = async () => (folder ??= await privateFolder(FOLDERS.takes));
+const takes = async () => (folder ??= await privateFolder(folderName));
 
 /**
  * A file of the private storage as a take's file (take.js, TakeFile), through a handle that writes at a place.
@@ -94,6 +96,9 @@ function end() {
 /** @param {any} m */
 async function handle(m) {
   switch (m.type) {
+    case "folder":
+      folderName = m.name;
+      return;
     case "probe":
       return postMessage({ type: "probe", ...workerStore() });
     case "open": {

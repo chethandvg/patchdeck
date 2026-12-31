@@ -576,12 +576,14 @@ export class Tracks extends EventTarget {
 
   /**
    * A track's record as it is kept now: another page of the app may have removed it, or freed or kept its copy, since this
-   * page read it. Where nothing is kept on this device (no database), this page's own record is the only one.
+   * page read it. Where nothing is kept on this device (no database), or the store could not be read this time, this page's
+   * own record is the only one there is: a read that failed says nothing of the track, so it never takes it off the list.
    * @param {string} id
    * @returns {Promise<Entry | undefined>}
    */
   async #now(id) {
-    return (await this.store.open()) ? /** @type {Entry | undefined} */ (await this.store.get("tracks", id)) : this.list.get(id);
+    const { ok, value } = await this.store.read("tracks", id);
+    return ok ? /** @type {Entry | undefined} */ (value) : this.list.get(id);
   }
 
   /**

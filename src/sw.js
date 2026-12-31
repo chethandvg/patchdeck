@@ -4,8 +4,9 @@
 // The one service worker: it keeps the app's own files on the device (the pages, the modules, the sound engine and the
 // analysis with their WebAssembly, the fonts), so that Patchdeck opens and plays without a network after the first
 // visit. Music is never in this cache: the Library keeps its copies as files in the origin's private storage
-// (room.js, library/), and a track without a copy is read from the device's own file. The build (vite.config.js)
-// writes the version and the list of files in.
+// (room.js, library/), and a track without a copy is read from the device's own file. The recorded instruments' packs are
+// not in it either: the page keeps each one a person chose (instruments.js, PACK_CACHE, a cache no version deletes). The
+// build (vite.config.js) writes the version and the list of files in.
 //
 // A new version waits: it takes over only when every Patchdeck page has closed, or when the person taps Update
 // (main.js sends "update", and never while music plays). The files of the version that was in use before it are kept

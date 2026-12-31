@@ -39,10 +39,10 @@ import { KEY_CONFIDENCE_MIN, MOST_READINGS } from "../analysis.js";
 import { CUE_POINTS, LOOP_BEATS, MATCH_MAX_BOOST_DB, NUDGE_TAP_MS, beatOf, formOf, matchOf, matchSaid } from "../rig.js";
 import { att, esc, html, list, num, says, t } from "../text.js";
 import { bpmNumber, sayBpm, sayKey, sayLoopBeats as beats } from "../units.js";
+import { holdKey } from "./hold.js";
 import "./deck.css";
 
 const NUDGES = /** @type {const} */ ({ slower: -1, faster: 1 });
-const HOLD_KEYS = new Set([" ", "Enter"]);
 /** A Tempo reading is taken once the choice rests this long: arrow keys pass readings on their way, and each would move a playing synced deck. */
 const READING_REST_MS = 400;
 const key = (name, label, more = "") => `<dj-button name="${name}" label="${esc(label)}" ${more}></dj-button>`;
@@ -247,14 +247,7 @@ class DjDeck extends DjModule {
           this.nudging = "";
           state.nudge(0);
         };
-        k.addEventListener("pointerdown", (e) => {
-          k.button.setPointerCapture?.(e.pointerId);
-          start();
-        });
-        for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) k.addEventListener(type, stop);
-        k.addEventListener("keydown", (e) => HOLD_KEYS.has(e.key) && !e.repeat && start());
-        k.addEventListener("keyup", (e) => HOLD_KEYS.has(e.key) && stop());
-        k.addEventListener("focusout", stop);
+        holdKey(k, start, stop);
       }
     }
     if (p.cues) {
@@ -380,10 +373,10 @@ class DjDeck extends DjModule {
     if (!p.match) return;
     const now = matchOf(state);
     const was = this.matched;
+    if (p.match.pressed !== now.on) p.match.pressed = now.on; // the control decides, as for Sync and Keep key: a press may not have turned it
     if (was && was.on === now.on && was.db === now.db && was.held === now.held && was.why === now.why) return;
     this.matched = now;
     const line = matchSaid(now);
-    p.match.pressed = now.on;
     p.match.button.setAttribute("aria-disabled", String(!now.on && !!now.why));
     p.matchSay.firstElementChild.textContent = line;
     if (was?.on && was.why && now.on && !now.why) announce(says(this.label, line));

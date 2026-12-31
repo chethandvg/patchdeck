@@ -35,6 +35,8 @@ export function setRamp(name: string): void;
 export function shade(f: number, level: number): string;
 /** A role token as a colour for canvas. */
 export function tone(name: string): string;
+/** Sets the level of one lit element (class "dj-lit"), only when it changed. */
+export function lit(node: Element, level: number): void;
 /** One slot of a waveform: three nested pipes from `base` (both ways when `mirror`); `k` 0 an outline, above 0 lit by its bands, `on` how much light is there; `pipe` false: never an outline. */
 export function slot(ctx: CanvasRenderingContext2D, x: number, base: number, w: number, unit: number, lo: number, mi: number, hi: number, mirror: boolean, k?: number, on?: number, pipe?: boolean): void;
 /** A ring of `n` slots round (R, R), slot j at j / n of a turn from the top (anticlockwise), lit by bands(j) as `slot` draws it with k(j). */
@@ -47,14 +49,6 @@ export function themeSeeds(): Record<string, string>;
 export function setSeeds(seeds: Record<string, string> | null): void;
 /** The seeds setSeeds set, or null while a named theme is worn. */
 export function ownSeeds(): Record<string, string> | null;
-/** Seeds put on an element (the page's root by default) over its named theme, as setSeeds does it, keeping none; null takes them away. */
-export function wearSeeds(seeds: Record<string, string> | null, scope?: HTMLElement): void;
-/** Every pair the brief promises, in the theme and ramp a document (the page by default) wears now. */
-export function themeContrast(doc?: Document): { pair: string; a: string; b: string; f?: number; ratio: number; need: number }[];
-/** How strong and how red the light is there: the most a full light's lightness lies from an unlit lamp's, and the largest red share (on linear values) on the screen. */
-export function themeLight(doc?: Document): { span: number; red: number };
-/** The WCAG contrast ratio of two CSS colours. */
-export function contrast(a: string, b: string): number;
 /** A CSS colour as the sRGB a screen shows: [r, g, b] from 0 to 255. */
 export function rgb(color: string): number[];
 /** The relative luminance (WCAG) of an sRGB colour [r, g, b] from 0 to 255. */

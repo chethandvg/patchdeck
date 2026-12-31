@@ -1,0 +1,76 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+   SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
+/* The guest's page (guest.js): its head, the form that asks to join, the QR codes, the modules handed over, and the panels for
+   what plays, the requests and the recordings. One column on a phone; side by side where each gets its width. Its plain keys,
+   fields and the camera's picture are Save and share's. Every colour, size and time is a token of the kit. */
+@layer guest {
+  /* the page is the guest's, whatever form the desk's box would give it: no track list beside the desk, and it scrolls */
+  .pd[data-form] .pd-main:has(> pd-guest) { display: block; }
+  .pd[data-form]:has(pd-guest) { block-size: auto; grid-template-rows: auto auto; }
+  .pd[data-form]:has(pd-guest) .pd-desk { block-size: auto; }
+  /* the app's header stands at the foot (guest.js, openGuest): its settings open in it, not over what is under it */
+  .pd[data-form]:has(pd-guest) .pd-set { position: static; padding: 6px 0 4px; background: none; box-shadow: none; }
+  .pd[data-form]:has(pd-guest) .pd-top { flex-wrap: wrap; }
+
+  pd-guest { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-inline-size: 0; container: gu / inline-size; }
+  :is(.gu-head, .gu-ask, .gu-codes, .gu-panel) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-content: start; min-inline-size: 0; padding: var(--dj-pad); }
+  :is(.gu-head, .gu-ask, .gu-codes, .gu-panel) p { margin: 0; max-inline-size: 64ch; overflow-wrap: anywhere; }
+  .gu-event { margin: 0; font-family: var(--dj-font-display); font-size: var(--dj-t-4); font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; }
+  .gu-event:focus { outline: none; } /* it takes the focus only from code, as a place to read on from */
+  .gu-of { font-family: var(--dj-font-num); font-size: var(--dj-t-1); color: var(--dj-ink-2); }
+  .gu-may { font-size: var(--dj-t-2); font-weight: 700; }
+  .gu-say:empty { display: none; }
+  /* a move that was not taken: a bar and a weight, not a colour */
+  .gu-no { padding-inline-start: 10px; border-inline-start: var(--dj-stroke-2) solid var(--dj-ink); font-weight: 700; }
+  .gu-note { font-family: var(--dj-font-num); font-size: var(--dj-t-1); line-height: 1.5; color: var(--dj-ink-2); }
+  .gu-title { margin: 0; font-family: var(--dj-font-display); font-size: var(--dj-t-2); font-weight: 800; }
+  .gu-delay { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+  .gu-ask .gu-title { padding-block-start: 8px; }
+  pd-guest .pd-lib-field input { inline-size: min(22rem, 100%); }
+  pd-guest input:focus-visible { outline: var(--dj-stroke-2) solid var(--dj-focus); outline-offset: 2px; box-shadow: 0 0 0 calc(var(--dj-stroke-2) * 2 + 2px) var(--dj-focus-2); }
+  .gu-codes canvas { inline-size: min(100%, 340px, calc(var(--pd-vh) - 160px)); aspect-ratio: 1; image-rendering: pixelated; border-radius: var(--dj-r-1); }
+  pd-guest .pd-key[aria-pressed="true"] { border-color: var(--dj-ink); background: var(--dj-well); box-shadow: inset 0 0 0 var(--dj-stroke-2) var(--dj-ink); }
+
+  /* the modules handed over: each as wide as its keys want, a deck's strip parts beside one another */
+  .gu-mine { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 18px; align-items: start; min-inline-size: 0; }
+  @container gu (min-width: 640px) {
+    .gu-mine > :is(dj-deck, dj-pads, dj-drums, dj-synth, dj-instrument, dj-looper, dj-visuals) { grid-column: 1 / -1; }
+  }
+  /* a tablet: a deck with parts of its strip beside it */
+  @container gu (min-width: 720px) and (max-width: 999.98px) {
+    .gu-mine:has(> dj-deck):has(> :is(dj-eq, dj-filter, dj-channel)) { grid-template-columns: minmax(0, 1fr) 260px; grid-auto-flow: dense; }
+    .gu-mine:has(> :is(dj-eq, dj-filter, dj-channel)) > dj-deck { grid-column: 1; grid-row: span 3; }
+    .gu-mine:has(> dj-deck) > :is(dj-eq, dj-filter, dj-channel) { grid-column: 2; }
+  }
+  @container gu (min-width: 1000px) {
+    .gu-mine > :is(dj-deck, dj-pads, dj-synth, dj-instrument, dj-looper, dj-visuals) { grid-column: span 2; }
+  }
+  .gu-mine .dj-port { display: none; } /* no cable comes to a module that stands by itself */
+  .gu-stage:not(:has(> :not([hidden]))) { display: none; } /* a listener has no module: no gap for one */
+  /* what belongs to the host's own device: a sound of one's own on a pad is read from its files, the headphones are its own,
+     and the synth's line measures this device's own sound */
+  pd-guest dj-pads :is([name="own"], [name="into"]), pd-guest dj-master .ms-phones, pd-guest dj-synth .sy-delay { display: none; }
+  /* a guest is told the bands' light, not the level in decibels, nor a clip: a meter shows neither */
+  pd-guest dj-meter :is(.dj-clip, .dj-c-value) { visibility: hidden; }
+
+  .gu-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 18px; align-items: start; }
+  .gu-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+  .gu-list:empty { display: none; }
+  .gu-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-inline-size: 0; padding-block: 8px; border-block-end: var(--dj-stroke) solid var(--dj-line); }
+  .gu-list b { min-inline-size: 0; overflow-wrap: anywhere; }
+  .gu-list small { font-family: var(--dj-font-num); font-size: var(--dj-t-1); color: var(--dj-ink-2); }
+  .gu-list progress { flex: 1 1 100%; inline-size: 100%; accent-color: var(--dj-ink); }
+  .gu-wished { display: grid; flex: 1 1 140px; min-inline-size: 0; }
+  .gu-votes { display: flex; align-items: center; gap: 8px; }
+  .gu-votes .pd-key { padding: 0; }
+  .gu-count { min-inline-size: 5ch; text-align: center; font-family: var(--dj-font-num); font-size: var(--dj-t-1); }
+  .gu-list [data-played] :is(b, small) { color: var(--dj-ink-2); font-weight: 500; }
+  .gu-wish { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+  .gu-wish .pd-lib-field { flex: 1 1 180px; }
+  .gu-wish .pd-lib-field input { inline-size: 100%; }
+  .gu-hear { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: 14px; }
+  .gu-hear dj-meter { block-size: 132px; }
+  .gu-hear-keys { display: grid; gap: 12px; min-inline-size: 0; }
+  .gu-parts { display: grid; gap: 18px; }
+  .gu-parts:empty { display: none; }
+}

@@ -47,6 +47,8 @@ import { num, t } from "./text.js";
  * @property {Bands} wide What a wide light (a cable) shows.
  * @property {Bands} wideIn The first of its two stages.
  * @property {number} level
+ * @property {number} [most] The master's: the highest place its Level and Phones may take here (Rig.most).
+ * @property {number} [aside] The master's: how much of that, as a gain, what sounds beside the desk has now (Rig.beside).
  * @property {any} [deck]
  * @property {{ from: number, to: number, on: boolean, beats: number | null } | null} [loop] A deck's loop (seconds into its track).
  * @property {(number | null)[]} [cues] A deck's cue points (seconds into its track).
@@ -54,6 +56,7 @@ import { num, t } from "./text.js";
  * @property {() => (number | null)[] | null} [twinCues] The cue points of another deck with the same track, or null.
  * @typedef {object} KindRules
  * @property {Record<string, any>} controls
+ * @property {(spec: Spec) => Record<string, any>} [own]
  * @property {(module: any, rig: Rig) => void} [setup]
  * @property {(module: any, input: Bands, seconds: number, rig: Rig) => void} [process]
  * @property {(module: any) => boolean} [respec] A module that stays through a load has taken its new spec: it leaves
@@ -69,12 +72,14 @@ import { num, t } from "./text.js";
  * @property {(module: Module) => Promise<string>} sync Sync on: resolves with what the deck says ("Sync on"; says() puts its name before it).
  * @property {() => number} now The engine frame now, as the page can tell.
  * @property {{ sampleRate: number }} ctx The audio context.
- * @property {(module: Module, n: number) => void} hit Pads: sound `n`, at once or on the desk's next snapped beat.
+ * @property {(module: Module, n: number, at?: number) => void} hit Pads: sound `n`, at once (or on engine frame `at`) with Snap off, else on the desk's next snapped beat.
  * @property {(deck: any, i: number, snap: number) => string} cueJump Pads in Cues mode: a deck's cue point, set or jumped to.
  * @property {(deck: any, beats: number, pads: Module) => string} roll Pads in Loop roll mode: a deck repeats `beats` while a pad of `pads` is held; what to say.
  * @property {(deck: any) => void} unroll The roll's pad is let go.
  * @property {Map<string, unknown>} rolls The loop rolls held, by deck.
- * @property {(module: Module, hz: number, on: boolean) => void} note A synth note at `hz` starts or is let go.
+ * @property {(module: Module, hz: number, on: boolean, velocity?: number) => void} note A note at `hz` of the synth or an instrument starts, or is let go.
+ * @property {(module: Module) => number} waits How long a note started now waits for the desk's beat, in seconds.
+ * @property {() => string} leadName The letter of the deck the desk's clock follows, or "".
  * @property {(key: number) => number} noteHz A key's pitch in Hz (pitch-math).
  */
 
@@ -97,6 +102,8 @@ export function send(module, input, gain = () => 1) {
 /**
  * Teaches the rig a kind of module.
  *   controls  the starting value of each control (0 to 1, or a switch, or a name)
+ *   own       for a kind whose controls follow from its spec too: the starting values of those (the Space module: the place of
+ *             each sound it takes). controlsOf gives both
  *   setup     called once for a new module: setup(module, rig)
  *   process   the made-up signal, called once a frame: process(module, input, seconds, rig); it writes
  *             module.out. `input` is the sum of what the modules named in `in` send. A module that is
@@ -109,14 +116,16 @@ export function send(module, input, gain = () => 1) {
  * @param {string} type
  *   respec    called when a module stays through a load and has taken its new spec: respec(module); it leaves
  *             what the new spec has no keys for (a deck below form 5 leaves its loop) and returns true if it did
- * @param {{ controls?: Record<string, any>, setup?: KindRules["setup"], process?: KindRules["process"], respec?: KindRules["respec"], through?: boolean, listens?: boolean }} rules
+ * @param {{ controls?: Record<string, any>, own?: KindRules["own"], setup?: KindRules["setup"], process?: KindRules["process"], respec?: KindRules["respec"], through?: boolean, listens?: boolean }} rules
  */
-export function define(type, { controls = {}, setup, process, respec, through = false, listens = false }) {
-  KINDS.set(type, { controls, setup, process, respec, through, listens });
+export function define(type, { controls = {}, own, setup, process, respec, through = false, listens = false }) {
+  KINDS.set(type, { controls, own, setup, process, respec, through, listens });
 }
 
 /** The rules of a kind (undefined for a kind nobody has defined). @param {string} type */
 export const kindOf = (type) => KINDS.get(type);
+/** Every control a module of this spec has, each at its starting value: its kind's, and those that follow from its spec. @param {Spec} spec @returns {Record<string, any>} */
+export const controlsOf = (spec) => ({ ...KINDS.get(spec.type)?.controls, ...KINDS.get(spec.type)?.own?.(spec) });
 
 export class Rig extends EventTarget {
   /** @type {Map<string, Module>} */
@@ -128,12 +137,40 @@ export class Rig extends EventTarget {
   sound = null;
   /** The most decks that keep their key at once on this device (the settings table's keepKeyDecks; the page sets it). */
   keepKeyDecks = Infinity;
+  /**
+   * @type {Record<string, number> | null} The engine's limits on this device (device.js, engineLimits), for an edit a module offers
+   *   itself (which sounds the Space places); the page sets them. Null on a guest's rig: the desk's edits are its host's.
+   */
+  limits = null;
+  /** @type {string} What this device is heard on, for the Space module ("speakers" or "phones"): the page keeps the person's choice. */
+  ears = "speakers";
   /** @type {{ name?: string, modules: Spec[] } | undefined} */
   setup;
   /** @type {string[]} The headphone routes this device offers (device.js, routesHere); the page sets them. */
   routes = ["master", "split"];
   /** @type {any} The page's recorder (recorder.js): the recorder module shows and works it; the page sets it. */
   recorder = null;
+  /** @type {import("./play-keys.js").PlayKeys | null} The computer's keys and a MIDI keyboard (play-keys.js); the page sets it. */
+  keys = null;
+  /** @type {import("./instruments.js").Packs | null} The recorded instruments' packs (instruments.js); the page sets it. */
+  packs = null;
+  /** @type {((module: Module, seconds: number) => void) | null} On a guest's page: writes the module's `out` as the host tells it (link/far-rig.js). */
+  far = null;
+  /** The master's highest level on this device (`most`), as a place of its Level fader. */
+  #most = 1;
+  /** What sounds beside the desk under a highest level now, each with the gain it has (beside). @type {Map<string, number>} */
+  #beside = new Map();
+
+  /** The person works another desk (a lesson's practice desk stands over this one): the keys and controllers of this page do nothing here meanwhile. */
+  away = false;
+  /**
+   * The visitor mode is on (visitor-mode.js): the modules its visitors may work; null while the desk is in its owner's hands. While it
+   * is on nothing opens the microphone (own-take.js), and no mark or reading of a track is kept (analysis.js, keepMarks).
+   * @type {readonly string[] | null}
+   */
+  visitors = null;
+  /** @type {ReturnType<typeof import("./scales.js").leadKey> | null} On a guest's own rig (link/mirror.js): the key the host's leading deck sounds in. Null on a desk of one's own. */
+  hosted = null;
 
   /**
    * @param {{ name?: string, modules: Spec[] }} [setup]
@@ -156,9 +193,9 @@ export class Rig extends EventTarget {
    * A playing deck that stays but would be heard only because the modules that silenced it leave (its
    * channel at Level 0 or switched off, or its EQ with all three cuts on, going down to a level without
    * the strips) is paused first, with the engine's usual fade: the listeners never hear a track the DJ kept
-   * out of the mix (DESIGN.md section 11). A module that stays leaves what its new spec has no keys for (its
+   * out of the mix (DESIGN.md section 11); an outside input in that place is no longer heard (its Hear goes off). A module that stays leaves what its new spec has no keys for (its
    * kind's respec): a deck that goes below form 5 leaves its loop, and the music plays on from where it is.
-   * Returns the ids of the decks it paused (`paused`) and of the modules that left something (`left`); the
+   * Returns the ids of the decks it paused and the outside inputs it took out (`paused`), and of the modules that left something (`left`); the
    * "change" event carries both. With `take` (a kept desk loaded again: the person's own values win), a module that
    * stays takes the power and the controls its spec has, as a new one does, and the engine glides to them; a deck its
    * strip would then let be heard is paused as above.
@@ -167,7 +204,11 @@ export class Rig extends EventTarget {
    * @returns {{ paused: string[], left: string[] }}
    */
   load(setup, { take = false } = {}) {
-    const paused = silencedDecks(this, setup, take).map((m) => ((m.deck.playing = false), m.id));
+    const paused = silencedDecks(this, setup, take).map((m) => {
+      if (LINES.has(m.type)) this.set(m.id, "hear", false);
+      else m.deck.playing = false;
+      return m.id;
+    });
     /** @type {string[]} */
     const left = [];
     const before = this.modules;
@@ -178,8 +219,16 @@ export class Rig extends EventTarget {
       const kept = before.get(spec.id);
       const module = kept?.type === spec.type ? kept : this.#make(spec);
       Object.assign(module, { spec, inputs: /** @type {string[]} */ ([]).concat(spec.in ?? []) });
-      if (take && module === kept) Object.assign(module, { on: spec.on ?? module.on, controls: { ...module.controls, ...structuredClone(spec.controls ?? {}) } });
+      if (take && module === kept) {
+        const { controls, own } = KINDS.get(spec.type) ?? {};
+        // the controls it has for a sound of its own (the places of the Space) are of the desk that goes, and leave with it
+        const stay = own ? Object.fromEntries(Object.entries(module.controls).filter(([name]) => controls && name in controls)) : module.controls;
+        Object.assign(module, { on: spec.on ?? module.on, controls: { ...stay, ...structuredClone(spec.controls ?? {}) } });
+      }
+      // a control its new spec brings (a sound the Space places from now on) starts at its default
+      if (module === kept && KINDS.get(spec.type)?.own) module.controls = { ...controlsOf(spec), ...module.controls };
       if (module === kept && KINDS.get(spec.type)?.respec?.(module)) left.push(spec.id);
+      if (FIXED.has(spec.type)) Object.assign(module, { most: this.#most, aside: this.#aside, controls: Object.fromEntries(Object.entries(module.controls).map(([k, v]) => [k, underMost(module, k, v, this.#most)])) });
       this.modules.set(spec.id, module);
     }
     this.changed("load", undefined, { paused, left });
@@ -198,7 +247,7 @@ export class Rig extends EventTarget {
       fixed: FIXED.has(spec.type), // the desk's one master: it cannot be removed
       still: STILL.has(spec.type), // it stands where its kind puts it: no grip, no move keys
       on: spec.on ?? true,
-      controls: { ...structuredClone(kind?.controls ?? {}), ...spec.controls },
+      controls: { ...structuredClone(controlsOf(spec)), ...spec.controls },
       inputs: /** @type {string[]} */ ([]).concat(spec.in ?? []),
       out: bands(),
       lit: bands(),
@@ -224,6 +273,11 @@ export class Rig extends EventTarget {
   /** @param {string} id */
   get(id) {
     return this.modules.get(id);
+  }
+
+  /** Whether a hand at this device may work module `id`: asked by whoever works one from beside it (the pads in Cues and Loop roll, the computer's keys, the Library's Load). @param {string} id */
+  may(id) {
+    return this.visitors?.includes(id) ?? true;
   }
 
   /** The setup the rig holds now: every edit of the desk is a new setup, loaded (free.js makes them). */
@@ -260,9 +314,55 @@ export class Rig extends EventTarget {
    */
   set(id, control, value) {
     const module = this.get(id);
-    if (!module || module.controls[control] === value) return;
+    if (!module) return;
+    value = underMost(module, control, value, this.#most);
+    if (module.controls[control] === value) return;
     module.controls[control] = value;
     this.dispatchEvent(new CustomEvent("set", { detail: { id, control, value } }));
+  }
+
+  /**
+   * The highest place the master's Level and Phones may take here (1: no limit), which level-limit.js keeps behind a code. It is
+   * held where every hand and every desk goes through: `set`, and a load. The Limiter then stays on, and the engine's limiters
+   * keep to it too (sound.js), so no other control on the desk can make it louder.
+   */
+  get most() {
+    return this.#most;
+  }
+  set most(most) {
+    this.#most = most;
+    for (const m of this.modules.values()) {
+      if (!FIXED.has(m.type)) continue;
+      Object.assign(m, { most, aside: this.#aside });
+      for (const [control, value] of Object.entries(m.controls)) this.set(m.id, control, value);
+      this.sound?.push(m);
+    }
+  }
+
+  /** What all that sounds beside the desk has of the highest level together, as a gain. */
+  get #aside() {
+    return this.#most < 1 ? [...this.#beside.values()].reduce((a, b) => a + b, 0) : 0;
+  }
+
+  /**
+   * How loud a sound beside the desk's own engine may be on this device (a pad's take as it is heard: own-take.js; this device among
+   * the phones that play along: event/speakers.js), where it would be as loud as `gain`. With no highest level that is `gain`. Under
+   * one it is at most half of what is left of it, and while it sounds (`on`) the desk's limiters keep to the rest, so that both
+   * together stay under it. Asked again it takes the place of what it had; with `on` false the desk has all of it again.
+   * @param {string} who @param {number} gain @param {boolean} [on]
+   */
+  beside(who, gain, on = true) {
+    const was = this.#aside;
+    this.#beside.delete(who);
+    const may = this.#most < 1 ? Math.min(gain, (Math.min(1, gainOf(this.#most)) - this.#aside) / 2) : gain;
+    if (on && this.#most < 1) this.#beside.set(who, may);
+    if (this.#aside === was) return may;
+    for (const m of this.modules.values()) {
+      if (!FIXED.has(m.type)) continue;
+      Object.assign(m, { aside: this.#aside });
+      this.sound?.push(m);
+    }
+    return may;
   }
 
   /**
@@ -302,6 +402,7 @@ export class Rig extends EventTarget {
     this.sound?.step(seconds);
     for (const module of this.modules.values()) {
       if (this.sound) this.sound.out(module, seconds);
+      else if (this.far) this.far(module, seconds);
       else if (this.makeDeck) Object.assign(module.out, SILENT); // real decks, the sound not started yet: silence
       else {
         const input = this.sum(module.inputs, this.#input);
@@ -319,13 +420,22 @@ export class Rig extends EventTarget {
 /** The kinds of a deck's channel strip, in the order the sound flows through them. */
 export const STRIP_KINDS = Object.freeze(["eq", "filter", "channel"]);
 const STRIP = new Set(STRIP_KINDS);
+/** The live inputs that stand in a deck's place: an outside input, and the sound of another tab. */
+export const LINES = new Set(["line", "tab"]);
+/** The kinds whose sound stands at the head of a channel strip, told by its letter: a deck, and a live input in a deck's place. */
+export const HEADS = new Set(["deck", ...LINES]);
+/** Whether a module at the head of a strip makes sound now: a deck that plays, a live input that is open and heard. @param {any} m */
+export const sounding = (m) => (m.type === "deck" ? !!m.deck?.playing : LINES.has(m.type) && m.on && m.live.state === "open" && m.controls.hear);
 /** The kinds a desk has exactly one of and keeps: its master, its one output (removing it would cut the sound). */
 export const FIXED = new Set(["master"]);
+/** What a highest level (Rig.most) leaves of a value of the master's: Level and Phones go no higher, and the Limiter stays on. @param {{ type: string }} module @param {string} control @param {any} value @param {number} most */
+const underMost = ({ type }, control, value, most) => (!FIXED.has(type) || most >= 1 ? value : control === "limit" ? true : control === "level" || control === "phones" ? Math.min(value, most) : value);
 /**
- * The kinds that stand where their kind puts them, so a grip never moves them (free.js, moveModule): a deck and its strip
- * stand by their letter; the crossfader feeds what the master takes, so it has no neighbour it could pass.
+ * The kinds that stand where their kind puts them, so a grip never moves them (free.js, moveModule): a deck or an outside
+ * input and its strip stand by their letter; the crossfader feeds what the master takes, and the microphone stands just
+ * before the master and takes all the music, so neither has a neighbour it could pass.
  */
-export const STILL = new Set(["deck", ...STRIP_KINDS, "crossfader", ...FIXED]);
+export const STILL = new Set([...HEADS, ...STRIP_KINDS, "crossfader", "mic", ...FIXED]);
 /** A module's number among those of its kind, from its id: "fx:2" and "drums:2" are the second; "fx:1", "drums" and "deck:A" the first. @param {string} id */
 export const numberOf = (id) => Number(/:(\d+)$/.exec(id)?.[1] ?? 1);
 /** The ids a spec takes its sound from (`in`, which holds a crossfader's two sides too). @param {{ in?: string | string[] }} spec */
@@ -363,7 +473,7 @@ export function rewire(spec, id, instead) {
 /**
  * The setup without module `id`: the flow closes around it, as a cable plugged past a box: whoever took its sound takes
  * what it took, each sound once; a kind that only listens to what it takes (the looper, which plays only its layers)
- * leaves its readers nothing in its place, as a deck or a player does (they take nothing). A deck takes the modules of its strip with it (a strip with no deck stands silent, and
+ * leaves its readers nothing in its place, as a deck or a player does (they take nothing). A deck or an outside input takes the modules of its strip with it (a strip with no source stands silent, and
  * the letter belongs to both). Null for a module that is not there or that a desk keeps (the master). The list stays in
  * the order of the sound (arrange).
  * @template {{ modules: Spec[] }} S
@@ -374,7 +484,7 @@ export function rewire(spec, id, instead) {
 export function removeModule(setup, id) {
   const gone = setup.modules.find((m) => m.id === id);
   if (!gone || FIXED.has(gone.type)) return null;
-  const leaving = new Map((gone.type === "deck" ? setup.modules.filter((m) => m === gone || (STRIP.has(m.type) && m.deck === gone.deck)) : [gone]).map((m) => [m.id, m]));
+  const leaving = new Map((HEADS.has(gone.type) ? setup.modules.filter((m) => m === gone || (STRIP.has(m.type) && m.deck === gone.deck)) : [gone]).map((m) => [m.id, m]));
   /**
    * What a reader of leaving module `m` takes in its place, past every other module that leaves; `on`: the leaving modules on
    * the way there, so a sound that reaches itself (a file may say so; problemsOf refuses it) ends the walk.
@@ -424,7 +534,7 @@ export function arrange(modules) {
 export const silences = (m) => (m.type === "channel" ? !m.on || m.controls.level <= 0 : m.type === "eq" && m.on && !!(m.controls.cutLow && m.controls.cutMid && m.controls.cutHigh));
 
 /**
- * The playing decks of `rig` that stay in `setup` and that the modules of their strip silence now, while
+ * The playing decks of `rig` (and the outside inputs that are heard) that stay in `setup` and that the modules of their strip silence now, while
  * every module that silences them leaves in `setup` (or, with `take`, stays with power and controls of its spec
  * that do not silence): once that has happened they would be heard.
  * @param {Rig} rig
@@ -441,13 +551,13 @@ export function silencedDecks(rig, setup, take = false) {
     return stays(m) && (!take || silences({ ...m, on: spec?.on ?? m.on, controls: { ...m.controls, ...spec?.controls } }));
   };
   const all = [...rig.modules.values()];
-  return all.filter((deck) => {
-    if (deck.type !== "deck" || !deck.deck?.playing || !stays(deck)) return false;
+  return all.filter((head) => {
+    if (!sounding(head) || !stays(head)) return false;
     /** @type {Module[]} */
     const quiet = [];
-    // down the strip from the deck: each module of a strip kind that takes the sound of the one before
+    // down the strip from its head: each module of a strip kind that takes the sound of the one before
     const after = (/** @type {string} */ id) => all.find((x) => STRIP.has(x.type) && x.inputs.includes(id));
-    for (let m = after(deck.id); m; m = after(m.id)) if (silences(m)) quiet.push(m);
+    for (let m = after(head.id); m; m = after(m.id)) if (silences(m)) quiet.push(m);
     return quiet.length > 0 && quiet.every((m) => !still(m));
   });
 }
@@ -532,6 +642,18 @@ export function sidesOf({ on, controls: { value, curve } }) {
 export function leaderOf(rig, module) {
   const others = [...rig.modules.values()].filter((m) => m !== module && m.type === "deck" && m.on && m.deck?.track.loaded && m.deck.track.grid);
   return others.find((m) => m.deck.playing && !m.controls.sync) ?? others.find((m) => m.deck.playing) ?? others.find((m) => !m.controls.sync) ?? others[0] ?? null;
+}
+
+/**
+ * The deck that leads the desk's clock, else one that plays, else the first that holds a track: "the music" (the lock
+ * screen's keys, the Library's Fits, the instruments' Stay in key); null while no deck holds a track.
+ * @param {Rig} rig
+ * @returns {Module | null}
+ */
+export function leadDeck(rig) {
+  const decks = [...rig.modules.values()].filter((m) => m.type === "deck" && m.deck?.track.loaded);
+  const letter = rig.sound?.leadName();
+  return decks.find((m) => m.spec.deck === letter) ?? decks.find((m) => m.deck.playing) ?? decks[0] ?? null;
 }
 
 /** Cue points a deck keeps for a track (DESIGN.md section 8: level 5). */
@@ -637,6 +759,7 @@ const twinsOf = (rig, module) => {
 //                 the beat grid, null for a loop set by In and Out); while `on`, the music goes back to
 //                 `from` at `to`, exact to the sample, with no gap and no click (the engine's loop)
 //   play(on)      starts or stops the music (no argument: the other of the two); returns whether it plays
+//   goTo(beat)    to a place in the track, in beats, as a hand on the ring or the whole-track bar takes it (deck.seek)
 //   cue()         while playing: back to the cue point, and wait there ("back"); while waiting
 //                 somewhere else: the cue point comes here ("set"); otherwise ""
 //   mark(i, at)   a cue pad: an empty one takes the place the music is at ("set"); a set one takes the
@@ -706,6 +829,7 @@ define("deck", {
       return t("deck.sync.on");
     };
     module.play = (on = !deck.playing) => (deck.playing = !!on);
+    module.goTo = (/** @type {number} */ beat) => deck.seek(beat);
     module.cue = () => {
       if (deck.playing) {
         leaveLoopFor(secondsOf(deck, deck.cue));
@@ -765,7 +889,9 @@ define("deck", {
       const loop = module.loop;
       if (!loop || loop.to <= loop.from) return null;
       const per = 60 / deck.track.bpm;
-      const len = clamp(((loop.to - loop.from) / per) * k, LOOP_RANGE[0], LOOP_RANGE[1]);
+      // to a millionth of a beat: worked out from seconds, half of four beats was a hair beside two at half of the places a loop
+      // can start, and neither the row's 2 nor the lesson that asks for it knew it
+      const len = clamp(Math.round(((loop.to - loop.from) / per) * k * 1e6) / 1e6, LOOP_RANGE[0], LOOP_RANGE[1]);
       return loopTo({ ...loop, to: loop.from + len * per, beats: loop.beats == null ? null : len });
     };
     /** @param {boolean} on @param {number} [frame] */

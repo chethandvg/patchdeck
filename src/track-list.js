@@ -26,6 +26,7 @@ import { MUSIC_EXTENSIONS, VIDEO_EXTENSIONS, capabilities } from "./device.js";
 import { SORTS, fitOf, matches, order, query } from "./library.js";
 import { att, both, esc, html, joined, t, words } from "./text.js";
 import { filesOfEntry } from "./tracks.js";
+import { twice } from "./twice.js";
 import { sayBytes } from "./units.js";
 
 /** @typedef {import("./tracks.js").Tracks} Tracks */
@@ -47,8 +48,6 @@ const ACCEPT = ["audio/*", "video/*", ...dotted(MUSIC_EXTENSIONS)].join(",");
 const SORT_WORDS = words({ added: "library.sort.added", name: "library.sort.name", tempo: "library.sort.tempo", key: "library.sort.key", length: "library.sort.length" });
 /** How a track's key stands to the playing one, in words. */
 const KEY_WORDS = words({ same: "library.key.same", up: "library.key.up", down: "library.key.down", relative: "library.key.relative", unknown: "library.key.unknown" });
-/** A key that asks for a second press takes it for this long, in ms. */
-const ASK_MS = 5000;
 
 export class PdTracks extends HTMLElement {
   /** @type {Tracks | null} */
@@ -57,8 +56,6 @@ export class PdTracks extends HTMLElement {
   #decks = [];
   /** @type {Map<string, string[]>} track id -> letters of the decks that hold it */
   #onDeck = new Map();
-  /** @type {Map<HTMLElement, number>} the keys that wait for a second press, each until its time */
-  #armed = new Map();
   /** @type {View} */
   #view = { sort: "added", down: false, crate: "", keep: false };
   /** Fits, for this visit: "" (off), "lead" (the deck that leads) or a deck's id. */
@@ -101,7 +98,7 @@ export class PdTracks extends HTMLElement {
       <div class="pd-lib-room" name="roomBox"${caps.keepCopies ? "" : " hidden"}><label class="pd-lib-check"><input type="checkbox" name="keep"> ${html("library.keep")}</label>
         <p class="pd-tr-note">${html("library.keep.how")}</p><p class="pd-tr-note" name="room"></p><p class="pd-tr-note" name="lasting"></p></div>
       <div class="pd-lib-view" name="viewBox" hidden><div class="pd-lib-bar">${field("library.crate", '<select name="crate"></select>')}${key("newCrate", "library.crate.new")}${key("rename", "library.crate.rename")}${key("dropCrate", "library.crate.delete")}</div>
-        <form class="pd-lib-bar" name="naming" hidden><label class="pd-lib-field"><span name="namingSay"></span><input type="text" name="named" maxlength="60" autocomplete="off" required></label><button type="submit" class="pd-key">${html("library.crate.save")}</button>${key("unnamed", "library.crate.cancel")}</form>
+        <form class="pd-lib-bar" name="naming" hidden><label class="pd-lib-field"><span name="namingSay"></span><input type="text" name="named" maxlength="60" autocomplete="off" required></label><button type="submit" class="pd-key" name="saveCrate">${html("library.crate.save")}</button>${key("unnamed", "library.crate.cancel")}</form>
         <div class="pd-lib-bar">${field("library.sort", '<select name="sort"></select>')}<label class="pd-lib-check"><input type="checkbox" name="down"> ${html("library.sort.down")}</label>${field("library.fits", '<select name="fits"></select>')}
           <label class="pd-lib-field pd-lib-search"><span>${html("library.search")}</span><input type="search" name="search" autocomplete="off" spellcheck="false" aria-describedby="pd-lib-how"></label></div>
         <p class="pd-tr-note" id="pd-lib-how">${html("library.search.how")}</p>
@@ -216,6 +213,19 @@ export class PdTracks extends HTMLElement {
 
   get view() {
     return { ...this.#view };
+  }
+
+  /** The list as it was at `view`, with no search and no Fits: the visitor mode's way back (visitor-mode.js). @param {Partial<View>} view */
+  reset(view) {
+    this.parts.search.value = "";
+    this.#words = [];
+    this.#fits = "";
+    this.view = view;
+  }
+
+  /** What Fits is set to: "" (off), "lead" (the deck that leads) or a deck's id. */
+  get fits() {
+    return this.#fits;
   }
 
   /** The decks a track can be loaded onto (the level's). @param {{ id: string, letter: string }[]} decks */
@@ -523,28 +533,10 @@ export class PdTracks extends HTMLElement {
     this.#focusRow(at, pressed);
   }
 
-  /**
-   * A key that asks for a second press within five seconds: false on the first press (it then says `again`, and the
-   * screen reader `ask`), true on the second.
-   * @param {HTMLElement} key @param {string} rest Its words at rest. @param {string} again @param {string} ask
-   */
-  #twice(key, rest, again, ask) {
-    if (performance.now() <= (this.#armed.get(key) ?? 0)) {
-      this.#armed.delete(key);
-      key.textContent = rest;
-      return true;
-    }
-    this.#armed.set(key, performance.now() + ASK_MS);
-    key.textContent = again;
-    announce(ask);
-    setTimeout(() => performance.now() > (this.#armed.get(key) ?? 0) && (key.textContent = rest), ASK_MS + 100);
-    return false;
-  }
-
   /** "Remove all" asks for a second press within five seconds. */
   async #clear() {
     const n = this.tracks.list.size;
-    if (!this.#twice(this.parts.clear, t("tracks.remove.all"), t("tracks.remove.all.again", { n }), t("tracks.remove.all.ask", { n }))) return;
+    if (!twice(this.parts.clear, t("tracks.remove.all"), t("tracks.remove.all.again", { n }), t("tracks.remove.all.ask", { n }))) return;
     const freed = await this.tracks.clear();
     this.tell(joined([t("tracks.removed.all", { n }), this.#freedSaid(freed)], "kit.sentences.stopped"));
     /** @type {HTMLElement | null} */ (this.parts.files.querySelector("button"))?.focus();
@@ -593,7 +585,7 @@ export class PdTracks extends HTMLElement {
     const crate = this.tracks.crates.get(this.#view.crate);
     if (!crate) return;
     const { name } = crate;
-    if (!this.#twice(this.parts.dropCrate, t("library.crate.delete"), t("library.crate.delete.again", { name }), t("library.crate.delete.ask", { name }))) return;
+    if (!twice(this.parts.dropCrate, t("library.crate.delete"), t("library.crate.delete.again", { name }), t("library.crate.delete.ask", { name }))) return;
     this.#chose({ crate: "" }); // all tracks are shown again, and that is kept
     this.parts.crate.focus(); // at once: the key that was pressed is gone with the list
     await this.tracks.dropCrate(crate.id);

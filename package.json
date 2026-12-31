@@ -26,6 +26,7 @@
     "@chethandvg/web-audio-kit": "file:../web-audio-kit/bindings/wasm",
     "@fontsource-variable/martian-mono": "5.3.1",
     "@fontsource-variable/unbounded": "5.3.1",
+    "@noble/secp256k1": "3.3.0",
     "jsqr": "1.4.0",
     "uqr": "0.1.3"
   },

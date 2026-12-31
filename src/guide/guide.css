@@ -1,0 +1,49 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+   SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
+/* The guide's page (guide.html): one column to read, the pictures beside their words where there is room. Every colour, size
+   and time is a token of the kit, so it wears the body colour the desk wears. */
+@layer sheets {
+  .gd { --dj-pad: 16px; box-sizing: border-box; max-inline-size: 60rem; margin-inline: auto; padding: 24px max(16px, 3vw) 64px; font-family: var(--dj-font-label); font-size: 1rem; line-height: 1.6; color: var(--dj-ink); overflow-wrap: break-word; }
+  .gd p, .gd li, .gd dd { max-inline-size: 66ch; }
+  .gd p { margin: 0 0 12px; }
+  .gd a:not(.pd-key) { color: inherit; text-underline-offset: 3px; }
+  .gd a:focus-visible { outline: var(--dj-stroke-2) solid var(--dj-focus); outline-offset: 2px; box-shadow: 0 0 0 calc(var(--dj-stroke-2) * 2 + 2px) var(--dj-focus-2); }
+  .gd a.pd-key { display: inline-flex; align-items: center; text-decoration: none; }
+  .gd-name { font-family: var(--dj-font-num); font-size: var(--dj-t-1); color: var(--dj-ink-2); }
+  .gd h1, .gd h2, .gd h3 { font-family: var(--dj-font-display); line-height: 1.15; margin: 0 0 12px; text-wrap: balance; }
+  .gd h1 { font-size: var(--dj-t-4); font-weight: 900; }
+  .gd h2 { font-size: var(--dj-t-3); font-weight: 800; margin-block-start: 48px; padding-block-start: 16px; border-block-start: var(--dj-stroke) solid var(--dj-line); }
+  .gd h3 { font-size: 1.05rem; font-weight: 700; margin-block-start: 28px; }
+  .gd section { scroll-margin-block-start: 12px; }
+  .gd nav ul { display: flex; flex-wrap: wrap; gap: 0 20px; margin: 16px 0 0; padding: 0; list-style: none; }
+  .gd nav a { display: flex; align-items: center; min-block-size: var(--dj-target); }
+  .gd :is(ul, ol):not(nav ul) { margin: 0 0 16px; padding-inline-start: 1.4em; }
+  .gd li { margin-block-end: 6px; }
+  .gd dt { font-weight: 700; margin-block-start: 16px; }
+  .gd dd { margin: 4px 0 0; }
+  .gd table { border-collapse: collapse; margin: 0 0 16px; inline-size: 100%; }
+  .gd :is(th, td) { padding: 8px 16px 8px 0; border-block-end: var(--dj-stroke) solid var(--dj-line); text-align: start; vertical-align: top; }
+  .gd th { font-weight: 600; }
+  .gd tr:first-child th { font-size: var(--dj-t-1); color: var(--dj-ink-2); }
+  .gd kbd { font-family: var(--dj-font-num); font-size: 0.85em; }
+  .gd [data-can] { font-weight: 700; white-space: nowrap; }
+
+  @media (max-width: 560px) {
+    .gd table { table-layout: fixed; }
+    .gd :is(th, td) { padding-inline-end: 8px; font-size: 0.85rem; overflow-wrap: anywhere; hyphens: auto; }
+    .gd-can tr > :last-child { inline-size: 20%; white-space: normal; }
+  }
+
+  /* a picture: the module itself, in its own size; on a wide page to the right of its words, a wide module under them */
+  .gd-pic { margin: 0 0 16px; }
+  .gd-pic figcaption { font-family: var(--dj-font-num); font-size: var(--dj-t-1); color: var(--dj-ink-2); }
+  .gd-desk { padding: 4px 4px calc(var(--dj-thick) + 10px); }
+  .gd-desk dj-stage { display: grid; min-inline-size: 0; }
+  .gd-pic:has(> .gd-desk:empty) { display: none; }
+  @media (min-width: 760px) {
+    #modules section:has(.gd-pic:not([data-wide])) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); grid-auto-rows: max-content; column-gap: 32px; }
+    #modules section > * { grid-column: 1; }
+    #modules section > .gd-pic:not([data-wide]) { grid-column: 2; grid-row: 1 / span 9; margin-block-start: 28px; }
+  }
+  :root[data-in-app] .gd-alone { display: none; }
+}

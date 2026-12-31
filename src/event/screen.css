@@ -1,0 +1,52 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+   SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
+/* The host's screen of an event (screen.js). It lays itself out by its own width, in the module and in the header's panel. Where
+   it is wide, the waiting line grows over the invite alone, whose keys do no guest any harm; and a press that comes just after
+   a list has moved its key is not taken (screen.js, SETTLE_MS). */
+@layer modules {
+  pd-host { display: block; container: pd-host / inline-size; min-inline-size: 0; transition: opacity var(--dj-slow) var(--dj-ease); }
+  @starting-style { pd-host { opacity: 0; } } /* it comes in place of the form: a cross-fade, no jump of light */
+  .eh { max-inline-size: 1400px; display: grid; gap: calc(var(--dj-gap) * 1.5); align-content: start; }
+  .eh-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 18px; }
+  .eh-title { margin: 0; font-family: var(--dj-font-display); font-size: var(--dj-t-3); font-weight: 800; overflow-wrap: anywhere; }
+  .eh h3, .eh .eh-invite > summary { margin: 0; font-family: var(--dj-font-display); font-size: var(--dj-t-2); font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
+  .eh :is(h3, .eh-title, .eh-list > li):focus-visible, .eh :is(input, select):focus-visible { outline: var(--dj-stroke-2) solid var(--dj-focus); outline-offset: 2px; box-shadow: 0 0 0 calc(var(--dj-stroke-2) * 2 + 2px) var(--dj-focus-2); }
+  .eh-keys { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+  .eh-line { margin: 0; font-family: var(--dj-font-num); font-size: var(--dj-t-1); font-stretch: 87.5%; line-height: 1.45; color: var(--dj-ink-2); overflow-wrap: anywhere; }
+  .eh-line:empty { display: none; }
+  /* why a press was not taken: over the heading of its list, so nothing moves under the hand */
+  .eh section.eh-part { position: relative; }
+  .eh-settle { position: absolute; inset: 0 0 auto; padding-block: 2px; background: var(--dj-body); color: var(--dj-ink); font-weight: 700; pointer-events: none; }
+  .eh-col, .eh-part { display: grid; gap: var(--dj-gap); align-content: start; min-inline-size: 0; }
+  .eh-invite > summary { display: flex; align-items: center; gap: 8px; min-block-size: var(--dj-target); cursor: pointer; inline-size: fit-content; }
+  .eh-invite > summary::after { content: "+"; font-family: var(--dj-font-num); font-size: var(--dj-t-3); line-height: 1; }
+  .eh-invite[open] > summary::after { content: "\2212"; }
+  .eh-invite > summary:focus-visible { outline: var(--dj-stroke-2) solid var(--dj-focus); outline-offset: 2px; box-shadow: 0 0 0 calc(var(--dj-stroke-2) * 2 + 2px) var(--dj-focus-2); border-radius: var(--dj-r-1); }
+  .eh-invite canvas { display: block; inline-size: min(100%, 380px); aspect-ratio: 1; image-rendering: pixelated; border-radius: var(--dj-r-1); }
+  .eh-invite .pd-lib-field input { inline-size: 100%; font-family: var(--dj-font-num); }
+  .eh-list { display: grid; margin: 0; padding: 0; list-style: none; border-block-start: var(--dj-stroke) solid var(--dj-line); }
+  .eh-list:empty { display: none; }
+  .eh-list > li { display: grid; gap: 6px 12px; padding-block: 8px; border-block-end: var(--dj-stroke) solid var(--dj-line); }
+  .eh-name { min-inline-size: 0; font-weight: 700; font-size: var(--dj-t-2); overflow-wrap: anywhere; }
+  .eh-facts { font-family: var(--dj-font-num); font-size: var(--dj-t-1); font-variant-numeric: tabular-nums; line-height: 1.45; color: var(--dj-ink-2); }
+  .eh-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+  .eh-top > .eh-who { display: grid; gap: 4px; flex: 1 1 180px; min-inline-size: 0; }
+  .eh-held { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .eh-held:empty { display: none; }
+  .eh-held > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; font-family: var(--dj-font-num); font-size: var(--dj-t-1); font-variant-numeric: tabular-nums; }
+  .eh-more { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; padding: 8px; border-radius: var(--dj-r-2); background: color-mix(in oklch, var(--dj-ink) 5%, transparent); }
+  .eh .pd-key[aria-pressed="true"] { background: var(--dj-ink); color: var(--dj-body); }
+  .eh .pd-key[aria-disabled="true"] { cursor: default; color: var(--dj-ink-2); box-shadow: none; background: transparent; }
+  /* a key that asks for a second press holds the room of both its faces, so nothing beside it moves between the two */
+  .eh-face { display: grid; justify-items: center; }
+  .eh-face > span { grid-area: 1 / 1; }
+  .pd-key:not([data-sure]) > .eh-face > :last-child, .pd-key[data-sure] > .eh-face > :first-child { visibility: hidden; }
+  .pd-key[data-sure] { border-color: var(--dj-ink); box-shadow: inset 0 0 0 var(--dj-stroke-2) var(--dj-ink); }
+  @container pd-host (min-width: 700px) {
+    .eh-cols { display: grid; grid-template-columns: minmax(280px, 0.8fr) minmax(0, 1.2fr); gap: 28px; align-items: start; }
+    .eh-cols > .eh-col { gap: calc(var(--dj-gap) * 1.5); }
+  }
+  @container pd-host (max-width: 699px) {
+    .eh-cols { display: grid; gap: calc(var(--dj-gap) * 1.5); }
+  }
+}

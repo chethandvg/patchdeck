@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+   SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
+/* The highest level's dialog (limit-panel.js): keys, field and texts as Save and share's (share.css), and what the master says of
+   a locked level. */
+@layer sheets {
+  pd-limit { display: contents; }
+  pd-limit [hidden] { display: none; }
+  .pd-ll dj-fader { inline-size: min(22rem, 100%); margin-block-end: 12px; }
+  .pd-ll form { display: grid; gap: 10px; margin-block-end: 10px; }
+  .pd-ll-code { display: grid; gap: 8px; font-family: var(--dj-font-label); font-size: var(--dj-t-2); }
+  .pd-ll-code input { min-block-size: var(--dj-target); inline-size: min(22rem, 100%); padding: 0 10px; border: var(--dj-stroke) solid var(--dj-line); border-radius: var(--dj-r-2); background: var(--dj-raise); color: var(--dj-ink); font: inherit; }
+  .pd-ll-code input:focus-visible { outline: var(--dj-stroke-2) solid var(--dj-focus); outline-offset: 2px; box-shadow: 0 0 0 calc(var(--dj-stroke-2) * 2 + 2px) var(--dj-focus-2); }
+  /* dots in a plain text field: a password field would have the browser offer to keep the code and fill it in for the next hand */
+  .pd-ll-code input[data-hidden] { -webkit-text-security: disc; }
+}
+@layer modules {
+  .ms-most { margin: 0; font-family: var(--dj-font-num); font-size: var(--dj-t-1); font-stretch: 87.5%; line-height: 1.45; color: var(--dj-ink-2); }
+  .ms-most[hidden] { display: none; }
+}

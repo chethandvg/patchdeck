@@ -78,6 +78,17 @@ export const sizeWords = (format, rate, smallBits) => t("recorder.size.hour", { 
  */
 export const roomWords = (bytes, room, format, rate, smallBits) => (Number.isFinite(room) ? t("recorder.size.room", { size: sayBytes(bytes), length: sayLength(room / bytesPerSecond(format, rate, smallBits)) }) : sayBytes(bytes));
 
+/** The notes' names, an octave from C. */
+export const NOTE_NAMES = Object.freeze([t("note.c"), t("note.cs"), t("note.d"), t("note.ds"), t("note.e"), t("note.f"), t("note.fs"), t("note.g"), t("note.gs"), t("note.a"), t("note.as"), t("note.b")]);
+
+/** The same as the flat keys write them (scales.js, isFlat). */
+const FLAT_NAMES = Object.freeze(Object.assign([...NOTE_NAMES], { 1: t("note.db"), 3: t("note.eb"), 6: t("note.gb"), 8: t("note.ab"), 10: t("note.bb") }));
+/** A note's name (0 is C), with a flat where its key has flats. @param {number} pitch @param {boolean} [flat] */
+export const nameOfNote = (pitch, flat = false) => (flat ? FLAT_NAMES : NOTE_NAMES)[pitch % 12];
+
+/** A note by its MIDI number, with its octave: 60 is "C4". @param {number} note @param {boolean} [flat] */
+export const sayNote = (note, flat = false) => `${nameOfNote(note, flat)}${num(Math.floor(note / 12) - 1)}`;
+
 /** The 24 keys by track-analysis's names for them. */
 const KEYS = words({
   "C": "key.c", "Db": "key.db", "D": "key.d", "Eb": "key.eb", "E": "key.e", "F": "key.f", "F#": "key.fs", "G": "key.g", "Ab": "key.ab", "A": "key.a", "Bb": "key.bb", "B": "key.b",

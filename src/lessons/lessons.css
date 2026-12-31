@@ -1,0 +1,53 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+   SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
+/* The lessons (src/lessons/index.js): the list, a dialog as Save and share's (share.css, pd-sh-dialog), and the one being
+   learned: the practice desk in its frame and the panel, which share the window and never overlap (data-beside: the panel
+   beside the frame, else under it). Every colour, size and time is a token of the kit. */
+@layer sheets {
+  .pd-ls-list { inline-size: 44rem; }
+  .pd-ls-list details { border-block-start: var(--dj-stroke) solid var(--dj-line); }
+  .pd-ls-list summary { display: flex; align-items: center; gap: 8px; min-block-size: var(--dj-target); cursor: pointer; font-weight: 700; }
+  .pd-ls-list summary::after { content: "+"; font-family: var(--dj-font-num); font-size: var(--dj-t-3); line-height: 1; }
+  .pd-ls-list details[open] summary::after { content: "−"; }
+  .pd-ls-list summary:focus-visible { outline: var(--dj-stroke-2) solid var(--dj-focus); outline-offset: 2px; box-shadow: 0 0 0 calc(var(--dj-stroke-2) * 2 + 2px) var(--dj-focus-2); border-radius: var(--dj-r-1); }
+  .pd-ls-list ul { display: grid; gap: 8px; margin: 0; padding: 4px 6px 12px; list-style: none; }
+  .pd-ls-list li .pd-key { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 14px; inline-size: 100%; padding-block: 10px; text-align: start; font-size: var(--dj-t-2); }
+  .pd-ls-list small { font-family: var(--dj-font-num); font-size: var(--dj-t-1); font-weight: 500; color: var(--dj-ink); }
+  .pd-ls-list .pd-sh-keys { padding-block-start: 12px; }
+
+  /* the person's own page while a lesson runs: whole, and out of sight */
+  .pd[data-away] { display: none; }
+
+  .pd-lesson { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); block-size: calc(var(--pd-vh) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); overflow: clip; }
+  .pd-lesson[data-beside] { grid-template: minmax(0, 1fr) / minmax(0, 1fr) clamp(280px, 24%, 400px); }
+  .pd-ls-desk { display: block; inline-size: 100%; block-size: 100%; border: 0; opacity: 0; }
+  .pd-ls-desk[data-ready] { opacity: 1; transition: opacity calc(var(--dj-slow) * 2) var(--dj-ease); }
+  .pd-ls-panel { display: grid; margin: 0 8px 12px; padding: 12px var(--dj-pad); min-block-size: 0; font-family: var(--dj-font-label); }
+  .pd-ls-in { display: grid; align-content: start; gap: 8px; max-block-size: 60vh; overflow: auto; padding: 4px; margin: -4px; } /* the room at its edge: a key's focus ring */
+  .pd-lesson[data-beside] .pd-ls-panel { margin: 8px 12px 12px 4px; }
+  .pd-lesson[data-beside] .pd-ls-in { max-block-size: none; align-content: safe center; gap: 14px; }
+  .pd-ls-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 14px; }
+  .pd-ls-head h2 { margin: 0; font-family: var(--dj-font-display); font-size: var(--dj-t-2); font-weight: 800; }
+  .pd-ls-head h2:focus { outline: none; } /* it takes the focus as the lesson opens, so that it is read first; it is no control */
+  .pd-ls-head p { margin: 0; min-block-size: 1lh; font-family: var(--dj-font-num); font-size: var(--dj-t-1); color: var(--dj-ink-2); }
+  /* each text over a room of all of the lesson's, and the control's name in a key of a set height, so that the panel, and the
+     desk beside it, keep their size from step to step */
+  .pd-ls-say, .pd-ls-note { display: grid; margin: 0; line-height: 1.45; }
+  .pd-ls-say > span, .pd-ls-note > span { grid-area: 1 / 1; }
+  .pd-ls-say { max-inline-size: 72ch; font-size: var(--dj-t-3); }
+  .pd-ls-now { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: 12px; }
+  .pd-ls-note { align-items: center; font-size: var(--dj-t-1); color: var(--dj-ink-2); }
+  .pd-ls-note [data-done] { color: var(--dj-ink); font-size: var(--dj-t-2); font-weight: 700; }
+  .pd-ls-where { display: grid; justify-items: start; margin: 0; block-size: var(--dj-target); }
+  .pd-ls-where .pd-key { max-inline-size: 100%; block-size: var(--dj-target); padding-inline: 10px; border-style: dashed; }
+  .pd-ls-where span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.3; text-align: start; overflow-wrap: anywhere; }
+  .pd-ls-keys { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pd-ls-keys .pd-key { flex: 1 0 auto; }
+  /* under a wide desk the panel is low: the control's name, the note and the keys in one row */
+  @container pd-page (min-width: 900px) {
+    .pd-lesson:not([data-beside]) .pd-ls-in { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 24px; }
+    .pd-lesson:not([data-beside]) :is(.pd-ls-head, .pd-ls-say) { grid-column: 1 / -1; }
+    .pd-lesson:not([data-beside]) .pd-ls-keys .pd-key { min-inline-size: 108px; }
+  }
+  .pd-lesson .pd-key[aria-disabled="true"] { color: var(--dj-ink-2); background: transparent; box-shadow: none; cursor: default; }
+}

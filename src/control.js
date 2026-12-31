@@ -19,6 +19,10 @@
 // - It acts only while a controller module is in the rig and on. A control under [inert] or [hidden] (in a
 //   module switched off, or hidden by a layout) is not worked, as a hand cannot reach it.
 // - Lights: once a frame, and only what changed, for keys, grid cells and power switches (midi.js lightsOut).
+// - A MIDI keyboard: what no mapping has goes to the module that has the keys (play-keys.js), once the person switched the
+//   MIDI keyboard on there, with or without a controller module on the desk. A note, a control change or the pitch wheel
+//   that is in the mapping is the mapping's alone, also while the controller module is off, so the two never fight. Another
+//   input than the controller's own (a keyboard beside it) has no mapping: all of it plays.
 // - A jog wheel holds a playing deck's Nudge key while it turns and moves a paused deck's place once a frame
 //   (the call the ring's own Nudge keys make).
 
@@ -46,7 +50,7 @@ const KIND_OF = /** @type {Record<string, Target["kind"]>} */ ({ "dj-knob": "ran
 const MAPPED_FORM = words({ twos: "control.mapped.twos", sign: "control.mapped.sign", offset: "control.mapped.offset" });
 
 /** A key pressed or let go as a hand on the keyboard does it: Enter down (with the key's click), Enter up. @param {any} key @param {boolean} on */
-function hold(key, on) {
+export function hold(key, on) {
   key.dispatchEvent(new KeyboardEvent(on ? "keydown" : "keyup", { key: "Enter", code: "Enter" }));
   if (on) key.button.click();
 }
@@ -132,7 +136,7 @@ export class Control extends EventTarget {
   picked = null;
   /** @type {Ports | null} */
   ports = null;
-  /** @type {{ message: import("./midi.js").Message, bind: number, t: number } | null} the last message, and the bind it worked (-1: none) */
+  /** @type {{ message: import("./midi.js").Message, bind: number, t: number, plays: string } | null} the last message, the bind it worked (-1: none) and the id of the module it played ("" none) */
   last = null;
   /** @type {import("./midi.js").Message[]} */
   #heard = [];
@@ -196,7 +200,7 @@ export class Control extends EventTarget {
       try {
         const access = await askMidi(this.nav);
         const kept = (await this.store.get("settings", CONTROLLER_KEY)) ?? {};
-        this.ports = new Ports(access, { want: kept.input ?? "", listen: (data, t) => this.#message(data, t) });
+        this.ports = new Ports(access, { want: kept.input ?? "", listen: (data, t, own, from) => this.#message(data, t, own, from) });
         this.ports.addEventListener("change", () => this.#plugged());
         await this.#plugged();
         return true;
@@ -220,6 +224,7 @@ export class Control extends EventTarget {
   async #plugged() {
     const input = this.ports?.input;
     const name = input?.name ?? "";
+    this.rig.keys?.inputs((this.ports?.inputs ?? []).map((p) => p.id)); // also one beside the controller may have gone
     if (name !== this.#heardFrom) {
       if (name || this.#heardFrom) announce(name ? MIDI_WORDS.connected(name) : MIDI_WORDS.unplugged(this.#heardFrom));
       this.#heardFrom = name;
@@ -273,10 +278,12 @@ export class Control extends EventTarget {
 
   // --- the messages ------------------------------------------------------------------------------
 
-  /** @param {Uint8Array} data @param {number} t */
-  #message(data, t) {
+  /** @param {Uint8Array} data @param {number} t @param {boolean} own From the controller's own input (else a keyboard beside it). @param {string} from The input's id. */
+  #message(data, t, own, from) {
+    if (this.rig.away) return;
     const m = decode(data);
     if (!m) return;
+    if (!own) return void this.rig.keys?.message(m, t, from);
     const pair = m.type === "cc" && m.number < 64 ? this.#pairs.take(m.channel, m.number, m.value) : null;
     if (this.picked) return this.#learn(m);
     let hit = -1;
@@ -288,7 +295,10 @@ export class Control extends EventTarget {
         const raw = bind.from.kind === "cc14" && pair ? pairValue(pair, m.number >= 32, bind.first === "fine") : m.value;
         if (raw !== null) this.#act(i, bind, raw, t);
       });
-    this.last = { message: m, bind: hit, t };
+    // (a key let go is always told: it may have been struck before this input's mapping was in use)
+    const mapped = this.binds.some((bind) => fromBind(bind.from, m)) && !(m.type === "note" && !m.value);
+    const plays = mapped ? null : this.rig.keys?.message(m, t, from);
+    this.last = { message: m, bind: hit, t, plays: plays?.id ?? "" };
   }
 
   /** @param {number} i @param {Bind} bind @param {number} raw @param {number} t */
@@ -297,6 +307,8 @@ export class Control extends EventTarget {
     if (!target) return;
     const r = route(bind, raw, target.kind);
     if (!r || "refuse" in r) return;
+    // (a slider tells the rig itself once it moves: a worn one at rest, which sends all the time, is no hand)
+    if (r.act !== "set") this.dispatchEvent(new Event("hand"));
     const { el } = target;
     if (r.act === "set") this.#absolute(i, target, r.n);
     else if (r.act === "step") el.set(el.value + r.ticks * el.step); // one tick is one arrow key
@@ -381,7 +393,8 @@ export class Control extends EventTarget {
   /** The control a mapping names, if a hand could reach it now. @param {Bind["to"]} to */
   #target(to) {
     const hit = this.#find(to);
-    return hit && !hit.el.closest("[inert], [hidden]") ? hit : null;
+    // (the visitor mode takes keys away by its style sheet alone)
+    return hit && !hit.el.closest("[inert], [hidden]") && (!this.rig.visitors || hit.el.checkVisibility()) ? hit : null;
   }
 
   /** The control a mapping names, as it stands on the desk (found again once its module is built again). @param {Bind["to"]} to */
@@ -428,6 +441,7 @@ export class Control extends EventTarget {
       return false;
     }
     if (on === this.mapping) return on;
+    if (on) this.#letGo(); // before the desk's keys are grabbed: a voice held open by a pad would not hear that the pad was let go
     this.mapping = on;
     for (const type of GRAB) this.stage[on ? "addEventListener" : "removeEventListener"](type, this.#grab, { capture: true });
     this.stage.ownerDocument[on ? "addEventListener" : "removeEventListener"]("keydown", this.#escape, { capture: true });
@@ -469,6 +483,9 @@ export class Control extends EventTarget {
       return null;
     }
     this.#unpick();
+    // the messages go to the pick from now on, so what they hold on the desk is let go: pads, and notes of a MIDI keyboard
+    this.#letGo();
+    this.rig.keys?.letGo("midi");
     this.picked = { ...target, words: wordsOf(target) };
     this.#mark(true);
     this.say(t("control.map.move", { control: this.picked.words }));

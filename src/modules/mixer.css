@@ -39,11 +39,12 @@
   .ms-sink dj-button { justify-self: start; min-block-size: var(--dj-target); }
   /* a master of room (the long and the tall form, a phone): the blend and Phones beside the route, so the section stays low */
   @container dj-module (min-width: 330px) {
-    .ms-phones { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "blend route" "phones route" "say say" "sink sink"; align-items: start; column-gap: 18px; }
+    .ms-phones { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "blend route" "phones route" "say say" "delay delay" "sink sink"; align-items: start; column-gap: 18px; }
     .ms-blend { grid-area: blend; }
     .ms-phones > dj-knob { grid-area: phones; }
     .ms-phones > dj-choice { grid-area: route; }
     .ms-phones > .ms-say { grid-area: say; }
     .ms-sink { grid-area: sink; }
+    .ms-phones > pd-delay { grid-area: delay; }
   }
 }

@@ -14,17 +14,20 @@ import { compile } from '../unit/node-engine.mjs';
 
 /** The audio-thread module of the capture: the engine's channels 1 and 2 as the context renders them, with each piece's first context frame. */
 const CAPTURE = `class PdTestCapture extends AudioWorkletProcessor {
-  constructor() { super(); this.buf = new Float32Array(8192); this.at = 0; this.first = -1; this.on = true;
+  constructor() { super(); this.buf = new Float32Array(8192); this.at = 0; this.first = -1; this.next = 0; this.on = true;
     this.port.onmessage = () => { this.flush(); this.on = false; this.port.postMessage({ done: true }); }; }
   flush() { if (this.at) this.port.postMessage({ first: this.first, frames: this.at, data: this.buf.slice(0, 2 * this.at) }); this.at = 0; this.first = -1; }
   process(inputs) {
     const ch = inputs[0];
     if (!this.on) return true;
+    // (Chromium now and then gives a block the frame of the one before it, and the next its own: a block begins where the last one ended, or later)
+    const frame = Math.max(currentFrame, this.next);
     // a piece holds frames one after the other: a frame the context did not render here starts a new piece (a gap),
     // and a block with no sound coming in (no channels) is kept as silence in its place, so nothing after it slides
-    if (this.first >= 0 && currentFrame !== this.first + this.at) this.flush();
-    if (this.first < 0) this.first = currentFrame;
+    if (this.first >= 0 && frame !== this.first + this.at) this.flush();
+    if (this.first < 0) this.first = frame;
     const n = ch[0]?.length ?? 128;
+    this.next = frame + n;
     for (let i = 0, o = 2 * this.at; i < n; i++, o += 2) { this.buf[o] = ch.length < 2 ? 0 : ch[0][i]; this.buf[o + 1] = ch.length < 2 ? 0 : ch[1][i]; }
     this.at += n;
     if (this.at === 4096) this.flush();
@@ -55,26 +58,26 @@ export const startCapture = (page, output = 0) =>
 
 /** Ends the capture, saves it at `path` (a download of the page's own) and reads it (readCapture). @param {any} page @param {string} path */
 export async function endCapture(page, path) {
-  const url = await page.evaluate(async () => {
+  const [url, where] = await page.evaluate(async () => {
     const c = window.__capture;
     c.node.port.postMessage('stop');
     await new Promise((r) => setTimeout(r, 300));
     c.node.disconnect();
     const chunks = c.chunks;
     const first = chunks[0].first;
-    // a gap: context frames that were not rendered here (its first frame after it is kept: gapAt)
-    let [next, gaps, gapAt] = [first, 0, -1];
+    // a gap: context frames that were not rendered here; the frames that were lie one after the other in the file
+    let [next, gaps, skipped] = [first, 0, 0];
+    const where = []; // the first of them, for a failure's words: seconds from the start, frames passed over
     for (const k of chunks) {
-      if (k.first !== next && !gaps++) gapAt = k.first;
+      if (k.first !== next) (gaps += 1), (skipped += k.first > next ? k.first - next : NaN), where.push([+((next - first) / c.node.context.sampleRate).toFixed(2), k.first - next]); // never back
       next = k.first + k.frames;
     }
-    const data = new Float32Array(2 * (next - first));
-    for (const k of chunks) data.set(k.data, 2 * (k.first - first));
-    return URL.createObjectURL(new Blob([Float64Array.of(first, next - first, gaps, window.patchdeck.sound.engine.origin, c.origin0, gapAt), data]));
+    const frames = chunks.reduce((n, k) => n + k.frames, 0);
+    return [URL.createObjectURL(new Blob([Float64Array.of(first, frames, gaps, window.patchdeck.sound.engine.origin, c.origin0, skipped), ...chunks.map((k) => k.data)])), where.slice(0, 12)];
   });
   const [dl] = await Promise.all([page.waitForEvent('download'), page.evaluate((u) => Object.assign(document.createElement('a'), { href: u, download: 'capture.bin' }).click(), url)]);
   await dl.saveAs(path);
-  return readCapture(path);
+  return { ...readCapture(path), where };
 }
 
 /**
@@ -113,20 +116,20 @@ export async function writer16(rate = 48000) {
 }
 
 /**
- * A capture file: [first context frame, frames, gaps, origin at its end, origin at its start, the first frame after its
- * first gap] as 64-bit floats, then the frames, left and right. (An origin: the context frame of engine frame 0.)
+ * A capture file: [first context frame, frames, gaps, origin at its end, origin at its start, the context frames its gaps
+ * passed over] as 64-bit floats, then the frames, left and right. (An origin: the context frame of engine frame 0.)
  * @param {string} path
  */
 export function readCapture(path) {
   const b = readFileSync(path);
   const head = new Float64Array(b.buffer.slice(b.byteOffset, b.byteOffset + 48));
-  return { first: head[0], frames: head[1], gaps: head[2], origin: head[3], origin0: head[4], gapAt: head[5], data: new Float32Array(b.buffer.slice(b.byteOffset + 48, b.byteOffset + b.length)) };
+  return { first: head[0], frames: head[1], gaps: head[2], origin: head[3], origin0: head[4], skipped: head[5], data: new Float32Array(b.buffer.slice(b.byteOffset + 48, b.byteOffset + b.length)) };
 }
 
 /**
  * Compares a take with the capture. A 16-bit take's last piece was made of `lastPieceFrames` frames (its sidecar
  * says so; left out, as many as the file holds of it): storage that ran out may have kept fewer of them.
- * @param {{ wav: string, capture: ReturnType<typeof readCapture>, firstFrame: number, seed?: number, pieceFrames?: number, sampleRate?: number, lastPieceFrames?: number | null }} o
+ * @param {{ wav: string, capture: ReturnType<typeof readCapture> & { where?: number[][] }, firstFrame: number, seed?: number, pieceFrames?: number, sampleRate?: number, lastPieceFrames?: number | null }} o
  */
 export async function compareTake({ wav, capture, firstFrame, seed = 0, pieceFrames = 32768, sampleRate = 48000, lastPieceFrames = null }) {
   const file = readFileSync(wav);
@@ -139,16 +142,17 @@ export async function compareTake({ wav, capture, firstFrame, seed = 0, pieceFra
   const lastAt = frames ? Math.floor((frames - 1) / pieceFrames) * pieceFrames : 0;
   const made = h.format === 's16' && lastPieceFrames ? lastPieceFrames : frames - lastAt;
   const span = Math.max(frames, lastAt + made);
-  // Each frame of the take is found in the capture by its engine frame. The context's clock may jump (Chromium, at a
-  // resume after a suspend, under load): the capture then has one gap, and the engine's origin moved by the jump; the
-  // frames before it are found by the origin at the capture's start, those after by the origin at its end.
-  const jump = capture.gaps === 1 ? capture.origin - capture.origin0 : 0;
-  const split = jump ? Math.min(span, Math.max(0, capture.gapAt - capture.origin - firstFrame)) : span;
-  const ranges = [[0, split, firstFrame + capture.origin0 - capture.first], [split, span, firstFrame + capture.origin - capture.first + split]].filter(([a, z]) => z > a);
-  const missing = ranges.reduce((n, [a, z, at]) => n + Math.max(0, -at) + Math.max(0, at + (z - a) - capture.frames), 0);
-  if (missing || capture.gaps > 1) return { frames, headerOk, missing, compared: 0, differ: -1, captureGaps: capture.gaps };
-  const heard = new Float32Array(2 * span);
-  for (const [a, z, at] of ranges) heard.set(capture.data.subarray(2 * at, 2 * (at + z - a)), 2 * a);
+  // Each frame of the take is found in the capture by its engine frame. The context's clock may jump (Chromium, at a resume
+  // after a suspend, or under load, more than once): no block was rendered there, by the engine or by the capture, so the
+  // rendered frames go on one after the other in both, and the engine's origin moved by just what the gaps passed over. Where
+  // it did not, the capture lost frames the engine rendered, and nothing is compared.
+  const clockJump = capture.origin - capture.origin0;
+  const lost = capture.skipped !== clockJump;
+  const at = firstFrame + capture.origin0 - capture.first;
+  const missing = Math.max(0, -at) + Math.max(0, at + span - capture.frames);
+  const gapsOf = { captureGaps: capture.gaps, ...((lost || clockJump) && { clockJump, skipped: capture.skipped, where: capture.where }) };
+  if (missing || lost) return { frames, headerOk, missing, compared: 0, differ: -1, ...gapsOf };
+  const heard = capture.data.slice(2 * at, 2 * (at + span));
   let differ = 0;
   if (h.format === 'f32') {
     const got = new Uint32Array(file.buffer.slice(file.byteOffset + h.head, file.byteOffset + file.length));
@@ -166,5 +170,5 @@ export async function compareTake({ wav, capture, firstFrame, seed = 0, pieceFra
   }
   let peak = 0;
   for (let i = 0; i < 2 * frames; i++) peak = Math.max(peak, Math.abs(heard[i]));
-  return { format: h.format, frames, headerOk, missing: 0, compared: 2 * frames, differ, peak, captureGaps: capture.gaps, ...(jump && { clockJump: jump }), lastPiece: { at: lastAt, made, kept: frames - lastAt } };
+  return { format: h.format, frames, headerOk, missing: 0, compared: 2 * frames, differ, peak, ...gapsOf, lastPiece: { at: lastAt, made, kept: frames - lastAt } };
 }

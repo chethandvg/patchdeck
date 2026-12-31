@@ -71,6 +71,11 @@ export const fourLong = (w, strips) => (w - FOUR.pad - (strips ? 4 * FOUR.longSt
 export const formOf = (w, h, strips = false, full = false, decks = 2) =>
   w < 600 ? "phone" : w / h > 2.4 && (!strips || (w >= LONG_STRIPS.width && h >= LONG_STRIPS.height)) && (decks < 3 || fourLong(w, strips)) ? "long" : h > w && w >= 900 ? "tall" : "laptop";
 
+/** A window lower than this (CSS px) is a phone on its side: 360 to 430 px high, with a desk of the laptop's form. */
+export const LOW = 480;
+/** Whether the header stands close, so that a deck's Play key is reached within one screen there. @param {Form} form @param {number} h The box's height in CSS px. */
+export const isLow = (form, h) => form !== "phone" && h < LOW;
+
 /** @param {Form} form */
 export const wholeHands = (form) => form === "long" || form === "tall";
 

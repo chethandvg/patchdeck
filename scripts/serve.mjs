@@ -22,6 +22,8 @@ const TYPES = {
   '.svg': 'image/svg+xml',
   '.webmanifest': 'application/manifest+json',
   '.json': 'application/json',
+  '.txt': 'text/plain; charset=utf-8',
+  '.flac': 'audio/flac',
 };
 
 /**

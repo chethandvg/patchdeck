@@ -10,13 +10,42 @@
 // limit stops a take; a take whose page closed is mended. The picture moves only while its source sounds; another
 // picture or source cross-fades; a part of 96 px changes no faster on a big screen than on the desk.
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { TakeWriter, frameBytes, headerBytes, maxFrames, readHeader, recover, wavHeader } from '../../src/take.js';
 import { roomWords, sizeWords } from '../../src/units.js';
 import { desk, tone, until } from './node-engine.mjs';
-import { writer16 } from '../browser/compare.mjs';
+import { compareTake, writer16 } from '../browser/compare.mjs';
 
 const SR = 48000;
+
+test('the browser check of a take: found in the capture past any number of jumps of the clock; a frame the capture lost, or one wrong sample, is told', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'patchdeck-take-'));
+  try {
+    const wav = join(dir, 'take.wav');
+    const data = Float32Array.from({ length: 2 * 5000 }, (_, i) => Math.sin(i));
+    const [frames, from] = [3000, 1000];
+    const file = Buffer.concat([wavHeader({ format: 'f32', sampleRate: SR, frames }), Buffer.from(data.slice(2 * from, 2 * (from + frames)).buffer)]);
+    writeFileSync(wav, file);
+    // the engine began at context frame 200, the capture at 456 (engine frame 256): the take at engine frame 1256
+    const capture = { first: 456, frames: 5000, gaps: 0, origin: 200, origin0: 200, skipped: 0, data };
+    const told = async (/** @type {Partial<typeof capture>} */ more = {}) => {
+      const { compared, differ, missing } = await compareTake({ wav, capture: { ...capture, ...more }, firstFrame: 1256 });
+      return [compared, differ, missing];
+    };
+    assert.deepEqual(await told(), [6000, 0, 0]);
+    assert.deepEqual(await told({ gaps: 8, skipped: 3072, origin: 3272 }), [6000, 0, 0], 'eight jumps: the engine rendered nothing there either');
+    for (const lost of [{ gaps: 1, skipped: 128 }, { gaps: 2, skipped: 512, origin: 584 }, { gaps: 1, skipped: NaN, origin: 328 }]) assert.deepEqual(await told(lost), [0, -1, 0], 'the capture lost what the engine rendered');
+    assert.deepEqual(await told({ frames: 3900, data: data.slice(0, 7800) }), [0, -1, 100], 'the capture ended before the take');
+    file.writeFloatLE(0.123, file.length - 4);
+    writeFileSync(wav, file);
+    assert.deepEqual(await told(), [6000, 1, 0]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 /** A file in memory with the face of a take's file; `cap` bytes at most, then storage is full (a write past it writes up to it when `partial`). */
 function memoryFile({ cap = Infinity, partial = false } = {}) {

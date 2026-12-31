@@ -26,5 +26,7 @@
   .rc-len, .rc-none { font-family: var(--dj-font-num); font-size: var(--dj-t-1); font-variant-numeric: tabular-nums; color: var(--dj-ink-2); }
   .rc-acts { display: flex; flex-wrap: wrap; gap: 6px; }
   .rc-acts:empty { display: none; }
+  .rc-owes { font-family: var(--dj-font-num); font-size: var(--dj-t-1); font-stretch: 87.5%; line-height: 1.45; color: var(--dj-ink-2); overflow-wrap: anywhere; }
+  .rc-owes q { quotes: none; color: var(--dj-ink); user-select: all; }
   .rc-takes .pd-key { padding-inline: 10px; }
 }

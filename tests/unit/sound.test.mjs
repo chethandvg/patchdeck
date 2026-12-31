@@ -58,7 +58,11 @@ test('a loaded track plays, its place moves, the master level and power arrive, 
     assert.ok(master.out.mid > 0.8, `the master's mid band is lit (${master.out.mid})`);
     rig.set('master', 'level', 1);
     assert.equal(sound.blocks.value(blocksOf(sound, 'master')[0], 'gain'), gainOf(1));
+    rig.set('master', 'level', 0.25);
+    assert.equal(sound.level, gainOf(0.25), 'what plays beside the desk (the click of the delay tool) goes down with it');
+    rig.set('master', 'level', 1);
     rig.power('master', false);
+    assert.equal(sound.level, 0);
     await sound.follow();
     assert.equal(sound.blocks.value(blocksOf(sound, 'master')[0], 'gain'), 0);
     await sleep(30);

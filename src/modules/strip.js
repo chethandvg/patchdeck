@@ -17,7 +17,9 @@
 // the module in its band times what passes there, and a line says what passes in decibels.
 
 import { DjModule, announce, bandOf, clamp, clock, decibels, hzAt, levelOf, say, shade, surface, tone } from "@chethandvg/design-system";
+import { moduleWords } from "../names.js";
 import { CUTS, eqPass, filterPass } from "../response.js";
+import { HEADS } from "../rig.js";
 import { att, esc, t, words } from "../text.js";
 import "./strip.css";
 
@@ -166,9 +168,10 @@ class DjChannel extends DjModule {
   }
 
   build() {
-    const deck = this.state?.spec.deck ?? "";
-    // "Cue (phones)": the deck's own Cue key sets its cue point; this one sends the deck to the headphones
-    const cue = this.state?.spec.phones ? `<dj-button class="ch-cue" name="cue" ${att("label", "channel.cue")} ${att("aria", "channel.cue.how", { deck })} toggle lamp></dj-button>` : "";
+    const letter = this.state?.spec.deck;
+    // "Cue (phones)": the deck's own Cue key sets its cue point; this one sends its strip's sound to the headphones, a deck's or an outside input's
+    const head = [...(this.rig?.modules.values() ?? [])].find((m) => HEADS.has(m.type) && m.spec.deck === letter)?.id ?? `deck:${letter}`;
+    const cue = this.state?.spec.phones ? `<dj-button class="ch-cue" name="cue" ${att("label", "channel.cue")} ${att("aria", "channel.cue.how", { name: moduleWords(head) })} toggle lamp></dj-button>` : "";
     return `<div class="ch"><dj-knob name="gain" ${att("label", "channel.gain")} scale="gain" bands="all" detent></dj-knob>${cue}
       <div class="ch-out"><dj-fader name="level" ${att("label", "channel.level")} scale="level" default="1"></dj-fader><dj-meter name="meter" ${att("label", "channel.meter", { channel: this.label })}></dj-meter></div>${this.caption}</div>`;
   }

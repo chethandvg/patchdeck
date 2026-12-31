@@ -21,13 +21,13 @@
   .pd:not([data-form="phone"]) .pd-desk[data-waves] pd-waves { display: grid; grid-area: w; }
 
   /* --- where each deck and strip of four stands ------------------------------------------------------- */
-  .pd:not([data-form="phone"]) .pd-desk[data-four] :is(dj-deck[module="deck:C"], .pd-socket[data-deck="C"]) { grid-area: c; }
-  .pd:not([data-form="phone"]) .pd-desk[data-four] :is(dj-deck[module="deck:D"], .pd-socket[data-deck="D"]) { grid-area: d; }
+  .pd:not([data-form="phone"]) .pd-desk[data-four] :is(dj-deck[module="deck:C"], dj-line[module="line:C"], dj-tab[module="tab:C"], .pd-socket[data-deck="C"]) { grid-area: c; }
+  .pd:not([data-form="phone"]) .pd-desk[data-four] :is(dj-deck[module="deck:D"], dj-line[module="line:D"], dj-tab[module="tab:D"], .pd-socket[data-deck="D"]) { grid-area: d; }
   .pd:not([data-form="phone"]) .pd-desk :is(.pd-socket[data-deck="A"]) { grid-area: a; }
   .pd:not([data-form="phone"]) .pd-desk :is(.pd-socket[data-deck="B"]) { grid-area: b; }
   .pd:not([data-form="phone"]) .pd-desk[data-four] .pd-strip[data-deck="C"] { grid-area: sc; }
   .pd:not([data-form="phone"]) .pd-desk[data-four] .pd-strip[data-deck="D"] { grid-area: sd; }
-  .pd:not([data-form="phone"]) .pd-desk[data-four] dj-deck { --ports: "out:bottom"; --port: 50%; }
+  .pd:not([data-form="phone"]) .pd-desk[data-four] :is(dj-deck, dj-line, dj-tab) { --ports: "out:bottom"; --port: 50%; }
   .pd:not([data-form="phone"]) .pd-desk[data-four] .pd-strip dj-eq { --ports: "in:top out:bottom"; --port: 50%; }
 
   /* laptop and tall, two by two (by side), the strips under the decks */
@@ -43,7 +43,7 @@
   .pd:is([data-form="laptop"], [data-form="tall"]) .pd-desk[data-four] .pd-mix { grid-template-columns: repeat(2, minmax(0, 1fr)); justify-self: center; inline-size: min(100%, 1120px); align-items: start; }
   /* where a deck does not stand right over its strip (two by two), the cable from it would cross another deck: not drawn
      (the strip carries the deck's letter and pips) */
-  .pd:is([data-form="laptop"], [data-form="tall"]):not([data-across]) .pd-desk[data-four] dj-cable[from^="deck:"] { display: none !important; }
+  .pd:is([data-form="laptop"], [data-form="tall"]):not([data-across]) .pd-desk[data-four] dj-cable:is([from^="deck:"], [from^="line:"]) { display: none !important; }
 
   /* long: the outer decks at the two ends, the inner ones next to them, the four strips between with the mixer under them,
      the players under all; the track list under the desk. The row is higher than the box: the page scrolls down. */
@@ -60,7 +60,7 @@
   .pd[data-form="long"] .pd-desk[data-four] dj-deck { block-size: auto; }
   /* in the long row a deck's cable to its strip and a channel's to the crossfader would cross the decks and strips beside
      them: not drawn (each strip carries its deck's letter and pips) */
-  .pd[data-form="long"] .pd-desk[data-four] dj-cable:is([from^="deck:"], [to="cross"]) { display: none !important; }
+  .pd[data-form="long"] .pd-desk[data-four] dj-cable:is([from^="deck:"], [from^="line:"], [to="cross"]) { display: none !important; }
   /* each strip in two columns, its channel on the mixer's side: C as A, D as B */
   .pd[data-form="long"] .pd-desk[data-four] .pd-strip { grid-template-columns: minmax(0, 1fr) 248px; }
   .pd[data-form="long"] .pd-desk[data-four] .pd-strip:is([data-deck="B"], [data-deck="D"]) { grid-template-columns: 248px minmax(0, 1fr); }

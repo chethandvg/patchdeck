@@ -50,3 +50,28 @@ export function widen(module, out, seconds) {
 
 /** The most time one frame's rise of a wide light takes: a frame of a 60 Hz screen (see widen). */
 export const WIDE_FRAME = 1 / 60;
+
+/**
+ * What a value was `late` ms before `now`, null before there was one: `past` keeps those that are still on their way to be heard.
+ * @template T @param {{ at: number, value: T }[]} past @param {T} value @param {number} late @param {number} now ms @returns {T | null}
+ */
+export function heardOf(past, value, late, now) {
+  past.push({ at: now, value });
+  while (past.length > 1 && past[1].at <= now - late) past.shift();
+  return past[0].at <= now - late ? past[0].value : null;
+}
+
+/**
+ * A module's light as its sound is heard: on an output that is `late` ms behind (Sound.lateMs: null under the settings table's
+ * cueLateMs, where the light is left as it is), `module.out` becomes what it was that long ago. Sound up to 125 ms behind its
+ * picture is not noticed (ITU-R BT.1359-1), so a wired output needs none of it.
+ * @param {{ out: Bands, unheard?: { at: number, value: Bands }[] }} module @param {number | null} late @param {number} now ms
+ */
+export function heardLight(module, late, now) {
+  if (late === null) {
+    module.unheard = undefined;
+    return;
+  }
+  const heard = heardOf((module.unheard ??= []), { ...module.out }, late, now);
+  for (const band of BAND_NAMES) module.out[band] = heard?.[band] ?? 0;
+}

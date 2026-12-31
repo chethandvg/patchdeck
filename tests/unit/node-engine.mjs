@@ -7,7 +7,7 @@
 // engine's four channels: the main output's left and right, the headphones' left and right) so that a
 // test can look for clicks.
 import { readFileSync } from 'node:fs';
-import { CHUNK_SAMPLES, CONTROLS, DEFAULT_LIMITS, KINDS, LOOP_LAYERS, limitArgs } from '@chethandvg/web-audio-kit/table.js';
+import { CHUNK_SAMPLES, CONTROLS, DEFAULT_LIMITS, KINDS, LOOP_LAYERS, MADE_REFUSALS, NOTES, ZONE_STRIDE, limitArgs } from '@chethandvg/web-audio-kit/table.js';
 import { Engine, Peaks, pcm16 } from '@chethandvg/web-audio-kit/host.js';
 import { TABLE, engineLimits } from '../../src/device.js';
 import { addModule, addable } from '../../src/free.js';
@@ -36,12 +36,16 @@ export class NodeEngine {
   constructor(x, sampleRate) {
     this.x = x;
     this.sampleRate = sampleRate;
+    /** Where web-audio-kit's chooseInstrument reads the engine's rate, as from the page's own node. */
+    this.node = { context: { sampleRate } };
     this.layout = Array.from({ length: x.eng_blocks() }, (_, b) => NAMES[x.eng_kind(b)]);
     this.glideFrames = x.eng_glide_frames();
     /** @type {Map<string, Set<Function>>} */
     this.listeners = new Map();
     this.last = null;
     this.peaks = new Peaks();
+    /** @type {Map<number, { sample: (frame: number) => number }>} what feeds each live input's port (input) */
+    this.sources = new Map();
     /** @type {Float32Array[][]} the parts rendered so far, one list per output channel */
     this.outs = [[], [], [], []];
     /** @type {Float32Array[]} with keepMaster, the master rows of each block rendered (left and right interleaved), as the recording tap reads them */
@@ -71,6 +75,12 @@ export class NodeEngine {
     const x = this.x;
     for (let left = frames; left > 0; ) {
       const n = Math.min(128, left);
+      for (const [port, { sample }] of this.sources) {
+        const [l, r] = [0, 1].map((c) => new Float32Array(x.memory.buffer, x.eng_input_ptr() + 512 * c, n));
+        const from = x.eng_frame();
+        for (let i = 0; i < n; i++) l[i] = r[i] = sample(from + i);
+        x.eng_input(port, n);
+      }
       x.eng_render(n);
       const at = x.eng_out_ptr();
       this.outs.forEach((parts, c) => parts.push(new Float32Array(x.memory.buffer, at + 512 * c, n).slice()));
@@ -117,10 +127,30 @@ export class NodeEngine {
     return () => this.listeners.get(type).delete(fn);
   }
 
+  /** The next message of a type, as the page's host gives it (here only the readings come). @param {string} type */
+  next(type) {
+    return new Promise((ok) => {
+      const off = this.on(type, (/** @type {any} */ m) => (off(), ok(m)));
+    });
+  }
+
   /** The page's host's own: a block's latest reading, and its largest peak and band levels since this was last asked for. */
   reading = Engine.prototype.reading;
   peak = Engine.prototype.peak;
   mean = Engine.prototype.mean;
+
+  /**
+   * Feeds live input `port`, as the page's Engine.input: `source` gives the sample of each engine frame, handed in before the
+   * block that plays it; null takes it off, and resolves once the port has faded out (one glide, and a block).
+   */
+  async input(port, source) {
+    if (source) this.sources.set(port, source);
+    else if (this.sources.delete(port)) {
+      const faded = this.frame + this.glideFrames + 128;
+      await until(() => this.frame >= faded || !this.timer, 3000, 'the port to fade out');
+    }
+    return { port, on: !!source, frame: this.frame };
+  }
 
   /** A looper's room, every layer at once (the page's Engine makes one layer a block): resolves with the frames each layer holds. */
   async room(block, frames) {
@@ -128,22 +158,61 @@ export class NodeEngine {
     return this.x.eng_loop_room(block);
   }
 
-  /** Loads a track (or, with `sound`, a sound of pads or a drum machine) at once (the page's Engine paces it in chunks; here nothing else runs meanwhile). */
-  async load(block, { sampleRate, channels }, { sound } = {}) {
+  /** Loads a track (or, with `sound`, a sound of pads or a drum machine; with `zones`, an instrument's pack) at once (the page's Engine paces it in chunks; here nothing else runs meanwhile). */
+  async load(block, { sampleRate, channels }, { sound, zones, onshare } = {}) {
     const x = this.x;
     const ch = channels.slice(0, 2);
     const n = ch.length;
     const frames = ch[0].length;
-    const started = sound === undefined ? x.eng_load(block, frames, n, Math.round(sampleRate)) : x.eng_load_sound(block, sound, frames, n, Math.round(sampleRate));
+    if (zones) new Float64Array(x.memory.buffer, x.eng_zones_ptr(), zones.length).set(zones);
+    const started = zones ? x.eng_load_instrument(block, frames, n, Math.round(sampleRate), zones.length / ZONE_STRIDE) : sound === undefined ? x.eng_load(block, frames, n, Math.round(sampleRate)) : x.eng_load_sound(block, sound, frames, n, Math.round(sampleRate));
     if (!started) return { ok: false, block, frames: 0 };
     const per = Math.floor(CHUNK_SAMPLES / n);
     for (let start = 0; start < frames; start += per) {
       const part = pcm16(ch, start, Math.min(per, frames - start));
       new Int16Array(x.memory.buffer, x.eng_chunk_ptr(), part.length).set(part);
       if (!x.eng_append(block, part.length / n)) return { ok: false, block, frames: 0 };
+      onshare?.(Math.min(1, (start + per) / frames));
     }
     return { ok: true, block, frames };
   }
+}
+
+/** The page's Worker, for web-audio-kit's made-worker.js: it makes the pack in this thread, after `ms`. A test that chooses a made instrument puts it in globalThis.Worker. */
+export class MadeWorker {
+  static ms = 0;
+  postMessage({ module, index, rate, room }) {
+    setTimeout(() => {
+      if (this.ended) return;
+      const x = /** @type {any} */ (new WebAssembly.Instance(module, {}).exports);
+      const frames = x.eng_made(index, rate, room);
+      const made = frames ? { data: new Float32Array(x.memory.buffer, x.eng_made_ptr(), frames).slice(), zones: new Float64Array(x.memory.buffer, x.eng_zones_ptr(), x.eng_made_zones() * ZONE_STRIDE).slice() } : { refused: MADE_REFUSALS[x.eng_made_refused()] };
+      this.onmessage({ data: { frames, ...made } });
+    }, MadeWorker.ms);
+  }
+  terminate() {
+    this.ended = true;
+  }
+}
+
+/**
+ * Every instrument of a desk (given a Packs, desk()) with a sound at its heaviest: a held one, whose notes loop, and the made
+ * instrument that takes the most memory. Gives what strikes eight new notes on each, which take the places of the eight held:
+ * with eight more fading out, sixteen voices.
+ * @param {Rig} rig
+ */
+export async function playInstruments(rig) {
+  globalThis.Worker ??= /** @type {any} */ (MadeWorker);
+  const all = /** @type {any[]} */ ([...rig.modules.values()].filter((m) => m.type === 'instrument'));
+  for (const [i, m] of all.entries()) {
+    rig.set(m.id, 'sound', i ? 'harp-synth' : 'organ-synth');
+    await until(() => m.info && !m.loading, 20000, `the sound of ${m.id}`);
+  }
+  let turn = 0;
+  return () => {
+    turn += 1;
+    for (const m of all) for (let i = 0; i < NOTES; i += 1) m.press(m.keyAt(2 * i + (turn % 2)));
+  };
 }
 
 /** A stereo tone of `seconds` at `hz` and peak `level`. */
@@ -285,13 +354,14 @@ export function fullest(limits, order = (items) => items) {
  * A desk at `level` (or a setup) on the real engine, with the limits of a row of the device table, as the page has them.
  * The context is a stand-in: its clock is the engine's (currentTime), it has no output timestamp. `wasm`: an engine
  * module compiled already (compile), so that several desks share its code as the page's engines do; else a new one.
+ * `packs`: the instruments' store (instruments.js), for a desk whose instruments load.
  */
-export async function desk(level = 1, row = TABLE.standard, sampleRate = 48000, wasm = null) {
+export async function desk(level = 1, row = TABLE.standard, sampleRate = 48000, wasm = null, packs = null) {
   wasm ??= await compile();
   const engine = (await NodeEngine.create(wasm, { sampleRate, limits: engineLimits(row, sampleRate) })).run();
   const rig = new Rig(typeof level === 'number' ? setupOf(level) : level, { makeDeck: (m, r) => new TrackDeck(m, r) });
   const ctx = /** @type {any} */ ({ sampleRate, get currentTime() { return engine.frame / sampleRate; }, baseLatency: 0, outputLatency: 0 });
-  const sound = new Sound({ ctx, engine: /** @type {any} */ (engine), wasm, row });
+  const sound = new Sound({ ctx, engine: /** @type {any} */ (engine), wasm, row, packs });
   await sound.attach(rig);
   const tick = setInterval(() => rig.step(1 / 60), 5);
   return { engine, rig, sound, close: () => (clearInterval(tick), engine.stop()) };

@@ -51,6 +51,12 @@ test('the deck kind: eight cue points on the beat, a jump, Clear; loops from the
   assert.ok(Math.abs(loop.beats - LOOP_RANGE[0]) < 1e-12, `${loop.beats}`);
   for (let i = 0; i < 12; i++) loop = a.loopScale(2);
   assert.ok(Math.abs(loop.beats - LOOP_RANGE[1]) < 1e-12);
+  // wherever the loop starts, half of 4 beats is 2 beats and twice that 4 again: the length keys light by it, and a lesson asks for it
+  for (let at = 0; at < 60; at += 1) {
+    a.deck.seek(at + 0.4);
+    a.loopBeats(4);
+    assert.deepEqual([a.loopScale(0.5).beats, a.loopScale(2).beats], [2, 4], `from beat ${at}`);
+  }
   assert.equal(a.loopOn(false).on, false);
   assert.equal(a.loopOn(true).on, true);
   // By hand: In takes the exact place, Out the end, before In nothing.

@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TABLE, engineLimits } from '../../src/device.js';
-import { CHANNEL_ORDER, KINDS, LETTERS, SETUP_SCHEMA, addModule, addable, freeOf, fromSaved, inFlowOrder, itemWords, moveModule, problemsOf, removable, removeWords, toSaved, unfollowedWords } from '../../src/free.js';
+import { CHANNEL_ORDER, KINDS, LETTERS, SETUP_SCHEMA, addModule, addable, freeOf, fromSaved, inFlowOrder, itemWords, moveModule, placeSound, placeable, problemsOf, removable, removeWords, toSaved, unfollowedWords } from '../../src/free.js';
 import { Rig, removeModule } from '../../src/rig.js';
 import { check } from '../../src/schema.js';
 import { LEVELS, setupOf } from '../../src/setups.js';
@@ -201,13 +201,13 @@ test('four decks, one heard at a time: the crossfader removed and added (in the 
  */
 const offeredRemovals = (setup, limits) => setup.modules.filter((m) => m.id !== 'deck:A' && m.id !== 'deck:B' && removable(setup, m.id, limits).ok);
 
-test('a walk of 40 edits the page offers (the Add list and the Remove keys), on the real engine with each row of the device table while decks A and B play: each is followed, nothing is refused, nothing clicks, no gap', async (t) => {
+test('a walk of 40 edits the page offers (the Add list, the Remove keys and the sounds the Space places), on the real engine with each row of the device table while decks A and B play: each is followed, nothing is refused, nothing clicks, no gap', async (t) => {
   for (const [name, row] of Object.entries(TABLE)) {
     const limits = engineLimits(row, SR);
     const worst = { step: 0, level: -Infinity, dip: 0 };
     const d = await desk(6, row);
     try {
-      await edit(d.rig, d.sound, freeOf(d.rig.current()));
+      await edit(d.rig, d.sound, addModule(freeOf(d.rig.current()), 'space'));
       await d.sound.load(d.rig.get('deck:A'), monoTone(443, 60, 0.4), { id: 'a', title: 'A' });
       await d.sound.load(d.rig.get('deck:B'), monoTone(2999.7, 60, 0.3), { id: 'b', title: 'B' });
       d.rig.get('deck:A').play(true);
@@ -220,7 +220,8 @@ test('a walk of 40 edits the page offers (the Add list and the Remove keys), on 
         const cur = d.rig.current();
         const adds = addable(cur, limits).filter((x) => x.ok).map((x) => [`add ${x.id}`, addModule(cur, x.type, { deck: x.deck })]);
         const removes = offeredRemovals(cur, limits).map((m) => [`remove ${m.id}`, removeModule(cur, m.id)]);
-        const [what, setup] = pick((next() < 0.55 && adds.length) || !removes.length ? adds : removes);
+        const places = cur.modules.some((m) => m.type === 'space') ? placeable(cur, limits).filter((x) => x.ok).map((x) => [`${x.placed ? 'take back' : 'place'} ${x.id}`, placeSound(cur, x.id, !x.placed)]) : [];
+        const [what, setup] = pick(places.length && next() < 0.3 ? places : (next() < 0.55 && adds.length) || !removes.length ? adds : removes);
         await noClick(t, d, `${name} row, edit ${i + 1}: ${what}`, (rig, sound) => edit(rig, sound, setup), worst);
       }
     } finally {
@@ -444,23 +445,28 @@ test("the Add list turns modules away before the engine would refuse them, in wo
       'players first': (items) => [...items.filter((i) => KINDS[i.type].group === 'play'), ...items],
       'no crossfader, no effects': (items) => items.filter((i) => i.type !== 'crossfader' && i.type !== 'fx'),
       'effects first, no crossfader': (items) => [...items.filter((i) => i.type === 'fx'), ...items.filter((i) => i.type !== 'crossfader')],
+      // the live inputs: an outside input in a deck's place, and the microphone (which sums all the music itself), or a second outside input
+      'the microphone and an outside input first, no crossfader, no effects': (items) => liveFirst(items, ['mic', 'line']),
+      'two outside inputs first, their channels without EQ and filter': (items) => liveFirst(items, ['line', 'channel']).filter((i) => !['mic', 'eq', 'filter'].includes(i.type)),
     };
-    let most = 0;
+    /** The Add list with one of each of `first` before the rest, no crossfader and no effects. */
+    const liveFirst = (items, first) => [...first.flatMap((type) => items.filter((i) => i.type === type)), ...items].filter((i) => i.type !== 'crossfader' && i.type !== 'fx');
+    let most = { gains: 0, desk: null };
     for (const [way, order] of Object.entries(ways)) {
       const s = fullest(limits, order);
       const need = blocksNeeded(s);
-      most = Math.max(most, need.gains ?? 0);
+      if ((need.gains ?? 0) > most.gains) most = { gains: need.gains, desk: s };
       for (const [key, n] of Object.entries(need)) assert.ok(n <= limits[key], `${name}, ${way}: ${n} ${key}, the row holds ${limits[key]}`);
       assert.ok(inFlowOrder(s), `${name}, ${way}: in the order of the sound`);
       const refused = addable(s, limits).filter((i) => !i.ok);
-      for (const i of refused) assert.match(itemWords(i, i.type).why, /^(This device holds|The sound engine)/, `${name}: ${i.id}`);
+      for (const i of refused) assert.match(itemWords(i, i.type).why, /^(This device holds|The sound engine|All four letters)/, `${name}: ${i.id}`);
       t.diagnostic(`${name} row, ${way}: ${s.modules.length} modules, ${JSON.stringify(need)}; turned away: ${refused.map((i) => `${i.id} (${itemWords(i, i.type).why})`).join(', ') || 'none'}`);
     }
-    assert.equal(limits.gains, most, `the ${name} row's gains are what its fullest desk needs`);
-    // the engine builds the fullest desk (no crossfader, no effects: the most gains), nothing refused
+    assert.equal(limits.gains, most.gains, `the ${name} row's gains are what its fullest desk needs`);
+    // the engine builds the fullest desk (no crossfader, no effects, and the live inputs: the most gains), nothing refused
     const { engine, rig, sound, close } = await desk(1, row);
     try {
-      await edit(rig, sound, fullest(limits, ways['no crossfader, no effects']));
+      await edit(rig, sound, most.desk);
       assert.equal(sound.problem, null, sound.problem?.message);
       assert.equal(engine.x.eng_refused(), 0);
       for (const id of rig.modules.keys()) if (HALVES[rig.get(id).type]) assert.ok(sound.made.has(id), `${name}: ${id} built`);

@@ -15,3 +15,9 @@ Unless required by applicable law or agreed to in writing, software distributed 
 is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or
 implied. See the License for the specific language governing permissions and limitations under the
 License.
+
+The sound around the head on headphones uses filters made from the compact set of "HRTF Measurements of
+a KEMAR Dummy-Head Microphone" by Bill Gardner and Keith Martin, MIT Media Lab Perceptual Computing
+Technical Report 280, May 1994 (https://sound.media.mit.edu/resources/KEMAR.html):
+"This HRTF data is Copyright 1994 by the MIT Media Lab. It is provided without any usage restrictions. We
+request that you cite the authors when using this data for research or commercial applications."

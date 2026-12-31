@@ -8,10 +8,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TABLE, engineLimits, tooBusy } from '../../../src/device.js';
+import { placeSound, placeable } from '../../../src/free.js';
+import { Packs } from '../../../src/instruments.js';
 import { setupOf } from '../../../src/setups.js';
 import { blocksNeeded } from '../../../src/sound.js';
+import { placeName } from '../../../src/space.js';
 import { beatTrack, samplesOf } from '../../beat-track.mjs';
-import { compile, desk, fullest, sleep, spread, timeBlocks, until } from '../node-engine.mjs';
+import { compile, desk, fullest, playInstruments, sleep, spread, timeBlocks, until } from '../node-engine.mjs';
 
 const SR = 48000;
 /** The time of one block of 128 frames at 48 kHz, in µs. */
@@ -44,11 +47,12 @@ const strikePads = (rig) => {
 /**
  * The time per block of one pass of a desk, in µs, on a fresh engine: four decks playing beat tracks at four speeds,
  * `keep` of them on Keep key, every deck jumping every 2 s, both effects units engaged (the first an echo, the second a
- * reverb, at full amount), every player at its heaviest (the pads struck again every half second), each looper keeping
- * a layer and recording a second. `n` blocks, timed one by one.
+ * reverb, at full amount), every sound its Space module places circling in a beat on headphones, every player at its heaviest (the pads struck again every half second), each looper keeping
+ * a layer and recording a second, each instrument at sixteen voices (eight new notes every half second). `n` blocks, timed one
+ * by one.
  */
 async function timePass(setup, { keep, n, wasm }) {
-  const { engine, rig, sound, close } = await desk(1, TABLE.standard, SR, wasm);
+  const { engine, rig, sound, close } = await desk(1, TABLE.standard, SR, wasm, new Packs());
   try {
     rig.load(setup);
     await sound.follow();
@@ -65,7 +69,13 @@ async function timePass(setup, { keep, n, wasm }) {
       rig.set(m.id, 'amount', 1);
       rig.set(m.id, 'engaged', true);
     }
+    for (const m of [...rig.modules.values()].filter((x) => x.type === 'space')) {
+      rig.set(m.id, 'ears', 'phones');
+      for (const id of m.inputs) rig.set(m.id, placeName(id), [0.7, 0.6, 0.6, 0.5, 0, 1]);
+    }
     playersOn(rig);
+    const strikeInstruments = await playInstruments(rig);
+    strikeInstruments();
     strikePads(rig);
     await sound.follow();
     // each looper keeps a layer of one bar and records a second one while the blocks are timed
@@ -81,7 +91,10 @@ async function timePass(setup, { keep, n, wasm }) {
     const every = Math.round((2 * SR) / 128);
     const script = (/** @type {number} */ i) => {
       if (i % every === every - 1) decks.forEach((d, k) => d.deck.seek(((i / every + k) % 4) * 8 + 2));
-      if (i % 188 === 0) strikePads(rig);
+      if (i % 188 === 0) {
+        strikePads(rig);
+        strikeInstruments();
+      }
     };
     return { ...spread(timeBlocks(engine, n, script)), refused: engine.x.eng_refused() };
   } finally {
@@ -117,7 +130,9 @@ const share = (us) => +(us / BLOCK_US).toFixed(3);
 
 test('the full rig of level 7 keeps the time limit of a block: mean, 99th percentile and the slowest block that comes back in every tenth of a pass, the looper playing a layer and recording one; so does the heaviest desk the Add list allows; tooBusy warns while the slowest block of the heaviest desk a row allows, in proportion to its mean, still fits nine tenths of a block', async (t) => {
   const runs = [];
-  const heaviest = fullest(engineLimits(TABLE.standard, SR));
+  const limits = engineLimits(TABLE.standard, SR);
+  let heaviest = fullest(limits);
+  for (let next; (next = placeable(heaviest, limits).find((x) => !x.placed && x.ok)); ) heaviest = placeSound(heaviest, next.id, true);
   for (const [name, setup, keep] of [['level 7 (two decks on Keep key)', setupOf(7), 2], ['level 7, four decks on Keep key', setupOf(7), 4], ['the heaviest desk the Add list allows, four decks on Keep key', heaviest, 4]]) {
     const m = await timeDesk(setup, { keep });
     t.diagnostic(`${name}: mean ${m.mean.toFixed(1)} µs, p99 ${m.p99.toFixed(1)} µs, the slowest block that comes back in every tenth of a pass ${m.slow.toFixed(1)} µs (each the median of ${PASSES} passes on fresh engines): ${share(m.mean)}, ${share(m.p99)} and ${share(m.slow)} of a block (${BLOCK_US.toFixed(0)} µs); the single largest block of each pass ${m.maxes.map((x) => x.toFixed(1)).join(', ')} µs (their median ${m.max.toFixed(1)}, ${share(m.max)}); refused ${m.refused}`);

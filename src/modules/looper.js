@@ -9,6 +9,7 @@
 
 import { BAND_NAMES, DjModule, announce, clock, levelOf, peakOf, rim, say, surface } from "@chethandvg/design-system";
 import { CLEAR_MS, LOOP_BARS, LOOP_LAYERS, deskBpmOf, roomSaid } from "../kinds.js";
+import { tabRule } from "../tabs.js";
 import { att, joined, num, says, t } from "../text.js";
 import { bpmNumber, sayBars, sayBpm } from "../units.js";
 import "./looper.css";
@@ -92,7 +93,7 @@ class DjLooper extends DjModule {
 
   draw() {
     const { state: s, parts: p } = this;
-    const words = this.#words();
+    const words = joined([this.#words(), tabRule(this.rig, "loop")], "kit.sentences.stopped");
     if (words !== this.#said) p.say.textContent = this.#said = words;
     if (Number(p.bars.value) !== Number(s.controls.bars)) p.bars.value = s.controls.bars;
     const take = s.layers.find((/** @type {any} */ l) => l.state !== "heard");

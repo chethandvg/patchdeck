@@ -35,8 +35,13 @@
   }
   .pd-sh-dialog::backdrop { background: color-mix(in oklch, var(--dj-ground) 72%, transparent); }
   .pd-sh-dialog p { margin: 0 0 10px; }
+  /* a code as large as the window holds it with its words (qr-view.js), to be scanned from across a table */
+  .pd-sh-dialog.pd-code-view { inline-size: fit-content; max-inline-size: calc(var(--pd-vw) - 2 * var(--dj-pad)); }
+  .pd-code-view canvas { display: block; inline-size: min(calc(var(--pd-vw) - 5 * var(--dj-pad)), calc(var(--pd-vh) - 13rem)); aspect-ratio: 1; margin-block-end: 10px; image-rendering: pixelated; border-radius: var(--dj-r-1); }
+  .pd-code-view p { max-inline-size: 60ch; }
   .pd-sh-title { margin: 0 0 10px; font-family: var(--dj-font-display); font-size: var(--dj-t-3); font-weight: 800; }
   .pd-sh-video { display: block; inline-size: 100%; max-block-size: calc(var(--pd-vh) / 2); margin-block-end: 10px; border-radius: var(--dj-r-2); background: var(--dj-well); }
+  .pd-sh-dialog[name="cam"] { inline-size: 100%; } /* as wide as a dialog may be from the start: before the camera's picture comes its few words would hold it narrow */
   /* the camera's picture comes upright for the upright screen, so it matches the world it shows. On a desk the page turned
      itself (rotate.js, way b) its dialog turns a quarter with the desk, and the picture is turned back inside it, so it still
      matches the world: in a square box, which a quarter turn leaves where it was, the whole picture in it */

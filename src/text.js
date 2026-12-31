@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
 // The app's words. Every word the app shows or speaks is in one table per language, src/text/<language>.json (English only
-// for now; README, "Languages", says how one is added), and every module takes its words from here:
+// for now; docs/how-it-is-put-together.md, "Languages", says how one is added), and every module takes its words from here:
 //   t("deck.play")                        a text by its key, its {names} filled from a second argument. A count `n` picks the
 //                                         plural form. Keys are written whole, never put together from parts, so that
 //                                         scripts/text.mjs can tell which are used

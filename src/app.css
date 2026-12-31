@@ -47,7 +47,7 @@
 
   /* --- the desk turned by the page itself (rotate.js, the Rotate key's way b): the window stays upright, and the body, laid
      out as wide as the screen is high, is shown a quarter turn clockwise and scrolls by itself. Chosen after a bare page was
-     tried in Chromium, Firefox and WebKit at 390 by 844 (README, "The Rotate key"): a turned box that scrolls itself took the
+     tried in Chromium, Firefox and WebKit at 390 by 844 (docs/how-it-is-verified.md, "Not tested"): a turned box that scrolls itself took the
      wheel along its own length, a finger along its length (Chromium), kept a sticky part in place and scrolled a part into
      view in all three; the page turned inside the document instead scrolled only sideways, lost the sticky part and, in
      Firefox, scrolled a part out of view. Lengths of the window (vh, vw) are the screen's, so the page's own say the desk's:
@@ -66,6 +66,13 @@
   body { padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
   :root[data-pd-turn] body { box-sizing: border-box; padding: env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px) env(safe-area-inset-top, 0px); }
 
+  /* --- a guest's page (event/guest.js): what is the desk's own is not there, nor the lessons, which are learned beside it; its
+     stage only as a co-host's --- */
+  :root[data-pd-guest] :is(#level, #skill, .pd:not([data-practice]) #start, #status, #inputs, #share, #join, #tracks, #first, #lessons, .pd-main > #desk) { display: none !important; }
+
+  /* --- the visitor mode (visitor-mode.js) on a page loaded again: nothing of the owner's desk shows until it stands, and its key is no guest's --- */
+  :root[data-pd-visitors] .pd-top, :root[data-pd-visitors=""] .pd-main, :root[data-pd-guest] #visitors { display: none !important; }
+
   /* --- the header ------------------------------------------------------------------------------- */
   .pd-top { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 22px; padding: 12px var(--dj-pad); }
   .pd-name { flex: 1 1 100%; margin: 0; font-family: var(--dj-font-display); font-size: var(--dj-t-4); font-weight: 900; line-height: 1; text-transform: uppercase; letter-spacing: 0.02em; }
@@ -80,14 +87,19 @@
   /* two lines held, so that a shorter message ("Sound on.") does not move the desk under a hand (16 px on a phone, measured) */
   .pd-status { flex: 1 1 220px; min-inline-size: 0; min-block-size: 2lh; margin: 0; font-family: var(--dj-font-num); font-size: var(--dj-t-1); line-height: 1.45; color: var(--dj-ink-2); }
   .pd[data-stopped] .pd-status { color: var(--dj-ink); font-weight: 700; }
+  /* a first visit's one quiet line that names the lessons (lessons.js): it stands from the first layout for the whole visit */
+  .pd-first { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; flex: 1 1 100%; min-inline-size: 0; margin: 0; font-family: var(--dj-font-num); font-size: var(--dj-t-1); line-height: 1.45; color: var(--dj-ink-2); }
   .pd-settings { flex: 1 1 100%; min-inline-size: 0; }
-  .pd-settings summary { display: flex; align-items: center; gap: 8px; min-block-size: var(--dj-target); cursor: pointer; inline-size: fit-content; }
-  .pd-settings summary::after { content: "+"; font-family: var(--dj-font-num); font-size: var(--dj-t-3); line-height: 1; }
-  .pd-settings[open] summary::after { content: "−"; }
-  .pd-settings summary:focus-visible { outline: var(--dj-stroke-2) solid var(--dj-focus); outline-offset: 2px; box-shadow: 0 0 0 calc(var(--dj-stroke-2) * 2 + 2px) var(--dj-focus-2); border-radius: var(--dj-r-1); }
+  pd-join { flex: none; } /* its key; the dialog it opens is in the top layer */
+  .pd[data-form="phone"] .pd-share:not([open]) { flex: 1 1 auto; } /* on a phone the two share a row where they fit, so the key adds no height */
+  .pd-settings > summary { display: flex; align-items: center; gap: 8px; min-block-size: var(--dj-target); cursor: pointer; inline-size: fit-content; }
+  .pd-settings > summary::after { content: "+"; font-family: var(--dj-font-num); font-size: var(--dj-t-3); line-height: 1; }
+  .pd-settings[open] > summary::after { content: "−"; }
+  .pd-settings > summary:focus-visible { outline: var(--dj-stroke-2) solid var(--dj-focus); outline-offset: 2px; box-shadow: 0 0 0 calc(var(--dj-stroke-2) * 2 + 2px) var(--dj-focus-2); border-radius: var(--dj-r-1); }
   .pd-set { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 22px; padding-block: 6px 4px; }
   .pd-keys { display: flex; flex-wrap: wrap; gap: 8px; }
   .pd-keys dj-button { min-inline-size: 60px; }
+  pd-lessons { display: contents; }
   .pd-system { flex: 1 1 100%; margin: 0; font-size: var(--dj-t-1); color: var(--dj-ink-2); }
   .pd-legend { flex: 1 1 260px; max-inline-size: 480px; }
 
@@ -95,7 +107,7 @@
   .pd-main { display: grid; gap: 18px; min-inline-size: 0; }
   dj-stage.pd-desk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; align-items: start; min-inline-size: 0; }
   .pd-mix { display: grid; gap: 28px; align-content: start; min-inline-size: 0; }
-  .pd-desk dj-deck { --ports: "out:bottom"; }
+  .pd-desk :is(dj-deck, dj-line, dj-tab) { --ports: "out:bottom"; }
   .pd-desk dj-master { --ports: "in:top"; }
   .pd-desk dj-crossfader { --ports: "in.left:top in.right:top out:bottom"; }
   .pd-desk dj-deck .dk-title[data-quiet] { color: var(--dj-ink-2); font-weight: 600; }
@@ -105,8 +117,8 @@
   /* a laptop: deck A left, the mixer between, deck B right; the list below. The page scrolls. */
   .pd:is([data-form="laptop"], [data-form="tall"]) .pd-desk { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px) minmax(0, 1fr); grid-template-areas: "a mix b"; gap: 28px 40px; }
   .pd:is([data-form="laptop"], [data-form="tall"]) .pd-desk[data-level="1"] { grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); grid-template-areas: "a mix"; }
-  .pd:not([data-form="phone"]) .pd-desk dj-deck[module="deck:A"] { grid-area: a; --ports: "out:right"; --port: 96px; }
-  .pd:not([data-form="phone"]) .pd-desk dj-deck[module="deck:B"] { grid-area: b; --ports: "out:left"; --port: 96px; }
+  .pd:not([data-form="phone"]) .pd-desk :is(dj-deck[module="deck:A"], dj-line[module="line:A"], dj-tab[module="tab:A"]) { grid-area: a; --ports: "out:right"; --port: 96px; }
+  .pd:not([data-form="phone"]) .pd-desk :is(dj-deck[module="deck:B"], dj-line[module="line:B"], dj-tab[module="tab:B"]) { grid-area: b; --ports: "out:left"; --port: 96px; }
   .pd:not([data-form="phone"]) .pd-mix { grid-area: mix; }
   .pd:not([data-form="phone"]) .pd-desk dj-crossfader { --ports: "in.left:left in.right:right out:bottom"; --port: 96px; }
   .pd:not([data-form="phone"]) .pd-desk[data-level="1"] dj-master { --ports: "in:left"; --port: 96px; }
@@ -117,7 +129,7 @@
   .pd[data-form="tall"] .pd-desk[data-level="1"] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "a" "mix"; }
   .pd:is([data-form="tall"], [data-stack]) .pd-mix { grid-template-columns: repeat(2, minmax(0, 1fr)); justify-self: center; inline-size: min(100%, 860px); align-items: start; }
   .pd[data-form="tall"] .pd-desk[data-level="1"] .pd-mix { grid-template-columns: minmax(0, 1fr); inline-size: min(100%, 440px); }
-  .pd:is([data-form="tall"], [data-stack]) .pd-desk dj-deck[module] { --ports: "out:bottom"; --port: 50%; }
+  .pd:is([data-form="tall"], [data-stack]) .pd-desk :is(dj-deck, dj-line, dj-tab)[module] { --ports: "out:bottom"; --port: 50%; }
   .pd:is([data-form="tall"], [data-stack]) .pd-desk dj-crossfader { --ports: "in.left:top in.right:top out:right"; --port: 50%; }
   .pd:is([data-form="tall"], [data-stack]) .pd-desk dj-crossfader .dj-port[data-port="in.left"] { --port: 25%; }
   .pd:is([data-form="tall"], [data-stack]) .pd-desk dj-crossfader .dj-port[data-port="in.right"] { --port: 75%; }
@@ -131,6 +143,7 @@
   .pd[data-form="long"] .pd-name { flex: none; }
   .pd[data-form="long"] .pd-go { flex: 1 1 auto; }
   .pd[data-form="long"] .pd-settings { flex: none; }
+  .pd[data-form="long"] .pd-first { flex: 0 1 340px; flex-wrap: nowrap; }
   .pd[data-form="long"] .pd-main { grid-template-columns: minmax(420px, 0.9fr) minmax(0, 3fr); grid-template-rows: minmax(0, 1fr); min-block-size: 0; }
   .pd[data-form="long"] .pd-desk { grid-template-columns: minmax(0, 1fr) minmax(300px, 400px) minmax(0, 1fr); grid-template-areas: "a mix b"; gap: 0 48px; grid-column: 2; grid-row: 1; block-size: 100%; align-items: stretch; }
   .pd[data-form="long"] .pd-desk[data-level="1"] { grid-template-columns: minmax(0, 1fr) minmax(300px, 520px); grid-template-areas: "a mix"; }
@@ -147,6 +160,11 @@
   .pd:not([data-form="phone"]) .pd-settings { flex: none; }
   .pd:not([data-form="phone"]) .pd-set { position: absolute; inset-inline-end: var(--dj-pad); inset-block-start: calc(100% + 6px); z-index: 8; max-inline-size: calc(100% - 2 * var(--dj-pad)); padding: var(--dj-pad); border-radius: var(--dj-r-3); background: var(--dj-body); box-shadow: var(--dj-bevel), var(--dj-shadow-2); }
   .pd:not([data-form="phone"]) .pd-legend { margin-inline-start: auto; }
+  /* a phone on its side (forms.js, LOW): the name and the level's sentence share a line, and the rows stand closer, so that
+     the decks' Play keys are within one screen */
+  .pd[data-low] .pd-top { gap: 6px 22px; padding-block: 8px; }
+  .pd[data-low] .pd-name { flex: none; order: -2; }
+  .pd[data-low] .pd-skill { order: -1; }
 
   /* --- levels 3 and 4 (a desk with strips): each deck's channel strip (EQ, filter, channel) in the mixer -- */
   .pd-strip { display: grid; gap: 28px; align-content: start; min-inline-size: 0; }
@@ -193,10 +211,10 @@
   /* --- level 6 (a desk with the players): the drum machine, the pads and the synth in a row under the mixer -- */
   .pd-play { display: grid; gap: 28px; align-content: start; min-inline-size: 0; }
   .pd-desk:not([data-players]) .pd-play { display: none; }
-  .pd-desk :is(dj-pads, dj-drums, dj-synth) { --ports: "out:top"; --port: 50%; }
+  .pd-desk :is(dj-pads, dj-drums, dj-synth, dj-instrument) { --ports: "out:top"; --port: 50%; }
   /* The players' cables to the master are not drawn: a cable is laid round its own two modules only, and from
      under the mixer each crossed the drum machine or the pads on its way (the 1280 by 800 picture, 11 Dec 2026). */
-  .pd-desk dj-cable:is([from^="pads"], [from^="drums"], [from^="synth"]) { display: none !important; }
+  .pd-desk dj-cable:is([from^="pads"], [from^="drums"], [from^="synth"], [from^="instrument"]) { display: none !important; }
   /* laptop, stacked laptop and tall: the players under the mixer, across the whole desk; the drum machine
      across the top of them (its sixteen steps want the width), the pads and the synth side by side under it
      where each gets 440 px, else one under the other */
@@ -204,6 +222,9 @@
   .pd:not([data-form="phone"]) .pd-play dj-drums { grid-column: 1 / -1; }
   .pd[data-form="laptop"]:not([data-stack]) .pd-desk[data-strips][data-players] { grid-template-areas: "a sa sb b" "a mix mix b" "play play play play"; }
   .pd:is([data-form="tall"], [data-stack]) .pd-desk[data-strips][data-players] { grid-template-areas: "a b" "sa sb" "mix mix" "play play"; }
+  /* the same where no deck has a strip: a small free desk, such as one instrument beside a deck */
+  .pd:is([data-form="laptop"]:not([data-stack]), [data-form="long"]) .pd-desk[data-players]:not([data-strips], [data-four]) { grid-template-areas: "a mix b" "play play play"; row-gap: 28px; }
+  .pd:is([data-form="tall"], [data-stack]) .pd-desk[data-players]:not([data-strips], [data-four]) { grid-template-areas: "a b" "mix mix" "play play"; }
   /* the effects unit (level 5) stands in the mixer, where the sound flows: crossfader, effects, master. On
      every form but the phone the crossfader and the master stand side by side, as at levels 3 and 4, and the
      effects unit lies under both: the sound goes down into it from the crossfader and back up into the
@@ -237,13 +258,19 @@
   .pd[data-form="long"][data-full] .pd-desk[data-fx] dj-master { --ports: "in:left"; --port: 75%; }
   .pd[data-form="long"] .pd-desk[data-strips][data-players] { grid-template-areas: "a sa mix sb b" "play play play play play"; row-gap: 28px; }
 
-  /* --- the watchers of level 7 (data-watch on the desk, set by main.js when the setup holds a recorder, the visuals
-     or a controller): a row of their own under everything else, across the whole desk, as many side by side as get
+  /* --- the microphone (the free desk): in the mixer, the last step before the master, across it as the effects unit is; the
+     sound comes in and goes on at its top, as a second effects unit's --- */
+  .pd:not([data-form="phone"]) .pd-desk .pd-mix > dj-mic { grid-area: auto; grid-column: 1 / -1; --ports: "in:top out:top"; }
+  .pd:not([data-form="phone"]) .pd-desk .pd-mix > dj-mic .dj-port[data-port="in"] { --port: 25%; }
+  .pd:not([data-form="phone"]) .pd-desk .pd-mix > dj-mic .dj-port[data-port="out"] { --port: 75%; }
+
+  /* --- the watchers of level 7 (data-watch on the desk, set by main.js when the setup holds a recorder, the visuals,
+     a controller or, on the free desk, the Space or an event): a row of their own under everything else, across the whole desk, as many side by side as get
      440 px each. It takes no grid area, so no form's template changes. They make no sound into the desk, so no cable
      is drawn to them (as the players' to the master). */
   .pd-watch { display: grid; gap: 28px; align-content: start; align-items: start; min-inline-size: 0; grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
   .pd-desk:not([data-watch]) .pd-watch { display: none; }
-  .pd-desk dj-cable:is([to="recorder"], [to="visuals"], [to="controller"]) { display: none !important; }
+  .pd-desk dj-cable:is([to="recorder"], [to="visuals"], [to="controller"], [to="space"]) { display: none !important; }
 
   /* the second screen (screen.html): the picture over the whole window, a calm bar under it */
   .pd-screen { margin: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; block-size: var(--pd-vh); background: var(--dj-ground); color: var(--dj-ink); }
@@ -359,4 +386,10 @@
     .pd-tr-acts { padding-block-start: 0; justify-content: end; }
   }
   :root[data-dj-motion="reduced"] .pd-key { transition: none; }
+
+  /* --- a lesson's practice desk (practice.js; src/lessons/): the page in its frame shows the desk, Start sound and the
+     Library; of the rest of the header only what the lesson works on (data-practice names it). The control a step speaks of
+     has a calm outline that never moves; the focus ring takes its place while the control has the focus. --- */
+  .pd[data-practice] :is(.pd-name, #level, .pd-skill, #turn, #update, #settings, #join, #event, .pd-legend, .pd-first), .pd[data-practice]:not([data-practice~="edit"]) #edit, .pd[data-practice]:not([data-practice~="share"]) pd-share { display: none; }
+  [data-pd-here]:not(:focus-visible, :has(:focus-visible)) { outline: var(--dj-stroke-2) dashed var(--dj-ink); outline-offset: 5px; border-radius: var(--dj-r-1); }
 }

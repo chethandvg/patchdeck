@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+   SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
+/* The credits (credits.js): a dialog as Save and share's (share.css, pd-sh-dialog), a row a credit that opens on its licence. */
+@layer sheets {
+  pd-credits { display: contents; }
+  .pd-cr { max-inline-size: min(48rem, calc(var(--pd-vw) - 2 * var(--dj-pad))); }
+  .pd-cr details { border-block-start: var(--dj-stroke) solid var(--dj-line); }
+  .pd-cr summary { display: flex; align-items: center; gap: 8px; min-block-size: var(--dj-target); cursor: pointer; font-weight: 700; }
+  .pd-cr summary::after { content: "+"; font-family: var(--dj-font-num); font-size: var(--dj-t-3); line-height: 1; }
+  .pd-cr details[open] summary::after { content: "−"; }
+  .pd-cr :is(summary, pre):focus-visible { outline: var(--dj-stroke-2) solid var(--dj-focus); outline-offset: 2px; box-shadow: 0 0 0 calc(var(--dj-stroke-2) * 2 + 2px) var(--dj-focus-2); border-radius: var(--dj-r-1); }
+  .pd-cr pre { max-block-size: 40vh; overflow: auto; margin: 0 0 10px; padding: 10px; border-radius: var(--dj-r-1); background: var(--dj-well); font-family: var(--dj-font-num); font-size: var(--dj-t-1); font-stretch: 75%; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .pd-cr .pd-sh-keys { padding-block-start: 12px; }
+}

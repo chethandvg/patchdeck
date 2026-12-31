@@ -133,9 +133,9 @@ export class Deck {
     this.beat = ((beat % this.track.beats) + this.track.beats) % this.track.beats;
   }
 
-  /** The part of the track that is playing ({ name, from, to } in beats). */
+  /** The part of the track that is playing ({ name, from, to } in beats); undefined where the track names none (a picture's: guide/pictures.js). */
   get part() {
-    return this.track.sections.find((part) => this.beat < part.to) ?? this.track.sections[this.track.sections.length - 1];
+    return this.track.sections?.find((part) => this.beat < part.to) ?? this.track.sections?.at(-1);
   }
 
   /** The bar that is playing, counted from 1. */

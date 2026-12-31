@@ -20,9 +20,9 @@
 //     exactly what Node gives for that row; a take that is recording holds the load back, with words;
 //   - a body colour of one's own opened by link is worn: the page's seeds are the file's, and saved again it is the same file;
 //     one whose ink on body has 3 : 1 is refused with the pair and the ratio in words, and so is a light more colourful than
-//     the built-in ones', one that pulses in a saturated red, and one stronger than theirs on the blue-yellow ramp, each
-//     measured in the page; a built-in colour's file chooses its option; a file nested 20 000 deep is refused in words; at level 7 with two decks playing (WebKit: the desk
-//     alone) the check of one's own colour, made in a hidden page of its own, keeps every gap between two frames under 250 ms;
+//     the built-in ones', one that pulses in a saturated red, and one stronger than theirs on the blue-yellow ramp; a built-in
+//     colour's file chooses its option; a file nested 20 000 deep is refused in words; at level 7 with two decks playing (WebKit:
+//     the desk alone) the check of one's own colour keeps every gap between two frames under 250 ms;
 //   - the part after the # never reaches the server (a server of the test's own logs every request); offline (Chromium) a
 //     link still opens and a picture of a code is still read;
 //   - hands: every control of the panel is reached by Tab; every control of the panel and of both dialogs (one table, which
@@ -508,7 +508,7 @@ export async function shareRun(name, type, launch, h) {
         return { seeds: Object.fromEntries(names.map((n) => [n, style.getPropertyValue(n).trim()])), choice: document.querySelector('#theme [aria-checked="true"]')?.textContent.trim() };
       }, Object.keys(OWN));
       const same = Object.entries(OWN).every(([k, v]) => worn.seeds[k] === v || Math.abs(Number(worn.seeds[k]) - Number(v)) < 1e-6);
-      say('a body colour of one\'s own opened by link is worn: the page\'s seeds are the file\'s, and Body colour shows Your own', same && /Your own/.test(worn.choice ?? ''), worn);
+      say('a body colour of one\'s own opened by link is worn: the page\'s seeds are the file\'s, and Body colour shows its name', same && worn.choice === 'Lagoon', worn);
       await panel(p);
       await p.locator('pd-share dj-choice[name="what"] [role="radio"]').nth(1).click();
       const again = await saved(p, 'save');
@@ -526,7 +526,7 @@ export async function shareRun(name, type, launch, h) {
         const text = await p.evaluate(SAID);
         lights.push([what, words.test(text) && !(await p.evaluate(ASKING)) ? 'refused' : text]);
       }
-      say('a body colour whose light is more colourful than the built-in ones\', pulses in a saturated red, or is stronger than theirs on one ramp is refused in words, measured in the page', lights.every(([, r]) => r === 'refused'), lights);
+      say('a body colour whose light is more colourful than the built-in ones\', pulses in a saturated red, or is stronger than theirs on one ramp is refused in words', lights.every(([, r]) => r === 'refused'), lights);
       await p.evaluate(async (l) => window.patchdeck.share.open(l), await toLink('theme', themeFileOf(DIM, 'Dim'), URL_));
       await until(p, () => /cannot be used/.test(document.querySelector('pd-share [name="msg"]').textContent), null, 5000);
       const dim = await p.evaluate(SAID);
@@ -653,11 +653,11 @@ export async function shareRun(name, type, launch, h) {
         await frame();
         await frame();
         on = false;
-        return { ms: Math.round(ms), most: Math.round(most), asked: document.querySelector('pd-share dialog[name="ask"]').open, kind: got.kind ?? got.error, frames: document.querySelectorAll('iframe').length, playing: ['deck:A', 'deck:B'].map((d) => window.patchdeck.rig.get(d).deck.playing) };
+        return { ms: Math.round(ms), most: Math.round(most), asked: document.querySelector('pd-share dialog[name="ask"]').open, kind: got.kind ?? got.error, playing: ['deck:A', 'deck:B'].map((d) => window.patchdeck.rig.get(d).deck.playing) };
       }, await toLink('theme', themeFileOf(OWN, 'Lagoon'), URL_));
       // WebKit's frames are not judged, as no part judges time there (it runs side by side): on Windows it took 207 to 322 ms
       // to draw the asking dialog itself at level 7, shown and closed with no open and nothing measured (21 Dec 2026)
-      say(`a body colour of one's own checked at level 7${sound ? ' while two decks play: the open takes' : ': the open takes'} under ${h.MOST_PAUSE_MS} ms${sound ? ' and no gap between two frames reaches it' : ' (its frames are not judged in WebKit)'}; the page it is measured in is gone after`, timed.asked && timed.kind === 'theme' && timed.ms < h.MOST_PAUSE_MS && (!sound || timed.most < h.MOST_PAUSE_MS) && timed.frames === 0 && (!sound || timed.playing.every(Boolean)), timed);
+      say(`a body colour of one's own checked at level 7${sound ? ' while two decks play: the open takes' : ': the open takes'} under ${h.MOST_PAUSE_MS} ms${sound ? ' and no gap between two frames reaches it' : ' (its frames are not judged in WebKit)'}`, timed.asked && timed.kind === 'theme' && timed.ms < h.MOST_PAUSE_MS && (!sound || timed.most < h.MOST_PAUSE_MS) && (!sound || timed.playing.every(Boolean)), timed);
       await full.context.close();
     }
 

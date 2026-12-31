@@ -34,11 +34,11 @@ export const READER_KEYS = Object.freeze({
   "version": "read.version",
 });
 
-/** Why one of our own readers could not read a file, in words (undefined: it was not our reader that failed). @param {any} err */
+/** Why one of our own readers could not read a file, in words (undefined: it was not our reader that failed, or it gave a reason this app has no words for). @param {any} err */
 export function readerReason(err) {
   if (!err?.reader) return undefined;
   const key = READER_KEYS[err.code];
-  return key ? t(key, { ...err.values, time: say.time(err.values?.seconds ?? 0) }) : String(err.message);
+  return key ? t(key, { ...err.values, time: say.time(err.values?.seconds ?? 0) }) : undefined;
 }
 
 /** Minutes rounded up to a tenth, so that more than a deck holds never reads as the same. @param {number} m */

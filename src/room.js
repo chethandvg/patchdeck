@@ -9,8 +9,8 @@
 /** One mebibyte, in bytes. */
 export const MIB = 1048576;
 
-/** The top folders of the origin's private files. */
-export const FOLDERS = Object.freeze({ library: "library", takes: "takes" });
+/** The top folders of the origin's private files. A lesson's practice desk (practice.js) has a folder of its own for its takes: the person's are never seen there. */
+export const FOLDERS = Object.freeze({ library: "library", takes: "takes", practice: "takes-practice" });
 
 /** Whether an error says that storage is full. @param {any} err */
 export const isFull = (err) => err?.name === "QuotaExceededError" || /quota|space|full/i.test(String(err?.message ?? ""));

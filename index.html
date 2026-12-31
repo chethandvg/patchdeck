@@ -17,6 +17,15 @@
   <script>
     // ?all keeps what is off screen drawing too (for a picture of the whole page); before the elements are made.
     if (new URLSearchParams(location.search).has("all")) document.documentElement.dataset.djDraw = "all";
+    // An invite in the address, or the place at an event this tab still has (device.js, GUEST_KEY): this is a guest's page. Said
+    // before the page is first drawn, so nobody sees the desk it stands in place of (app.css); main.js asks it too.
+    try {
+      if (/^#event\.[a-z]\./.test(location.hash) || sessionStorage.getItem("patchdeck.guest")) document.documentElement.dataset.pdGuest = "";
+      // the visitor mode was on when the page went (device.js, VISITORS_KEY): its owner's keys never show; main.js goes on with it
+      else if (localStorage.getItem("patchdeck.visitors") && !/[?&]practice/.test(location.search)) document.documentElement.dataset.pdVisitors = "";
+    } catch {
+      // storage is blocked: the tab keeps no place
+    }
   </script>
   <script type="module" src="./src/main.js"></script>
 </head>
@@ -33,19 +42,30 @@
         <dj-button id="update" data-t-label="app.update" label="Update" hidden></dj-button>
         <p class="pd-status" id="status" data-t="app.status">Sound starts with a tap on Start sound, or when you load a track.</p>
       </div>
+      <p class="pd-first" id="first" hidden><span data-t="lessons.first">New here? The first lesson plays you a track at once and shows you the desk.</span> <button type="button" class="pd-key" data-lesson="first" data-t="lessons.first.go">Start the first lesson</button> <button type="button" class="pd-key" data-t="lessons.first.all">All lessons</button></p>
+      <pd-inputs id="inputs" hidden></pd-inputs>
+      <pd-event id="event" hidden></pd-event>
       <details class="pd-settings" id="settings">
         <summary class="dj-label" data-t="settings.name">Settings</summary>
         <div class="pd-set">
           <dj-choice id="theme" data-t-label="settings.theme" label="Body colour"></dj-choice>
+          <pd-theme id="theme-edit"></pd-theme>
           <dj-choice id="controls" data-t-label="settings.controls" label="Controls"></dj-choice>
           <div class="pd-keys">
             <dj-button id="pause" data-t-label="settings.motion" label="Pause motion" toggle lamp></dj-button>
             <dj-button id="learn" data-t-label="settings.learn" label="Learn" data-t-aria="settings.learn.how" aria="Learn: show what each module does" toggle lamp></dj-button>
+            <pd-credits></pd-credits>
+            <pd-delay id="delay"></pd-delay>
+            <pd-limit id="limit"></pd-limit>
+            <pd-lessons id="lessons"></pd-lessons>
+            <pd-visitors id="visitors"></pd-visitors>
           </div>
           <p class="pd-system" id="system" data-t="settings.motion.system" hidden>Motion is paused by your system's setting.</p>
         </div>
       </details>
+      <pd-help id="help"><a class="pd-key" href="./guide.html" data-t="help.name">Help</a></pd-help>
       <pd-share id="share"></pd-share>
+      <pd-join id="join"></pd-join>
       <dj-legend class="pd-legend"></dj-legend>
     </header>
     <main class="pd-main">
@@ -89,6 +109,7 @@
           <dj-pads module="pads"></dj-pads>
           <dj-synth module="synth"></dj-synth>
           <dj-looper module="looper"></dj-looper>
+          <dj-instrument module="instrument"></dj-instrument>
         </div>
         <div class="pd-watch">
           <dj-recorder module="recorder"></dj-recorder>

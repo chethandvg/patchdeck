@@ -28,7 +28,7 @@ import { deckShare, headerSound } from "./device.js";
 import { num, t } from "./text.js";
 import { sayBpm, sayKey } from "./units.js";
 
-/** The rate a track is decoded at for its analysis: the one stratum-dsp is tuned at (track-analysis README, "Sample rate"). */
+/** The rate a track is decoded at for its analysis: the one stratum-dsp is tuned at (track-analysis's README, "Limits"). */
 export const ANALYSIS_RATE = 44100;
 /** The form of a kept analysis. One of another form is made again. 2: the tempo's readings and the file's hash. 3: the loudness and the sample peak. */
 export const ANALYSIS_FORM = 3;
@@ -182,6 +182,22 @@ export const analysisBytes = (seconds, size, maxSeconds) => 3 * size + seconds *
 export function fitsAnalysis(seconds, size, row) {
   const sound = headerSound({ seconds }, row, ANALYSIS_RATE);
   return !!sound && deckShare(sound, row, ANALYSIS_RATE) <= 1 && analysisBytes(/** @type {number} */ (seconds), size, row.analysisSeconds) <= row.analysisMB * MIB;
+}
+
+/**
+ * What a person sets of a track on a deck is kept with it, by its fingerprint: its cue points as they change, and the reading of its tempo
+ * they choose. While visitors work the desk (Rig.visitors) nothing is: the marks and the reading are its owner's.
+ * @param {{ rig: import("./rig.js").Rig, desk: EventTarget, analyses: Analyses }} o
+ */
+export function keepMarks({ rig, desk, analyses }) {
+  rig.addEventListener("cues", (e) => {
+    const { track, cues } = /** @type {CustomEvent} */ (e).detail;
+    if (track && !rig.visitors) analyses.keepCues(track, cues).catch((err) => console.warn("Patchdeck: the cue points were not kept:", err));
+  });
+  desk.addEventListener("pd-tempo", (e) => {
+    const { track, index } = /** @type {CustomEvent} */ (e).detail;
+    if (!rig.visitors) analyses.choose(track, index).catch((err) => console.warn("Patchdeck: the tempo was not kept:", err));
+  });
 }
 
 export class Analyses extends EventTarget {

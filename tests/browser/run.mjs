@@ -61,7 +61,7 @@
 // messages, Map mode by keys, mouse and finger, lights, pickup, the jog, keeping, export and import, the module's layout.
 // Usage: npm run build && node tests/browser/run.mjs [browsers] [parts]: chromium, firefox, webkit; the parts are in the
 // table PARTS at the end of this file (no browser named: all three; no part named: every part). The parts that measure no
-// time run side by side, then the others one at a time (queue.mjs; README, "How it is verified"): PATCHDECK_TEST_JOBS is
+// time run side by side, then the others one at a time (queue.mjs; docs/how-it-is-verified.md, "Running the checks"): PATCHDECK_TEST_JOBS is
 // how many at once, PATCHDECK_SHOTS=1 writes the pictures, PATCHDECK_TEST_PORT is the server's port. Each browser's and
 // part's time is in tests/results/browser-times.json. Level 5's effects unit is the part "fx" (Chromium
 // and Firefox): its block in the engine, Effect, Time, Amount and On by keys, a drag, the wheel, a double click
@@ -81,6 +81,22 @@
 // without sound).
 // The Rotate key is the part "turn" (tests/browser/turn.mjs, whose first lines say what it checks; all three browsers with touch,
 // WebKit without sound).
+// The live inputs are the part "inputs" (tests/browser/inputs.mjs, whose first lines say what it checks; Chromium and Firefox with
+// their own stand-in devices, WebKit the layout only).
+// The instrument and the Credits are the part "instrument" (tests/browser/instrument.mjs, whose first lines say what it checks; all
+// three browsers, WebKit without sound).
+// The ground of events is the part "link" (tests/browser/link.mjs, whose first lines say what it checks; Chromium and Firefox).
+// Every phone a speaker, and the delay tool, are the part "speaker" (tests/browser/speaker.mjs, whose first lines say what it
+// checks; Chromium and Firefox).
+// The Event module, the host's screen, is the part "event" (tests/browser/event.mjs, whose first lines say what it checks;
+// Chromium and Firefox).
+// The guest's page is the part "guest" (tests/browser/guest.mjs, whose first lines say what it checks; Chromium and Firefox).
+// The lessons are the parts "lessons" and "everylesson" (tests/browser/lessons.mjs, whose first lines say what they check; Chromium and
+// Firefox).
+// The tab input, a pad's own sound from the microphone and the locked highest level are the part "tab" (tests/browser/tab.mjs, whose
+// first lines say what it checks; all three browsers, the tab's sound in Chromium alone).
+// The body colour editor and the visitor mode are the part "theme" (tests/browser/theme.mjs, whose first lines say what it checks;
+// Chromium and Firefox).
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -104,10 +120,21 @@ import { looperRun } from './looper.mjs';
 import { controllerRun } from './controller.mjs';
 import { rig7Run } from './rig7.mjs';
 import { wordsRun } from './words.mjs';
+import { inputsRun } from './inputs.mjs';
 import { matchRun } from './match.mjs';
 import { libraryRun } from './library.mjs';
 import { shareRun } from './share.mjs';
 import { turnRun } from './turn.mjs';
+import { instrumentRun } from './instrument.mjs';
+import { spaceRun } from './space.mjs';
+import { linkRun } from './link.mjs';
+import { speakerRun } from './speaker.mjs';
+import { eventRun } from './event.mjs';
+import { guestRun } from './guest.mjs';
+import { everyLessonRun, lessonsRun } from './lessons.mjs';
+import { helpRun } from './help.mjs';
+import { tabRun } from './tab.mjs';
+import { themeRun } from './theme.mjs';
 
 const here = (p) => fileURLToPath(new URL(`../../${p}`, import.meta.url));
 const PORT = Number(process.env.PATCHDECK_TEST_PORT ?? 8892); // another port lets a second worktree's run stand beside this one
@@ -143,9 +170,13 @@ function check(browser, name, ok, detail = '') {
   if (!ok) pictureOfFailure(`${SHOTS}/failed/${browser}-${here.part}-${here.results.length}`);
 }
 
-/** A picture of the page (or of one element of it) as _shots/`file`.png, where pictures are asked for. */
+/** Firefox and WebKit make no picture higher than this (px). */
+const HIGHEST = 32767;
+/** A picture of the page (or of one element of it) as _shots/`file`.png, where pictures are asked for: of a whole page too high for one, what the window shows. */
 const shot = async (target, file, options = {}) => {
-  if (WRITE_SHOTS) await target.screenshot({ path: `${SHOTS}/${file}.png`, ...options });
+  if (!WRITE_SHOTS) return;
+  const fullPage = !!options.fullPage && (await target.evaluate(() => document.documentElement.scrollHeight)) <= HIGHEST;
+  await target.screenshot({ path: `${SHOTS}/${file}.png`, ...options, ...(options.fullPage && { fullPage }) });
 };
 
 // --- the test files -----------------------------------------------------------------------------
@@ -224,6 +255,18 @@ const state = (path) => {
 const ready = async (page) => {
   await page.waitForFunction(() => window.patchdeck?.ready, null, { timeout: 20000 });
   if (!item().alone) await page.evaluate(() => void (window.patchdeck.row.warnShare = Infinity));
+};
+/**
+ * The files whose address matches `re` are out of the page's reach, until the function it gives is called. The page's own fetch
+ * says so: what the service worker asks for in Firefox passes no route of Playwright's. @returns {Promise<() => Promise<void>>}
+ */
+const outOfReach = async (page, re) => {
+  await page.evaluate((src) => {
+    const real = window.fetch;
+    window.fetch = (url, init) => (new RegExp(src).test(String(url)) ? Promise.reject(new TypeError('no network')) : real(url, init));
+    window.inReach = () => (window.fetch = real);
+  }, re.source);
+  return () => page.evaluate(() => void window.inReach());
 };
 const until = (page, fn, arg, ms = 20000) => page.waitForFunction(fn, arg, { timeout: ms });
 const rowOf = (page, name) => page.locator('pd-tracks li').filter({ has: page.locator('.pd-tr-name', { hasText: name }) });
@@ -599,12 +642,14 @@ async function audioRun(name, type, launch) {
     await page.click('#settings summary');
     await page.getByRole('radio', { name: 'Knobs' }).click();
     const skin = await page.evaluate(() => document.documentElement.getAttribute('data-dj-controls'));
+    await page.click('#settings summary'); // the open panel lies over the desk, and may cover the knob
     await drag(page, knob, 40, -40);
     const lv3 = await control(page, 'master', 'level');
     check(name, 'the level, knob skin (a choice): a drag up and right raises it', skin === 'knobs' && lv3 > lv2, `${lv2.toFixed(3)} -> ${lv3.toFixed(3)}`);
     await wheelOn(page, knob, false);
     const lv4 = await control(page, 'master', 'level');
     check(name, 'the level, knob skin: one notch of the wheel down after the pointer rests is one step, and the engine follows', Math.abs(lv3 - lv4 - 0.025) < 1e-9 &&Math.abs((await engineValue(page, 'master', 0, 'gain')) - gainOf(lv4)) < 1e-12, `${lv3.toFixed(3)} -> ${lv4.toFixed(3)}`);
+    await page.click('#settings summary');
     await page.getByRole('radio', { name: 'Sliders' }).click();
     await page.focus('dj-master dj-knob[name="level"] input');
     await page.keyboard.press('Delete'); // back to the default, 0 dB
@@ -1426,7 +1471,7 @@ async function pageRun(name, type) {
     await ready(page);
     const caps = await page.evaluate(() => window.patchdeck.caps);
     const text = await page.textContent('#status');
-    check(name, 'no audio here: the page says so plainly and the list still works', !caps.audioWorklet || !caps.audioContext ? /cannot run the sound engine/.test(text) : true, `audioContext ${caps.audioContext}, audioWorklet ${caps.audioWorklet}: "${text}"`);
+    check(name, 'no audio here: the page says so plainly and the list still works', !caps.audioWorklet || !caps.audioContext || !caps.wasmSimd ? /cannot run the sound engine/.test(text) : true, `audioContext ${caps.audioContext}, audioWorklet ${caps.audioWorklet}: "${text}"`);
     // every level at every size, in every browser (the levels' desks differ: level 2 stacks under 940 px, 3 and 4 under 1240)
     for (const level of [1, 2, 3, 4, 5, 6, 7]) {
       if (level > 1) {
@@ -3337,13 +3382,13 @@ async function walkRun(name, type, launch) {
   await browser.close();
 }
 
-const h = { check, ready, until, soon, sleep, drawn, sizeTo, layoutStill, traceTransport, record, sentTo, control, smallTargets, crowdedNumbers, keyboardWalk, layoutNow, fingerDrag, pointOn, drag, analysed, rowOf, wavOf, shot, SAID, STANDS, PLAYS, waitOn, URL_, SIZES, MOST_PAUSE_MS, CACHE, state, newVersion };
+const h = { check, ready, outOfReach, until, soon, sleep, drawn, sizeTo, layoutStill, traceTransport, record, sentTo, control, smallTargets, crowdedNumbers, keyboardWalk, layoutNow, fingerDrag, pointOn, drag, analysed, rowOf, wavOf, shot, SAID, STANDS, PLAYS, waitOn, URL_, SIZES, MOST_PAUSE_MS, CACHE, state, newVersion };
 
 const SOUND = ['chromium', 'firefox'];
 /**
  * The parts, in the order of the results, with the browsers each runs in. `alone`: what it measures that takes time (how
  * long something takes, frames, pauses, flashing, a clock's drift, late blocks of the audio thread), so that it runs with
- * nothing beside it (README, "How it is verified"); `long`: it takes longest, so it starts first. WebKit has no sound on Windows: its parts measure the page's layout only, and go side by side.
+ * nothing beside it (docs/how-it-is-verified.md, "Running the checks"); `long`: it takes longest, so it starts first. WebKit has no sound on Windows: its parts measure the page's layout only, and go side by side.
  */
 const PARTS = [
   { part: 'audio', run: audioRun, browsers: SOUND, alone: 'flashing, frame by frame; the speed of a deck by the clock' },
@@ -3369,6 +3414,18 @@ const PARTS = [
   { part: 'library', run: libraryRun, browsers: [...SOUND, 'webkit'], alone: "a deck's place by the clock (a kept track played with no network; five seconds under a waiting update); how long 500 tracks take to open, to sort and to search; the page's longest pause" },
   { part: 'share', run: shareRun, browsers: [...SOUND, 'webkit'], alone: 'late blocks while a shared desk loads over two playing decks; a QR code read by the camera within 3 s' },
   { part: 'turn', run: turnRun, browsers: [...SOUND, 'webkit'], alone: "a hand's drag, which the controls time (a slow drag is a fine one); the turn's cross-fade of about a second" },
+  { part: 'inputs', run: inputsRun, browsers: [...SOUND, 'webkit'] },
+  { part: 'instrument', run: instrumentRun, browsers: [...SOUND, 'webkit'] },
+  { part: 'link', run: linkRun, browsers: SOUND, alone: "a guest's clock against the host's; a hit in time for its beat" },
+  { part: 'space', run: spaceRun, browsers: [...SOUND, 'webkit'] },
+  { part: 'speaker', run: speakerRun, browsers: SOUND, alone: 'when two outputs start and where they are, by their own clocks; how long a sound takes to send' },
+  { part: 'event', run: eventRun, browsers: SOUND },
+  { part: 'guest', run: guestRun, browsers: SOUND, alone: 'a hit in time for its beat' },
+  { part: 'lessons', run: lessonsRun, browsers: SOUND },
+  { part: 'everylesson', run: everyLessonRun, browsers: SOUND, long: true },
+  { part: 'help', run: helpRun, browsers: [...SOUND, 'webkit'] },
+  { part: 'tab', run: tabRun, browsers: [...SOUND, 'webkit'] },
+  { part: 'theme', run: themeRun, browsers: SOUND, alone: "the desk's calm way to a colour under a quick hand, frame by frame; Staff held for its time" },
 ];
 const TYPES = { chromium, firefox, webkit };
 /** How each browser starts: without a sound. */
@@ -3406,7 +3463,7 @@ const times = { jobs, pictures: WRITE_SHOTS, seconds: run.seconds, besideSeconds
 writeFileSync(here('tests/results/browser-times.json'), `${JSON.stringify(times, null, 1)}\n`);
 console.log(`\n${items.map((i) => `${i.seconds.toFixed(1).padStart(7)} s  ${i.browser} ${i.part}${i.alone ? ' (alone)' : ''}`).join('\n')}`);
 console.log(`${run.seconds.toFixed(1).padStart(7)} s  in all: ${run.beside.toFixed(1)} s side by side (at most ${jobs} at once), then one at a time; at least ${run.leastFreeMB} MB of memory stayed free`);
-if (times.browsersEnded.length) console.log(`${times.browsersEnded.length} browser(s) did not close and were ended (README, "Running the checks"): ${times.browsersEnded.map((b) => `${b.browser} ${b.part}`).join(', ')}`);
+if (times.browsersEnded.length) console.log(`${times.browsersEnded.length} browser(s) did not close and were ended (docs/how-it-is-verified.md, "Running the checks"): ${times.browsersEnded.map((b) => `${b.browser} ${b.part}`).join(', ')}`);
 const failed = results.filter((r) => !r.ok);
 for (const i of items) if (i.results.some((r) => !r.ok)) console.log(`FAILED: ${i.browser} ${i.part}: ${i.results.filter((r) => !r.ok).map((r) => r.check).join('; ')}`);
 console.log(`\n${results.length - failed.length} of ${results.length} checks passed`);

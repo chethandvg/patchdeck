@@ -23,6 +23,7 @@ import { MIDI_WORDS } from "../device.js";
 import { download } from "../download.js";
 import { FORM_WORDS, sourceWords } from "../mapping.js";
 import { FORMS } from "../midi.js";
+import { moduleWords } from "../names.js";
 import { att, esc, html, num, says, t } from "../text.js";
 import "./controller.css";
 
@@ -220,7 +221,8 @@ class DjController extends DjModule {
     const last = c.last;
     if (last && last.t !== this.#heardAt) {
       this.#heardAt = last.t;
-      p.heard.textContent = t(last.bind < 0 ? "control.heard.unmapped" : "control.heard", { what: heardWords(last.message) });
+      const what = heardWords(last.message);
+      p.heard.textContent = last.plays ? t("control.heard.plays", { what, module: moduleWords(last.plays) }) : t(last.bind < 0 ? "control.heard.unmapped" : "control.heard", { what });
       const slot = last.bind >= 0 ? this.#slots[last.bind] : null;
       const el = slot && p.outline.querySelector(`[data-slot="${slot}"]`);
       if (el) this.#moved.set(slot, { el, at: now, shown: "" });

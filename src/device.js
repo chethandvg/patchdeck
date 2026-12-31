@@ -7,19 +7,21 @@
 // web-audio-kit's and is used as it is; this file adds what the app needs besides: reading files and
 // folders, keeping access to them, lasting storage and what the browser says of its room, keeping the
 // screen awake, the lock screen's controls, the largest file a device reads, the Library's copies, and
-// the headphone route the person chose for this device, with each route in words, and the ways to turn the desk to
-// landscape (the Rotate key) with the person's choice for this device.
+// the headphone route the person chose for this device, with each route in words, the ways to turn the desk to
+// landscape (the Rotate key) with the person's choice for this device, and what an event needs of the browser: a link to
+// another device, the mix as a track, a guest's way back.
 // What can only be asked inside a worker is in device-worker.js, its second part.
 // - A difference is found by checking what the browser can do, never by its name.
 // - Limits are values in one settings table (web-audio-kit's rows plus the app's columns): a result
 //   from a new device changes a value there, not code.
 
 import { say } from "@chethandvg/design-system/units.js";
+import { practiceStorage, practising } from "./practice.js";
 import { MIB } from "./room.js";
 import { num, t, words } from "./text.js";
-import { DEFAULT_ROUTE, ROUTES, SETTINGS, outputDelay, capabilities as soundCapabilities, deviceClass, engineLimits, samplesOf, settings as soundSettings } from "@chethandvg/web-audio-kit/device.js";
+import { DEFAULT_ROUTE, ROUTES, SETTINGS, askPlayback, audioInputs, audioOutputs, inputAbilities, outputDelay, capabilities as soundCapabilities, deviceClass, engineLimits, samplesOf, setOutputOffset, startFromTap as startOnly, settings as soundSettings } from "@chethandvg/web-audio-kit/device.js";
 
-export { DEFAULT_ROUTE, ROUTES, askOutputs, askPlayback, audioOutputs, connectRoute, deviceClass, engineLimits, loopBars, loopFrames, loopRoom, outputDelay, routesHere, setOutputOffset, startFromTap, watchSound } from "@chethandvg/web-audio-kit/device.js";
+export { DEFAULT_ROUTE, ROUTES, askOutputs, askPlayback, audioOutputs, connectRoute, deviceClass, engineLimits, inputDelay, loopBars, loopFrames, loopRoom, openInput, outputDelay, routesHere, setOutputOffset, watchSound } from "@chethandvg/web-audio-kit/device.js";
 
 /**
  * The app's columns of the settings table.
@@ -127,7 +129,43 @@ const LIB_COLUMNS = Object.freeze({
   small: Object.freeze({ libraryMarginMB: 512, libraryPieceMB: 4 }),
 });
 
-/** @typedef {import("@chethandvg/web-audio-kit/device.js").DeviceSettings & AppSettings & DeskSettings & RecSettings & LibSettings} Settings */
+/**
+ * The events' columns of the settings table (0.7 and 0.8: a host and its guests, link/).
+ * @typedef {object} LinkSettings
+ * @property {number} guests The most guests a host has a place for, those who wait and those whose link is away counted in: each
+ *   is a link of its own that this device keeps up. Guesses until many real devices are tried together.
+ * @property {number} listeners The most guests the mix is sent to as sound at once: each is its own encoder and its own
+ *   stream out of this device (ten at 128 kbit/s are 1.3 Mbit/s and more). The plan's estimate, 5 to 10 from a phone and
+ *   more from a laptop (REPO_PLAN.md); not measured on a phone.
+ * @property {number} mixBits The mix's bit rate a listener (Opus in stereo): 128 kbit/s.
+ */
+
+/** @type {Readonly<Record<"standard" | "small", Readonly<LinkSettings>>>} */
+const LINK_COLUMNS = Object.freeze({
+  standard: Object.freeze({ guests: 24, listeners: 10, mixBits: 128000 }),
+  small: Object.freeze({ guests: 12, listeners: 5, mixBits: 128000 }),
+});
+
+/**
+ * The columns of "every phone a speaker" (0.9, experimental; src/event/speakers.js).
+ * @typedef {object} SpeakerSettings
+ * @property {number} speakers The most guests that play along: each gets its own copy of the sound from this device. A guess
+ *   until many real phones are tried together.
+ * @property {number} speakerMB The largest packed sound (MiB) this device takes as a speaker, or hands on: it is held in memory
+ *   until the event ends. The largest track a deck of the row holds, packed as badly as noise is, stays under it (standard: 10
+ *   minutes at 48 kHz are 110 MiB unpacked; small: 6 minutes at 44.1 kHz, 61 MiB). How long it may be is the row's `trackMinutes`.
+ * @property {number} bluetoothMs An output whose delay the browser reports, or once reported, as this much or more is said to
+ *   look like Bluetooth. A guess: the owner's phone reported 24 ms for its own speaker and, for a moment, 280 ms for Bluetooth
+ *   headphones, then 8 ms (DJ build plan, section 17), so no sign is no proof.
+ */
+
+/** @type {Readonly<Record<"standard" | "small", Readonly<SpeakerSettings>>>} */
+const SPEAKER_COLUMNS = Object.freeze({
+  standard: Object.freeze({ speakers: 10, speakerMB: 128, bluetoothMs: 120 }),
+  small: Object.freeze({ speakers: 5, speakerMB: 64, bluetoothMs: 120 }),
+});
+
+/** @typedef {import("@chethandvg/web-audio-kit/device.js").DeviceSettings & AppSettings & DeskSettings & RecSettings & LibSettings & LinkSettings & SpeakerSettings} Settings */
 
 /** @type {Readonly<Record<"standard" | "small", Readonly<AppSettings>>>} */
 const APP_COLUMNS = Object.freeze({
@@ -137,8 +175,8 @@ const APP_COLUMNS = Object.freeze({
 
 /** The one settings table: one row per kind of device. @type {Readonly<Record<"standard" | "small", Readonly<Settings>>>} */
 export const TABLE = Object.freeze({
-  standard: Object.freeze({ ...SETTINGS.standard, ...APP_COLUMNS.standard, ...DESK_COLUMNS.standard, ...REC_COLUMNS.standard, ...LIB_COLUMNS.standard }),
-  small: Object.freeze({ ...SETTINGS.small, ...APP_COLUMNS.small, ...DESK_COLUMNS.small, ...REC_COLUMNS.small, ...LIB_COLUMNS.small }),
+  standard: Object.freeze({ ...SETTINGS.standard, ...APP_COLUMNS.standard, ...DESK_COLUMNS.standard, ...REC_COLUMNS.standard, ...LIB_COLUMNS.standard, ...LINK_COLUMNS.standard, ...SPEAKER_COLUMNS.standard }),
+  small: Object.freeze({ ...SETTINGS.small, ...APP_COLUMNS.small, ...DESK_COLUMNS.small, ...REC_COLUMNS.small, ...LIB_COLUMNS.small, ...LINK_COLUMNS.small, ...SPEAKER_COLUMNS.small }),
 });
 
 /**
@@ -149,7 +187,7 @@ export const TABLE = Object.freeze({
  */
 export function deviceSettings(override = {}, where = {}) {
   const row = deviceClass(where.nav);
-  return /** @type {Settings} */ (soundSettings({ ...APP_COLUMNS[row], ...DESK_COLUMNS[row], ...REC_COLUMNS[row], ...LIB_COLUMNS[row], ...override }, where));
+  return /** @type {Settings} */ (soundSettings({ ...APP_COLUMNS[row], ...DESK_COLUMNS[row], ...REC_COLUMNS[row], ...LIB_COLUMNS[row], ...LINK_COLUMNS[row], ...SPEAKER_COLUMNS[row], ...override }, where));
 }
 
 /**
@@ -199,7 +237,7 @@ export function capabilities(g = globalThis) {
     indexedDB: !!g.indexedDB,
     lastingStorage: typeof nav.storage?.persist === "function",
     wakeLock: !!nav.wakeLock,
-    serviceWorker: !!nav.serviceWorker,
+    serviceWorker: !!nav.serviceWorker && !practising,
     fingerprint: !!g.crypto?.subtle,
     /** A worker that runs a module: track analysis runs in one. */
     moduleWorker,
@@ -233,7 +271,10 @@ export function capabilities(g = globalThis) {
     midi: typeof nav.requestMIDIAccess === "function" && g.isSecureContext !== false,
     // --- the Library (0.6) ---
     /** Copies of the person's music kept in the origin's private storage, written by a worker (reader.js): the Library's stored tracks. */
-    keepCopies: privateFiles && moduleWorker,
+    keepCopies: privateFiles && moduleWorker && !practising,
+    // --- the instruments (0.7) ---
+    /** Files kept by the page itself (the Cache API, on a secure page): a recorded instrument once it was chosen. */
+    caches: typeof g.caches?.open === "function",
     // --- save and share (0.6) ---
     /** A shared link packed with deflate-raw (the browser's CompressionStream), tried rather than looked up: some have the name and not the format. */
     compress: tried(() => new g.CompressionStream("deflate-raw")),
@@ -243,6 +284,16 @@ export function capabilities(g = globalThis) {
     camera: typeof nav.mediaDevices?.getUserMedia === "function" && g.isSecureContext !== false && moduleWorker,
     /** A link put on the clipboard with Copy link; elsewhere the person copies it from its field. */
     clipboard: typeof nav.clipboard?.writeText === "function",
+    // --- events (0.8; link/) ---
+    /** Two devices linked directly (WebRTC), and what they seal while they find each other (the browser's own cryptography: a secure page). */
+    peers: typeof g.RTCPeerConnection === "function" && !!g.crypto?.subtle,
+    /** The desk's mix sent to a guest as sound. */
+    sendMix: typeof g.RTCPeerConnection === "function" && typeof g.MediaStreamAudioDestinationNode === "function",
+    /** The system's share sheet, for an event's invite (shareLink). */
+    shareSheet: typeof nav.share === "function",
+    // --- the tab input, and the locked level ---
+    /** The sound of another tab of this browser, picked in the browser's own dialog (web-audio-kit's inputAbilities says how it is found). */
+    tabSound: inputAbilities(g).tab,
   };
 }
 
@@ -283,8 +334,8 @@ export function tooBusy(share, row) {
  */
 export const smallType = (row, g = globalThis) => (typeof g.MediaRecorder?.isTypeSupported === "function" ? (row.smallTypes.find((t) => g.MediaRecorder.isTypeSupported(t)) ?? "") : "");
 
-/** True when the browser's decoder and our engine can run here at all (an audio thread). */
-export const canPlay = (caps = capabilities()) => caps.audioContext && caps.audioWorklet;
+/** True when the browser's decoder and our engine can run here at all (an audio thread, and the WebAssembly the engine is built in). */
+export const canPlay = (caps = capabilities()) => caps.audioContext && caps.audioWorklet && caps.wasmSimd;
 
 /** True when tracks can be analysed here: a decoder at the analysis's rate and a worker for the work. */
 export const canAnalyse = (caps = capabilities()) => caps.offlineDecoder && caps.moduleWorker && caps.indexedDB;
@@ -599,7 +650,7 @@ export const BLUETOOTH_WORDS = t("device.bluetooth", { v: num(0.4) });
 export const NO_SECOND_OUTPUT = t("device.route.device.none");
 
 /** Where the headphone choices are kept on this device: they are about its outputs, not about the desk. */
-export const PHONES_KEYS = Object.freeze({ route: "patchdeck.route", sink: "patchdeck.sink" });
+export const PHONES_KEYS = Object.freeze({ route: "patchdeck.route", sink: "patchdeck.sink", ears: "patchdeck.ears" });
 
 /**
  * The route the person chose on this device, if this device still offers it; else the default
@@ -616,8 +667,11 @@ export function keptRoute(offered, store = localStore()) {
 /** The output the person chose for the headphones on a second device ("" for none yet). @param {Storage | null} [store] */
 export const keptSink = (store = localStore()) => store?.getItem(PHONES_KEYS.sink) ?? "";
 
+/** What the person said this device is heard on, for the sounds the Space module places: "phones", else "speakers". @param {Storage | null} [store] */
+export const keptEars = (store = localStore()) => (store?.getItem(PHONES_KEYS.ears) === "phones" ? "phones" : "speakers");
+
 /**
- * Keeps a headphone choice of this device: the route, or the second device's output.
+ * Keeps a headphone choice of this device: the route, the second device's output, or what the Space's sounds are heard on.
  * @param {keyof typeof PHONES_KEYS} name
  * @param {string} value
  * @param {Storage | null} [store]
@@ -705,6 +759,22 @@ export function takeLeft(store = localStore()) {
   }
 }
 
+/** Whether this device has seen the app before: kept by the first visit, which has a quiet line that names the lessons. */
+export const VISITED_KEY = "patchdeck.visited";
+/** Whether this is the first visit on this device, asked once a page: from then on it is no more. (Where storage is blocked no visit is known to be the first: the line stays away.) @param {Storage | null} [store] */
+export function firstVisit(store = localStore()) {
+  if (practising || !store || store.getItem(VISITED_KEY) !== null) return false;
+  keepHere(VISITED_KEY, "1", store);
+  return true;
+}
+
+/** Whether a MIDI keyboard plays the synth and the instruments on this device: the keyboard stands at the device, not on a desk. */
+export const MIDI_KEYS_KEY = "patchdeck.midikeys";
+/** Whether the person switched it on here. @param {Storage | null} [store] */
+export const keptMidiKeys = (store = localStore()) => store?.getItem(MIDI_KEYS_KEY) === "1";
+/** Keeps it on this device. @param {boolean} on @param {Storage | null} [store] */
+export const keepMidiKeys = (on, store = localStore()) => keepHere(MIDI_KEYS_KEY, on ? "1" : "0", store);
+
 /** Keeps the recorder's format on this device. @param {string} format @param {Storage | null} [store] */
 export const keepFormat = (format, store = localStore()) => keepHere(RECORD_KEY, format, store);
 
@@ -712,18 +782,22 @@ export const keepFormat = (format, store = localStore()) => keepHere(RECORD_KEY,
 export const LIBRARY_KEY = "patchdeck.library";
 
 /**
- * What the person chose for the Library on this device; {} for nothing kept, or for what cannot be read.
- * @param {Storage | null} [store]
+ * A record of choices kept on this device under `key`; {} for nothing kept, or for what cannot be read.
+ * @param {string} key
+ * @param {Storage | null} store
  * @returns {Record<string, unknown>}
  */
-export function keptLibrary(store = localStore()) {
+function keptRecord(key, store) {
   try {
-    const kept = JSON.parse(store?.getItem(LIBRARY_KEY) ?? "{}");
+    const kept = JSON.parse(store?.getItem(key) ?? "{}");
     return kept && typeof kept === "object" && !Array.isArray(kept) ? kept : {};
   } catch {
     return {};
   }
 }
+
+/** What the person chose for the Library on this device. @param {Storage | null} [store] */
+export const keptLibrary = (store = localStore()) => keptRecord(LIBRARY_KEY, store);
 
 /**
  * Keeps the person's choices for the Library at once, in the storage that writes as it is called: a choice made a
@@ -746,11 +820,59 @@ export function tooLateToCue(ctx, row) {
 }
 
 function localStore() {
+  if (practising) return practiceStorage;
   try {
     return globalThis.localStorage ?? null;
   } catch {
     return null;
   }
+}
+
+// --- the live inputs: the microphone and the outside input (web-audio-kit's openInput) ------------------------
+
+/** Where the device chosen for each live input is kept: it is about this device's sockets, never about a desk. */
+export const INPUTS_KEY = "patchdeck.inputs";
+/** The device chosen on this device for each live input, each { id, name }: by its module ("mic", "line:C"), and by a kind ("line") the last one (inputs.js). @param {Storage | null} [store] */
+export const keptInputs = (store = localStore()) => keptRecord(INPUTS_KEY, store);
+/** Keeps the devices chosen for the live inputs. @param {Record<string, unknown>} chosen @param {Storage | null} [store] */
+export const keepInputs = (chosen, store = localStore()) => keepHere(INPUTS_KEY, JSON.stringify(chosen), store);
+
+/** The entries some browsers list beside the devices themselves, by the ids the standard and those browsers give them: the system's own choice (the page offers it itself) and its choice for calls. */
+const STAND_INS = new Set(["default", "communications"]);
+/** The inputs a person can choose from: those the browser lists, each device once. @param {any} [nav] */
+export const inputDevices = async (nav = globalThis.navigator) => (await audioInputs(nav)).filter((d) => !STAND_INS.has(d.id));
+
+/** Who needs a microphone now (captureSession). @type {Set<unknown>} */
+const capturing = new Set();
+
+/**
+ * The kind of sound session the page asks for where the browser has them (`navigator.audioSession`): one that plays and takes
+ * a microphone while anybody here needs one (`on`), and once nobody does "playback" again (askPlayback), which music needs and which
+ * takes no microphone. Not checked on an iPhone: none was here.
+ * @param {boolean} on
+ * @param {any} [nav]
+ * @param {unknown} [who] Who needs it, or no longer: the live inputs as one ("inputs"), and each ear by itself (ear.js).
+ * @returns {"play-and-record" | "playback" | "refused" | "absent"}
+ */
+export function captureSession(on, nav = globalThis.navigator, who = "inputs") {
+  if (on) capturing.add(who);
+  else capturing.delete(who);
+  if (!capturing.size) return askPlayback(nav);
+  const session = nav?.audioSession;
+  if (!session) return "absent";
+  try {
+    session.type = "play-and-record";
+    return session.type === "play-and-record" ? "play-and-record" : "refused";
+  } catch {
+    return "refused";
+  }
+}
+
+/** Starts the sound from a tap (web-audio-kit's), which asks for "playback": a microphone that is open keeps its own kind of session. @param {AudioContext} ctx @param {any} [nav] */
+export function startFromTap(ctx, nav = globalThis.navigator) {
+  const started = startOnly(ctx);
+  for (const who of capturing) captureSession(true, nav, who);
+  return started;
 }
 
 // --- the hardware controller: Web MIDI (capabilities().midi) -------------------------------------------
@@ -789,3 +911,227 @@ export const MIDI_WORDS = Object.freeze({
   /** @param {string} name */
   unplugged: (name) => t("device.midi.unplugged", { name }),
 });
+
+// --- events: a host and its guests (link/) --------------------------------------------------------------
+
+/** A new link to another device (capabilities().peers), which asks `stun` for the address the internet sees this one at (link/peer.js names the servers). @param {readonly string[]} stun @param {any} [g] @returns {RTCPeerConnection} */
+export const peerConnection = (stun, g = globalThis) => new g.RTCPeerConnection({ iceServers: stun.length ? [{ urls: [...stun] }] : [] });
+
+/**
+ * The sound of a node's output `from` (the engine's master in stereo: web-audio-kit's MASTER_OUTPUT) as a track to send
+ * (capabilities().sendMix); stop() ends it. The browser is told that it is music where it can be (a voice is what it takes a
+ * track for otherwise).
+ * @param {AudioContext} ctx @param {AudioNode} node @param {number} from
+ */
+export function trackOfNode(ctx, node, from) {
+  const out = ctx.createMediaStreamDestination();
+  node.connect(out, from);
+  const [track] = out.stream.getAudioTracks();
+  if ("contentHint" in track) track.contentHint = "music";
+  return { track, stop: () => (node.disconnect(out), track.stop()) };
+}
+
+/** Offers Opus alone for a link's sound, where the browser lets a page choose: the offer is then shorter, so it takes fewer QR codes. @param {any} transceiver @param {any} [g] */
+export function onlyOpus(transceiver, g = globalThis) {
+  const opus = g.RTCRtpReceiver?.getCapabilities?.("audio")?.codecs.filter((/** @type {{ mimeType: string }} */ c) => /\/opus$/i.test(c.mimeType));
+  if (opus?.length) tried(() => transceiver.setCodecPreferences(opus));
+}
+
+/** Gives a link to the system's share sheet (capabilities().shareSheet), from a tap; it rejects with an AbortError when the person closes it. @param {{ title: string, url: string }} link @param {any} [nav] @returns {Promise<void>} */
+export const shareLink = ({ title, url }, nav = globalThis.navigator) => nav.share({ title, url });
+
+/** Where the names a host gives (the event's and its own) are kept for the next event: on this device, in no desk. */
+export const EVENT_KEY = "patchdeck.event";
+/** The names of the last event, { event, name }. @param {Storage | null} [store] */
+export const keptEvent = (store = localStore()) => keptRecord(EVENT_KEY, store);
+/** Keeps them. @param {{ event: string, name: string }} names @param {Storage | null} [store] */
+export const keepEvent = (names, store = localStore()) => keepHere(EVENT_KEY, JSON.stringify(names), store);
+
+/** Where a guest's way back into its place is kept: for this tab only, so a page that is loaded again comes back and a closed one leaves nothing. */
+export const GUEST_KEY = "patchdeck.guest";
+/** The tab's own storage, or null where it is blocked. */
+function tabStore() {
+  if (practising) return practiceStorage;
+  try {
+    return globalThis.sessionStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+/** Keeps a guest's way back (JSON), or with "" forgets it. @param {string} json @param {Storage | null} [store] */
+export function keepGuest(json, store = tabStore()) {
+  if (json) keepHere(GUEST_KEY, json, store);
+  else store?.removeItem(GUEST_KEY);
+}
+/** A guest's way back this tab kept, or "". @param {Storage | null} [store] */
+export const keptGuest = (store = tabStore()) => store?.getItem(GUEST_KEY) ?? "";
+
+/** A page that was loaded again may find a place held by its old self for a moment: it waits this long (ms). */
+const HOLD_MS = 1000;
+/**
+ * Whether this page has `name` now, alone among the pages of this browser and until it goes. `take`: it takes it from the page that
+ * has it, which then hears `lost`. Where the browser has no such locks every page has it.
+ * @param {string} name @param {() => void} lost @param {{ take?: boolean }} [how] @param {any} [nav] @returns {Promise<boolean>}
+ */
+export function holdAlone(name, lost, { take = false } = {}, nav = globalThis.navigator) {
+  if (!nav?.locks) return Promise.resolve(true);
+  return new Promise((has) => {
+    let mine = false;
+    const held = () => {
+      mine = true;
+      has(true);
+      return new Promise(() => {}); // for as long as the page is there
+    };
+    nav.locks.request(name, take ? { steal: true } : { signal: AbortSignal.timeout(HOLD_MS) }, held).catch((/** @type {any} */ err) => (mine ? lost() : has(err?.name !== "TimeoutError")));
+  });
+}
+
+// --- how late the sound is: the delay tools (delay.js) and every phone a speaker (event/speakers.js) ------------
+
+/** Where it is kept how this device's output offset was found, and the person's own tapping habit (keptOffset). */
+export const OFFSET_HOW_KEY = "patchdeck.offsetHow";
+
+/**
+ * How the output offset in use was found: "" (none: the browser's figures alone), "hand" (set by the person), "tap" (tapped
+ * along to a click) or "mic" (heard by a host's microphone); how far off it may be by its own measure (`spread`, ms: 0 where
+ * nothing says it); the person's habit when tapping (ms, before the click is less than 0), null while it is not known; and
+ * for what it was found: the output in use then (`out`, outputNow; null where that is not known) and when (`at`, the clock of the day).
+ * @param {Storage | null} [store]
+ * @returns {{ how: "" | "hand" | "tap" | "mic", spread: number, habit: number | null, out: Output | null, at: number }}
+ */
+export function keptOffset(store = localStore()) {
+  const { how, spread, habit, out, at } = /** @type {Record<string, any>} */ (keptRecord(OFFSET_HOW_KEY, store));
+  const found = /** @type {any} */ (["hand", "tap", "mic"].find((h) => h === how) ?? "");
+  const of = typeof out?.said === "number" ? { said: out.said, wireless: out.wireless === true, name: String(out.name ?? "") } : null;
+  return { how: found, spread: Number(spread) || 0, habit: typeof habit === "number" ? habit : null, out: of, at: Number(at) || 0 };
+}
+
+/**
+ * Sets this device's output offset at once: everything that asks when a sound is heard (heardAt, outputDelay) reads it from the
+ * page's one `row`. Kept for later visits where the storage lets it. False for one out of the row's range.
+ * @param {Settings} row @param {number} ms @param {{ how: "" | "hand" | "tap" | "mic", spread?: number, out?: Output | null }} found `out`: the output it is for. @param {Storage | null} [store]
+ */
+export function setOffset(row, ms, { how, spread = 0, out = null }, store = localStore()) {
+  const [lo, hi] = row.offsetRangeMs;
+  if (!(ms >= lo && ms <= hi)) return false;
+  row.outputOffsetMs = ms;
+  setOutputOffset(ms, store, row);
+  keepHere(OFFSET_HOW_KEY, JSON.stringify({ ...keptOffset(store), how, spread, out, at: Date.now() }), store);
+  return true;
+}
+
+/** Keeps how early (less than 0) or late this person taps by habit, on this device. @param {number} ms @param {Storage | null} [store] */
+export const keepHabit = (ms, store = localStore()) => keepHere(OFFSET_HOW_KEY, JSON.stringify({ ...keptOffset(store), habit: ms }), store);
+
+/** Words in an output's name that a wireless one has. The system's names, not the browser's: it gives them only to a page that may use the microphone. */
+const WIRELESS = /bluetooth|airpods|buds|hands-free/i;
+
+/**
+ * Whether this output looks like Bluetooth: "late" (the browser reports, or `most` once reported, a delay from the row's
+ * bluetoothMs on), "name" (it is called so), "" for no sign, which is no proof.
+ * @param {{ outputLatency?: number }} ctx @param {Settings} row @param {{ most?: number, name?: string }} [known] `most`: the largest output delay reported before (ms).
+ */
+export const bluetoothSign = (ctx, row, { most = 0, name = "" } = {}) => (WIRELESS.test(name) ? "name" : Math.max(most, (ctx.outputLatency ?? 0) * 1000) >= row.bluetoothMs ? "late" : "");
+
+/**
+ * What a page can know of the output in use, to tell it from another one later: how late the browser says it is (ms), whether it
+ * looks like Bluetooth, and its name where the browser tells it.
+ * @typedef {{ said: number, wireless: boolean, name: string }} Output
+ */
+/** @param {AudioContext} ctx @param {Settings} row @param {{ most?: number, name?: string }} [known] As bluetoothSign takes it. @returns {Output} */
+export const outputNow = (ctx, row, known = {}) => ({ said: outputDelay(ctx, { ...row, outputOffsetMs: 0 }).totalMs, wireless: bluetoothSign(ctx, row, known) !== "", name: known.name ?? "" });
+/** The browser's word on the delay of one and the same output may move by so much (ms); past it, it is taken for another output. A guess: for one pair of Bluetooth headphones the owner's phone said 280 ms and then 8. */
+const SAME_OUTPUT_MS = 10;
+/** Whether two such words are of one output, as far as a page can tell. @param {Output} a @param {Output} b */
+export const sameOutput = (a, b) => a.wireless === b.wireless && (!a.name || !b.name || a.name === b.name) && Math.abs(a.said - b.said) <= SAME_OUTPUT_MS;
+
+/** Calls `fn` whenever a sound device is plugged in or out, connected or taken away; returns what ends it. @param {() => void} fn @param {any} [nav] */
+export function watchDevices(fn, nav = globalThis.navigator) {
+  nav?.mediaDevices?.addEventListener?.("devicechange", fn);
+  return () => nav?.mediaDevices?.removeEventListener?.("devicechange", fn);
+}
+
+/**
+ * The name of the output in use, where the browser tells it ("" where not: it names its devices only to a page that may use the
+ * microphone). Asked of the whole list: audioOutputs leaves the default output out, which is the one most pages play on.
+ * @param {any} [ctx] @param {any} [nav]
+ */
+export async function outputName(ctx, nav = globalThis.navigator) {
+  const sink = typeof ctx?.sinkId === "string" ? ctx.sinkId : "";
+  /** @type {MediaDeviceInfo[]} */
+  const all = await Promise.resolve(nav?.mediaDevices?.enumerateDevices?.() ?? []).catch(() => []);
+  const own = all.find((d) => d.kind === "audiooutput" && d.deviceId === (sink || "default"));
+  return own?.label || (own?.groupId && all.find((d) => d.kind === "audiooutput" && d.groupId === own.groupId && d.label)?.label) || "";
+}
+
+/** An audio context for a page that has none yet (a guest's phone as a speaker, the delay tool there): make it inside a tap's handler, and start it with startFromTap. */
+export const makeSound = () => new AudioContext({ latencyHint: "interactive" });
+
+/** Where the visitor mode is kept while it is on (visitor-mode.js): a page loaded again, by whoever's hand, stands in it still. The page asks it before it is first drawn (index.html). */
+export const VISITORS_KEY = "patchdeck.visitors";
+/** What it was begun with, or null while it is off. @param {Storage | null} [store] @returns {Record<string, any> | null} */
+export function keptVisitors(store = localStore()) {
+  const kept = practising ? {} : keptRecord(VISITORS_KEY, store);
+  return Object.keys(kept).length ? kept : null;
+}
+/** Keeps it, or with null forgets it. @param {Record<string, any> | null} kept @param {Storage | null} [store] */
+export function keepVisitors(kept, store = localStore()) {
+  if (kept) keepHere(VISITORS_KEY, JSON.stringify(kept), store);
+  else store?.removeItem(VISITORS_KEY);
+}
+
+/**
+ * The page over the whole screen (`on`), asked for inside a press, or back in its window; true where it is so. Where the browser lets a
+ * page have it (Chromium), Escape is the page's while it lasts, and leaves only when it is held.
+ * @param {boolean} on @param {any} [doc] @param {any} [nav]
+ */
+export async function wholeScreen(on, doc = globalThis.document, nav = globalThis.navigator) {
+  try {
+    if (!on) {
+      nav.keyboard?.unlock?.();
+      if (doc.fullscreenElement) await doc.exitFullscreen();
+      return true;
+    }
+    if (!doc.fullscreenEnabled) return false;
+    if (!doc.fullscreenElement) await doc.documentElement.requestFullscreen({ navigationUI: "hide" });
+    await nav.keyboard?.lock?.(["Escape"]);
+    return true;
+  } catch {
+    return !!doc.fullscreenElement === on; // refused: outside a press, or by the browser's settings
+  }
+}
+
+/** Where the person is kept as a guest of events: the name they gave last and how loud they listen (event/guest.js). */
+export const ME_KEY = "patchdeck.me";
+/** Their name and level, as they last chose them on this device. @param {Storage | null} [store] @returns {{ name: string, level: number }} */
+export function keptMe(store = localStore()) {
+  const { name, level } = keptRecord(ME_KEY, store);
+  return { name: typeof name === "string" ? name : "", level: typeof level === "number" && level >= 0 && level <= 1 ? level : 0.8 };
+}
+/** Keeps what changed of it. @param {{ name?: string, level?: number }} more @param {Storage | null} [store] */
+export const keepMe = (more, store = localStore()) => keepHere(ME_KEY, JSON.stringify({ ...keptMe(store), ...more }), store);
+
+// --- the highest level a teacher or parent locks (level-limit.js) ------------------------------------------------
+
+/** Where the locked highest level is kept on this device, with its code as a salted hash. */
+export const LEVEL_KEY = "patchdeck.highestLevel";
+/** The device's own small storage, also on a lesson's practice desk: a locked level holds there too. */
+function deviceStore() {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+/** The locked highest level as it was kept, {} for none. @param {Storage | null} [store] */
+export const keptLevel = (store = deviceStore()) => keptRecord(LEVEL_KEY, store);
+/** Keeps a locked highest level, or (null) none; false where the device did not keep it. @param {Record<string, unknown> | null} level @param {Storage | null} [store] */
+export function keepLevel(level, store = deviceStore()) {
+  try {
+    if (level) store?.setItem(LEVEL_KEY, JSON.stringify(level));
+    else store?.removeItem(LEVEL_KEY);
+    return !!store;
+  } catch {
+    return false;
+  }
+}

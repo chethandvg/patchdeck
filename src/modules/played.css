@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+   SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
+/* The row of the synth and the instruments that says who has the computer's keys and the MIDI keyboard (played.js). Its line
+   keeps two lines, so nothing under it moves when the keys go to another module. */
+@layer modules {
+  .ky { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-inline-size: 0; }
+  .ky dj-button { min-inline-size: 132px; }
+  .ky-say { flex: 1 1 200px; min-block-size: 2lh; margin: 0; font-family: var(--dj-font-num); font-size: var(--dj-t-1); font-stretch: 87.5%; line-height: 1.45; color: var(--dj-ink-2); overflow-wrap: anywhere; }
+}

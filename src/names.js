@@ -11,7 +11,7 @@
 // tests/browser/words.mjs holds the controls' names against what the elements say.
 
 import { DRUM_ROWS, DRUM_STEPS } from "./kinds.js";
-import { LOOP_BEATS } from "./rig.js";
+import { HEADS, LOOP_BEATS, STRIP_KINDS } from "./rig.js";
 import { list, t, words } from "./text.js";
 import { sayBeats } from "./units.js";
 
@@ -31,15 +31,21 @@ const KIND_NAMES = words({
   recorder: "recorder.name",
   visuals: "visuals.name",
   controller: "control.name",
+  mic: "mic.name",
+  line: "line.name",
+  tab: "tab.name",
+  instrument: "instrument.name",
+  space: "space.name",
+  event: "event.name",
 });
 
 /** The kinds whose ids begin with another word than the kind's name. @type {Readonly<Record<string, string>>} */
 const STEMS = Object.freeze({ channel: "ch", crossfader: "cross" });
-/** The kinds told by their deck's letter ("deck:C", "eq:C", "ch:C"). */
-const BY_DECK = new Set(["deck", "eq", "filter", "channel"]);
+/** The kinds told by their strip's letter ("deck:C", "line:C", "eq:C", "ch:C"). */
+const BY_DECK = new Set([...HEADS, ...STRIP_KINDS]);
 
 /**
- * A module's id: a deck and its strip by the deck's letter ("deck:C", "ch:C"); the crossfader "cross"; effects units by
+ * A module's id: a deck (or a live input in its place) and its strip by their letter ("deck:C", "line:C", "tab:C", "ch:C"); the crossfader "cross"; effects units by
  * number ("fx:1", "fx:2"); a player by its kind, the second and later with a number ("drums", "drums:2").
  * @param {string} type
  * @param {{ deck?: string, n?: number }} [of]
@@ -88,19 +94,35 @@ const CONTROLS = /** @type {Readonly<Record<string, Record<string, string>>>} */
   channel: words({ gain: "channel.gain", level: "channel.level", cue: "channel.cue" }),
   crossfader: words({ value: "cross.value", curve: "cross.curve" }),
   fx: words({ effect: "fx.effect", amount: "fx.amount", time: "fx.time", engaged: "fx.on.how" }),
-  master: words({ level: "master.level", limit: "master.limiter", phones: "master.phones", cueMix: "master.blend", route: "master.route", sink: "master.sink", find: "master.find.how" }),
-  pads: words({ level: "pads.level", bank: "pads.bank", mode: "pads.mode", snap: "pads.snap", pads: "pads.name", own: "pads.own" }),
+  master: words({ level: "master.level", limit: "master.limiter", phones: "master.phones", cueMix: "master.blend", route: "master.route", sink: "master.sink", find: "master.find.how", open: "speaker.delay.how" }),
+  pads: words({ level: "pads.level", bank: "pads.bank", mode: "pads.mode", snap: "pads.snap", pads: "pads.name", own: "pads.own", take: "pads.take", hear: "pads.take.hear", keep: "pads.take.keep", drop: "pads.take.drop" }),
   drums: {
     ...words({ level: "drums.level", play: "drums.play", swing: "drums.swing", pattern: "drums.pattern", fill: "drums.fill" }),
     ...Object.fromEntries(SOUNDS.map((sound, i) => [`mute-${i}`, t("drums.mute", { sound })])),
     ...Object.fromEntries(["steps", "kept"].map((name) => [name, t("drums.steps", { sounds: list(SOUNDS) })])), // `kept`: the steps of every pattern
     mutes: t("drums.mute", { sound: list(SOUNDS) }),
   },
-  synth: words({ level: "synth.level", wave: "synth.wave", cutoff: "synth.cutoff", edge: "synth.edge", attack: "synth.attack", decay: "synth.decay", sustain: "synth.sustain", release: "synth.release", octave: "synth.octave", down: "synth.octave.down", up: "synth.octave.up", keys: "synth.keys" }),
+  synth: words({ level: "synth.level", wave: "synth.wave", cutoff: "synth.cutoff", edge: "synth.edge", attack: "synth.attack", decay: "synth.decay", sustain: "synth.sustain", release: "synth.release", octave: "synth.octave", down: "synth.octave.down", up: "synth.octave.up", keys: "synth.keys", hands: "keys.computer.how", midi: "keys.midi.how" }),
   looper: words({ level: "looper.level", bars: "looper.length", playing: "looper.play", play: "looper.play", record: "looper.record", overdub: "looper.overdub", undo: "looper.undo", clear: "looper.clear" }),
   recorder: words({ record: "recorder.record.how", marker: "recorder.marker.how", format: "recorder.format" }),
+  instrument: {
+    ...words({ sound: "instrument.sound", level: "instrument.level", snap: "instrument.snap", stay: "instrument.stay", root: "instrument.root", scale: "instrument.scale", chord: "instrument.chord", again: "instrument.again" }),
+    ...words({ octave: "instrument.octave", down: "instrument.octave.down", up: "instrument.octave.up", keys: "instrument.keys", hands: "keys.computer.how", midi: "keys.midi.how" }),
+  },
   visuals: words({ preset: "visuals.picture", strength: "visuals.strength", source: "visuals.source", full: "visuals.full.how", second: "visuals.second.how" }),
+  mic: words({ open: "mic.open.how", device: "input.device", level: "input.level", talk: "mic.talk", hold: "mic.hold", depth: "mic.depth", fall: "mic.fall" }),
+  line: words({ open: "line.open.how", device: "input.device", level: "input.level", hear: "line.hear" }),
+  tab: words({ open: "tab.open.how", level: "input.level", hear: "line.hear" }),
+  space: words({ sounds: "space.sounds", sound: "space.sound", side: "space.side", distance: "space.distance", height: "space.height", move: "space.move", beats: "space.beats", size: "space.size", ears: "space.ears", turn: "space.turn" }),
+  event: words({ start: "event.start", codes: "event.start.codes" }),
 });
+
+/** The name of a control that holds a sound's place in the Space module ("atA", "atPads2": space.js, placeName), or undefined. @param {string} name */
+function placeWords(name) {
+  const [, letter, stem = "", n] = /^at(?:([A-Z])|([A-Z][a-z]+)(\d*))$/.exec(name) ?? [];
+  const id = `${stem.toLowerCase()}${n ? `:${n}` : ""}`;
+  return letter || typeOf(id) ? t("space.place.of", { sound: letter ?? moduleWords(id) }) : undefined;
+}
 
 /** A grid's cells by the grid's name: the name of cell `i`, or undefined past the grid (a mapping may name a cell up to 127). @type {Readonly<Record<string, (i: number) => string | undefined>>} */
 const CELLS = Object.freeze({
@@ -121,7 +143,7 @@ export function controlWords(type, name, cell) {
   if (name === "power") return t("control.power");
   if (name === "jog") return t("control.jog");
   const of = CONTROLS[type] ?? {};
-  if (!Object.hasOwn(of, name)) return asWritten(name);
+  if (!Object.hasOwn(of, name)) return (type === "space" && placeWords(name)) || asWritten(name);
   if (cell === undefined) return of[name];
   return (Object.hasOwn(CELLS, name) ? CELLS[name](cell) : undefined) ?? t("kit.module.named", { name: of[name], which: cell + 1 });
 }

@@ -7,14 +7,18 @@
 //   <dj-master module="master">     Level (a gain control in decibels, knob or slider as the person
 //                                   chose), the left and right meters of what everyone hears with their
 //                                   peak marks, the Limiter switch whose lamp is full while the limiter
-//                                   holds the sound down, and for a second after; from level 5
+//                                   holds the sound down, and for a second after; a line that says the highest
+//                                   level where one is locked (level-limit.js); from level 5
 //                                   (spec.phones) the headphones: the Cue to Master blend, the Phones
 //                                   level and where the headphones are heard (the route, each in words,
-//                                   from the device module), with a word on Bluetooth's delay
+//                                   from the device module), with a word on Bluetooth's delay and the
+//                                   delay tool (delay.js)
 
 import { BAND_NAMES, DjModule, announce, clamp, follow, gainOf, levelOf, say } from "@chethandvg/design-system";
 import { BLUETOOTH_WORDS, NO_SECOND_OUTPUT, ROUTE_WORDS, askOutputs, audioOutputs } from "../device.js";
 import { att, choices, esc, joined, t } from "../text.js";
+import "../delay.js";
+import "../limit-panel.css";
 import "./mixer.css";
 
 /** Seconds the Limiter's lamp stays full after the limiter last held the sound down; then it goes out slowly. */
@@ -68,6 +72,8 @@ class DjMaster extends DjModule {
   /** @type {string} what the late note says now */
   #late = "";
   #lateAt = -1;
+  /** The highest level as its line says it now (rig.js, most). */
+  #most = 1;
 
   /** The headphone section comes and goes with the level (spec.phones); the routes this device offers build it too. */
   get key() {
@@ -82,16 +88,19 @@ class DjMaster extends DjModule {
       <dj-knob name="phones" ${att("label", "master.phones")} scale="gain" bands="all" detent></dj-knob>
       <dj-choice name="route" ${att("label", "master.route")} options="${esc(routes)}"></dj-choice>
       <p class="ms-say"><span name="routeText"></span> <span name="late">${esc(BLUETOOTH_WORDS)}</span></p>
+      <pd-delay name="delay"></pd-delay>
       <div class="ms-sink" name="sinkRow" hidden><dj-choice name="sink" ${att("label", "master.sink")}></dj-choice><dj-button name="find" ${att("label", "master.find")} ${att("aria", "master.find.how")}></dj-button></div></div>`
       : "";
     return `<div class="ms"><dj-knob name="level" ${att("label", "master.level")} scale="gain" bands="all" detent></dj-knob>
       <dj-meter name="meter" sides ${att("label", "master.meters")}></dj-meter>${this.caption}
+      <p class="ms-most" name="most" hidden></p>
       <dj-button name="limit" ${att("label", "master.limiter")} toggle lamp></dj-button>${phones}</div>`;
   }
 
   wire(p) {
     this.bind(p.level, "level", say.gain);
     this.bind(p.limit, "limit");
+    this.#most = 1;
     if (!p.route) return { level: p.level, meter: p.meter, limit: p.limit };
     this.bind(p.cueMix, "cueMix", sayBlend);
     this.bind(p.phones, "phones", say.gain);
@@ -99,6 +108,7 @@ class DjMaster extends DjModule {
     p.sink.addEventListener("input", () => this.rig.set(this.state.id, "sink", p.sink.value));
     p.find.addEventListener("click", () => this.#outputs(true));
     this.#routeSaid();
+    if (/** @type {any} */ (this.rig).delay) p.delay.mount(/** @type {any} */ (this.rig).delay);
     return { level: p.level, meter: p.meter, limit: p.limit, phones: [p.cueMix.closest(".ms-blend"), p.phones, p.route] };
   }
 
@@ -131,6 +141,12 @@ class DjMaster extends DjModule {
 
   draw(dt) {
     const { state, parts: p } = this;
+    const { most = 1 } = state;
+    if (most !== this.#most) {
+      this.#most = most;
+      p.most.hidden = most >= 1;
+      p.most.textContent = most >= 1 ? "" : t("loudest.on", { level: say.gain(most) });
+    }
     if (p.route) {
       if (p.routeText.dataset.route !== state.controls.route) this.#routeSaid(); // whoever changed it
       this.#lit(dt);

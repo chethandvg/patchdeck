@@ -9,7 +9,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { Tracks, fingerprint } from '../../src/tracks.js';
 import { Store } from '../../src/store.js';
 import { BLUETOOTH_WORDS, DEFAULT_ROUTE, PHONES_KEYS, ROUTES, ROUTE_WORDS, TABLE, capabilities, deckRoom, deckShare, deviceSettings, engineLimits, fitsDeck, fitsMemory, headerSound, isMusic, keepLeft, keepPhones, keptRoute, keptSink, playsType, soundOf, takeLeft, tooLateToCue } from '../../src/device.js';
-import { formOf, stacks, wholeHands } from '../../src/forms.js';
+import { formOf, isLow, stacks, wholeHands } from '../../src/forms.js';
 import { LIGHT_FLOOR_DB, LIGHT_TOP_DB, lightOfLevel, widen } from '../../src/levels.js';
 import { follow } from '@chethandvg/design-system/core.js';
 import { overview } from '../../src/overview.js';
@@ -24,6 +24,7 @@ import { BANDS, axis, gainOf } from '@chethandvg/design-system/core.js';
 import { say } from '@chethandvg/design-system/units.js';
 import { memoryStore } from './memory-store.mjs';
 import { compile, tone } from './node-engine.mjs';
+import { savesIn } from '../save-check.mjs';
 
 const file = (name, bytes, type = '') => new File([bytes], name, { type });
 const noise = (n, seed) => Uint8Array.from({ length: n }, (_, i) => Math.imul(i + 1, 2654435761 ^ Math.imul(seed, 40503)) >>> 24);
@@ -297,6 +298,8 @@ test('one room for a deck: the header, our readers\' limit and the decoded track
 test('the four forms at the sizes the tests take pictures at', () => {
   assert.deepEqual([[320, 700], [390, 844], [1280, 800], [3440, 1080], [1080, 1920], [768, 1024]].map(([w, h]) => formOf(w, h)), ['phone', 'phone', 'laptop', 'long', 'tall', 'laptop']);
   assert.deepEqual(['phone', 'laptop', 'long', 'tall'].map(wholeHands), [false, false, true, true]);
+  // a phone on its side, whose header stands close; the same phone upright and a low laptop's window do not
+  assert.deepEqual([[667, 375], [915, 412], [390, 844], [320, 460], [1280, 480]].map(([w, h]) => isLow(formOf(w, h), h)), [true, true, false, false, false]);
   // a desk with the channel strips takes the long form only where its five modules fit (LONG_STRIPS)
   assert.deepEqual([[3440, 1080], [3840, 1200], [3439, 1080], [3440, 1079], [3000, 1010], [2560, 1000]].map(([w, h]) => formOf(w, h, true)), ['long', 'long', 'laptop', 'laptop', 'laptop', 'laptop']);
   assert.deepEqual([[2560, 1000], [3440, 1000]].map(([w, h]) => formOf(w, h)), ['long', 'long']);
@@ -525,12 +528,20 @@ test("what a page puts aside as it goes (the free desk's last change, edit.js) i
 });
 
 test('every file the app gives a person leaves the page through download.js: no other source makes a download link, writes a picked file or opens a picker that writes', () => {
-  const sources = ['src', 'src/modules'].flatMap((dir) => readdirSync(new URL(`../../${dir}/`, import.meta.url)).filter((f) => f.endsWith('.js')).map((f) => `${dir}/${f}`));
-  // a download link (an anchor's download), a save picker, or a picked folder opened to write (the Library's and the
-  // recorder's private files are written by their workers, and IndexedDB's readwrite is no file of the person's)
-  const ways = /showSaveFilePicker|showDirectoryPicker\(\{[^}]*readwrite|\.download ?=|download: ?[a-z]/;
-  const other = sources.filter((path) => path !== 'src/download.js' && ways.test(readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')));
-  assert.deepEqual(other, []);
+  const names = [...['src', 'src/modules', 'src/link', 'src/event', 'src/lessons'].flatMap((dir) => readdirSync(new URL(`../../${dir}/`, import.meta.url)).filter((f) => f.endsWith('.js')).map((f) => `${dir}/${f}`)), 'index.html', 'screen.html'];
+  const sources = Object.fromEntries(names.map((path) => [path, readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')]));
+  const { 'src/download.js': own, ...others } = sources;
+  // two places give the person no file: the Library's worker writes its copies in the origin's private storage (src/read.worker.js),
+  // and a media element reads a track's length from a blob's address on the page (src/tracks.js, mediaSeconds)
+  assert.deepEqual(savesIn(others).map((found) => found.replace(/:\d+:/, ':')).sort(), ['src/read.worker.js: createWritable', 'src/tracks.js: createObjectURL']);
+  assert.equal(savesIn({ own }).length, 5, 'and its own ways are found: a link, a picker that writes, the stream into it');
+  // each way planted alone in a source is found, however it is written; what only reads is not
+  const ways = ['a.download = name;', 'a["download"] = `${name}.json`;', 'Object.assign(a, { href, download });', 'Object.assign(a, { "download": "x.json" });', 'a.setAttribute("download", name);', 'a.toggleAttribute("download", true);', 'el.innerHTML = `<a class="k" href="${href}" download="${name}">x</a>`;', 'await window.showSaveFilePicker({ suggestedName: name });', 'await self["showSaveFilePicker"]();', 'await showDirectoryPicker({\n  id: { of: "x" }.of,\n  mode: "readwrite",\n});', 'await showDirectoryPicker(options);', 'await showDirectoryPicker({ ...options });', 'await handle.requestPermission({ mode: "readwrite" });', 'const w = await handle.createWritable();', 'location.href = URL.createObjectURL(blob);', 'window.open(`data:application/json,${text}`);', 'location.href = "data:text/plain,x";', 'await navigator.share({ files });', 'await nav.share({ title, "files": [f] });', 'await navigator.share(all);', 'await navigator.share({ ...all });', 'saveAs(blob, name);'];
+  for (const way of ways) assert.ok(savesIn({ 'planted.js': way }).length > 0, way);
+  const reads = ['// a.download = name\n', 'import { download } from "./download.js"; download(name, blob);', 'await r.download(take);', 'key("download", html("recorder.download"));', 'await showDirectoryPicker({ mode: "read" });', 'await showDirectoryPicker();', 'db.transaction(store, "readwrite");', 'const { download } = keys;', 'text.replace("data", "x");', 'share.open(href);', 'await nav.share({ title, url });'];
+  for (const read of reads) assert.deepEqual(savesIn({ 'planted.js': read }), [], read);
+  assert.deepEqual(savesIn({ 'p.html': '<!-- <a href="x" download>x</a> --><a href="x">y</a>' }), []);
+  assert.equal(savesIn({ 'p.html': '<a href="x"\n  download>x</a>' }).length, 1);
 });
 
 test("the page keeps clear of the screen's notch, corners and home bar where it reaches under them (viewport-fit=cover): the body takes the four insets, and a turned body each from the screen's side it stands at", () => {

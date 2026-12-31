@@ -39,7 +39,7 @@ export const lightsOver = (page, seconds) => page.evaluate(async ([secs, STRIPE]
     paint.fillRect(0, 0, 1, 1);
     return lumOf(paint.getImageData(0, 0, 1, 1).data);
   };
-  const stage = document.querySelector('dj-stage') ?? document.body; // the second screen's page has no stage
+  const stage = [...document.querySelectorAll('dj-stage')].find((el) => el.checkVisibility()) ?? document.body; // the second screen has no stage, and the guest's page hides the desk's
   const probe = Object.assign(document.createElement('i'), { className: 'dj-lit' });
   probe.style.cssText = 'position:absolute;inline-size:1px;block-size:1px;background:var(--dj-unlit)';
   stage.append(probe);
@@ -74,7 +74,8 @@ export const lightsOver = (page, seconds) => page.evaluate(async ([secs, STRIPE]
     const scale = canvas.width / canvas.getBoundingClientRect().width;
     return { canvas, ctx: canvas.getContext('2d'), grid, pixels: grid.map(() => []), cell: (3 / scale) ** 2, back: colourLum(getComputedStyle(canvas.parentElement).backgroundColor) }; // back: what shows through the gaps
   });
-  const LIN = Float64Array.from({ length: 256 }, (_, c) => lin(c));
+  // what each level of red, green and blue adds to the luminance
+  const [RED, GREEN, BLUE] = [0.2126, 0.7152, 0.0722].map((k) => Float64Array.from({ length: 256 }, (_, c) => k * lin(c)));
   const axis = (hz) => Math.log(hz / 20) / Math.log(1000);
   /**
    * A canvas read in stripes (their edges as shares of its width; with `rows`, also of its height: cells), each
@@ -100,6 +101,8 @@ export const lightsOver = (page, seconds) => page.evaluate(async ([secs, STRIPE]
     const n = Math.max(1, Math.floor(length / size));
     return Array.from({ length: n + 1 }, (_, i) => i / n);
   };
+  /** The first pixel of each part of `size` pixels cut at `shares`, and `size` itself. */
+  const starts = (shares, size) => shares.map((s, i) => (i === 0 ? 0 : i === shares.length - 1 ? size : Math.ceil(s * size)));
   const shown = (sel) => [...stage.querySelectorAll(sel)].filter((c) => c.getClientRects().length && c.width);
   // a close-up waveform in stripes STRIPE px across; a pass strip of the EQ or the filter in its three band groups
   const waves = shown('dj-wave[mode="close"] canvas').map((canvas) => {
@@ -124,18 +127,24 @@ export const lightsOver = (page, seconds) => page.evaluate(async ([secs, STRIPE]
         const d = w.ctx.getImageData(0, 0, width, height).data;
         const n = w.stripes.length;
         const across = w.edges.length - 1;
+        const [left, top] = [starts(w.edges, width), starts(w.rows, height)];
         const [sums, counts] = [new Float64Array(n), new Float64Array(n)];
         // every other pixel, the odd ones on every other pair of rows: a pattern whose period is even (columns 10 px
-        // apart) is read at all its phases, not only at its even pixels
+        // apart) is read at all its phases, not only at its even pixels. (A full screen has half a million of them to
+        // read in every frame, so the inner loop does nothing but add.)
+        const { behind } = w;
         for (let y = 0, r = 0; y < height; y += 2) {
-          while (r < w.rows.length - 2 && y >= w.rows[r + 1] * height) r += 1;
-          for (let x = (y >> 1) & 1, c = 0; x < width; x += 2) {
-            while (c < across - 1 && x >= w.edges[c + 1] * width) c += 1;
+          while (y >= top[r + 1]) r += 1;
+          for (let x = (y >> 1) & 1, c = 0; c < across; c += 1) {
             const s = r * across + c;
-            const i = (y * width + x) * 4;
-            const a = d[i + 3] / 255;
-            sums[s] += a * (0.2126 * LIN[d[i]] + 0.7152 * LIN[d[i + 1]] + 0.0722 * LIN[d[i + 2]]) + (1 - a) * w.behind;
-            counts[s] += 1;
+            const [from, end] = [x, left[c + 1]];
+            let sum = sums[s];
+            for (let i = (y * width + x) * 4; x < end; x += 2, i += 8) {
+              const a = d[i + 3] / 255;
+              sum += a * (RED[d[i]] + GREEN[d[i + 1]] + BLUE[d[i + 2]]) + (1 - a) * behind;
+            }
+            sums[s] = sum;
+            counts[s] += (x - from) / 2;
           }
         }
         w.stripes.forEach((stripe, s) => stripe.ys.push(sums[s] / counts[s]));

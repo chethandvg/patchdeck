@@ -11,6 +11,7 @@ import { TEMPO_RANGE } from '@chethandvg/design-system/units.js';
 import { LIBRARY_KEY, TABLE, capabilities, isVideo, keepLibrary, keptLibrary, lockScreen, storageState } from '../../src/device.js';
 import { LENGTH_SLACK, SORTS, fitOf, keysFit, matches, order, query, wheelOf } from '../../src/library.js';
 import { FOLDERS, MIB, isFull, roomLeft } from '../../src/room.js';
+import { Store } from '../../src/store.js';
 import { Tracks } from '../../src/tracks.js';
 import { memoryStore } from './memory-store.mjs';
 
@@ -510,9 +511,9 @@ test('a fact learnt while the page writes or frees a track\'s copy keeps what th
   await t.add(['w', 'g', 'x'].map((n, i) => file(`${n}.wav`, noise(900 + i, 130 + i))));
   const [w, g, x] = ['w', 'g', 'x'].map((n) => idOf(t, `${n}.wav`));
   // the store answers what it holds as it is asked, a moment later (as IndexedDB does): the copy is written meanwhile
-  const get = store.get;
+  const { get, read } = store;
   let held = Promise.resolve();
-  store.get = (s, k) => { const v = get(s, k); return held.then(() => v); };
+  store.read = (s, k) => { const v = read(s, k); return held.then(() => v); };
   let open = () => {};
   held = new Promise((r) => (open = r));
   const noted = t.setSeconds(w, 21);
@@ -532,9 +533,51 @@ test('a fact learnt while the page writes or frees a track\'s copy keeps what th
   await Promise.all([freeing, removing]);
   assert.deepEqual([t.list.get(g).stored, t.list.get(g).freed, t.list.get(g).seconds, (await get('tracks', g)).stored], [undefined, true, 22, undefined]);
   assert.deepEqual([t.list.has(x), await get('tracks', x)], [false, undefined]);
-  store.get = get;
+  store.read = read;
   const later = await visit(store, keeper);
   assert.deepEqual([later.status(w), later.list.get(g)?.freed, later.list.has(x), later.lost], ['stored', true, false, 0]);
+});
+
+test('a read of the store that fails says nothing of the track: it stays on the list, with the new fact and its copy; one that says it is gone takes it off', async () => {
+  const [store, keeper] = [memoryStore(), standInKeeper()];
+  const t = await visit(store, keeper);
+  await t.add(['a', 'b'].map((n, i) => file(`${n}.wav`, noise(950 + i, 140 + i))));
+  await settled(t);
+  const [a, b] = ['a', 'b'].map((n) => idOf(t, `${n}.wav`));
+  const { read } = store;
+  const what = [];
+  t.addEventListener('change', (e) => what.push(e.detail.what));
+  store.read = async () => ({ ok: false });
+  await t.note(a, { seconds: 31 });
+  assert.deepEqual([t.list.get(a)?.seconds, t.list.get(a)?.stored, what], [31, 950, ['facts']], 'the read failed: the track stays');
+  store.read = read;
+  assert.equal((await store.get('tracks', a)).seconds, 31, 'and the fact is kept');
+  await store.remove('tracks', [b]); // another page of the app removed it
+  await t.note(b, { seconds: 32 });
+  assert.deepEqual([t.list.has(b), t.list.has(a), what.at(-1)], [false, true, 'remove']);
+});
+
+test('the Store tells a read that failed from a key that holds nothing (a stand-in database: one that answers, one whose reads fail, one that throws, none)', async () => {
+  /** A database whose one transaction ends as `ends` says. */
+  const factory = (ends) => ({
+    open: () => {
+      const db = {
+        transaction: () => {
+          if (ends === 'throws') throw new Error('closing');
+          const tx = { objectStore: () => ({ get: (key) => ({ result: key === 'there' ? 7 : undefined }) }) };
+          queueMicrotask(() => (ends === 'done' ? tx.oncomplete() : tx.onerror()));
+          return tx;
+        },
+      };
+      const req = { result: db };
+      queueMicrotask(() => req.onsuccess());
+      return req;
+    },
+  });
+  const read = (ends, key) => new Store(/** @type {any} */ (ends && factory(ends))).read('tracks', key);
+  assert.deepEqual([await read('done', 'there'), await read('done', 'gone')], [{ ok: true, value: 7 }, { ok: true, value: undefined }]);
+  assert.deepEqual([await read('fails', 'there'), await read('throws', 'there'), await read(null, 'there')], [{ ok: false }, { ok: false }, { ok: false }]);
+  assert.equal(await new Store(/** @type {any} */ (factory('done'))).get('tracks', 'there'), 7);
 });
 
 test('the kept copies of many tracks are taken as one change of the list', async () => {
@@ -595,7 +638,7 @@ test('the settings table has the Library\'s columns on both rows; copies are kep
   assert.equal(capabilities({ navigator: { storage: {} }, Worker: able.Worker }).keepCopies, false);
   assert.equal(capabilities({ ...able, Worker: function () {} }).keepCopies, false); // a worker that runs no module
   assert.ok(isVideo({ name: 'a.wav', type: 'video/mp4' }) && isVideo({ name: 'a.MOV', type: '' }) && !isVideo({ name: 'a.mp4', type: 'audio/mp4' }) && !isVideo({ name: 'a.wav', type: '' }) && !isVideo({ name: 'mp4', type: '' }));
-  assert.deepEqual(FOLDERS, { library: 'library', takes: 'takes' });
+  assert.deepEqual(FOLDERS, { library: 'library', takes: 'takes', practice: 'takes-practice' });
 });
 
 test('the choices for the Library are kept on the device as they are made, and read back; what cannot be read gives none', () => {

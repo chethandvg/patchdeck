@@ -10,7 +10,9 @@
 //     stereo: a small file, not exact (its start and its sound are the browser's);
 //   - beside each take, takes/<name>.json: what was played (deck, track, start and stop in the take), the
 //     markers (placed where the sound was heard at the press, through the output's delay), the strip (one
-//     column a second of the master's three bands, as the lights see them), and how the take was made;
+//     column a second of the master's three bands, as the lights see them), the credits it owes (`credits`: a recorded
+//     instrument that needs one sounded in it, or a looper's layer that holds one), whether a sound in it was placed for
+//     headphones (`phones`: the Space module), and how the take was made;
 //   - the take stops cleanly, keeping what was written, when storage runs out, at the 4 GiB limit of a WAV file,
 //     when the recorder module leaves the desk or is switched off, and when the person presses Record again;
 //   - takes are listed, saved into a folder the person picks (where the browser can) or downloaded, and deleted
@@ -20,11 +22,16 @@ import { Peaks, MASTER_OUTPUT } from "@chethandvg/web-audio-kit/host.js";
 import { announce } from "@chethandvg/design-system";
 import { askLastingStorage, heardAt, keepFormat, keptFormat, smallType } from "./device.js";
 import { download, saveInFolder } from "./download.js";
+import { creditsHeard } from "./instrument.js";
 import { lightOfLevel } from "./levels.js";
 import { FOLDERS, MIB, isFull, privateFolder } from "./room.js";
+import { kindWords } from "./names.js";
+import { LINES, sounding } from "./rig.js";
+import { tabRule } from "./tabs.js";
 import { maxFrames } from "./take.js";
 import { t, words } from "./text.js";
 import { roomWords, sayBytes, sayLength } from "./units.js";
+import { because, plain } from "./why.js";
 
 /** @typedef {import("./sound.js").Sound} Sound */
 /** @typedef {import("./device.js").Settings} Settings */
@@ -41,10 +48,14 @@ import { roomWords, sayBytes, sayLength } from "./units.js";
  * @property {string} startedAt
  * @property {number} markers
  * @property {number} played
+ * @property {string[]} credits The credit lines it owes.
+ * @property {boolean} phones A sound in it was placed for headphones (the Space module): it is made for them.
  */
 
 /** The small file's extension, from its type. @param {string} mime */
 const extOf = (mime) => (mime.startsWith("audio/mp4") ? "m4a" : mime.startsWith("audio/ogg") ? "ogg" : "webm");
+/** Whether the desk makes sound for headphones now: its Space module is on, places a sound and is set to them. @param {import("./rig.js").Rig} rig */
+const forPhones = (rig) => [...rig.modules.values()].some((m) => m.type === "space" && m.on && m.inputs.length > 0 && m.controls.ears === "phones");
 /** Seconds to three decimals, as the sidecar keeps them. @param {number} s */
 const at3 = (s) => Math.round(s * 1000) / 1000;
 /** A light to three decimals, for the strip. @param {number} v */
@@ -71,12 +82,13 @@ export const FORMAT_WORDS = words({ f32: "recorder.format.exact.what", s16: "rec
 
 export class Recorder extends EventTarget {
   /**
-   * @param {{ row: Settings, caps: Record<string, any>, worker?: () => Worker }} o
+   * @param {{ row: Settings, caps: Record<string, any>, folder?: string, worker?: () => Worker }} o `folder`: where its takes are (room.js, FOLDERS): it lists, gives and deletes those of this folder alone.
    */
-  constructor({ row, caps, worker = () => new Worker(new URL("./record.worker.js", import.meta.url), { type: "module" }) }) {
+  constructor({ row, caps, folder = FOLDERS.takes, worker = () => new Worker(new URL("./record.worker.js", import.meta.url), { type: "module" }) }) {
     super();
     this.row = row;
     this.caps = caps;
+    this.takes = folder;
     this.makeWorker = worker;
     /** @type {Sound | null} */
     this.sound = null;
@@ -109,6 +121,7 @@ export class Recorder extends EventTarget {
     if (!this.#worker) {
       const w = (this.#worker = this.makeWorker());
       w.onmessage = ({ data }) => this.#from(data);
+      w.postMessage({ type: "folder", name: this.takes });
     }
     return this.#worker;
   }
@@ -119,8 +132,10 @@ export class Recorder extends EventTarget {
     return take && this.sound ? Math.max(0, (this.sound.now() - take.first) / take.rate) : 0;
   }
 
-  /** Whether a take of this format can be made here, and if not why, in words. @param {string} format */
+  /** Whether a take of this format can be made here now, and if not why, in words: another tab's sound is open (tabs.js), or what the browser lacks. @param {string} format */
   can(format) {
+    const held = this.rig && !this.take ? tabRule(this.rig, "record") : "";
+    if (held) return held;
     if (!this.sound && !this.caps.audioWorklet) return t("recorder.cannot.sound");
     if (format === "small") return this.caps.mediaRecorder && smallType(this.row) ? "" : t("recorder.cannot.small");
     if (!this.caps.privateFiles || this.device?.syncFiles === false) return t("recorder.cannot.write");
@@ -145,7 +160,7 @@ export class Recorder extends EventTarget {
         resolve(m);
       };
       // a worker's error about this take (or about none in particular) ends the wait
-      const offError = this.#onError((m) => (!name || !m.name || m.name === name) && (set.delete(done), offError(), reject(new Error(m.words))));
+      const offError = this.#onError((m) => (!name || !m.name || m.name === name) && (set.delete(done), offError(), reject(because(m.words))));
       set.add(done);
       if (message) this.worker.postMessage(message, transfer);
     });
@@ -221,11 +236,11 @@ export class Recorder extends EventTarget {
    */
   async start(format = this.format) {
     const s = this.sound;
-    if (!s) throw new Error(t("recorder.nosound"));
+    if (!s) throw because(t("recorder.nosound"));
     if (this.take || this.state.busy) return;
     await this.probe();
     const why = this.can(format);
-    if (why) throw Object.assign(new Error(why), { plain: true });
+    if (why) throw plain(why);
     this.state.busy = true;
     try {
       const rate = s.ctx.sampleRate;
@@ -234,7 +249,7 @@ export class Recorder extends EventTarget {
       const ext = mime ? extOf(mime) : "wav";
       const seed = crypto.getRandomValues(new Uint32Array(1))[0];
       askLastingStorage();
-      const take = { name, format, mime, ext, rate, seed, startedAt: new Date().toISOString(), first: 0, reason: "", markers: /** @type {{ at: number, label: string }[]} */ ([]), marked: 0, played: /** @type {any[]} */ ([]), strip: { low: /** @type {number[]} */ ([]), mid: /** @type {number[]} */ ([]), high: /** @type {number[]} */ ([]) }, column: -1, open: new Map(), timer: 0, media: /** @type {any} */ (null), counts: null };
+      const take = { name, format, mime, ext, rate, seed, startedAt: new Date().toISOString(), first: 0, reason: "", markers: /** @type {{ at: number, label: string }[]} */ ([]), marked: 0, played: /** @type {any[]} */ ([]), strip: { low: /** @type {number[]} */ ([]), mid: /** @type {number[]} */ ([]), high: /** @type {number[]} */ ([]) }, column: -1, credits: /** @type {Set<string>} */ (new Set()), phones: false, open: new Map(), timer: 0, media: /** @type {any} */ (null), counts: null };
       const opened = await this.#ask("opened", { type: "open", name, format, ext, sampleRate: rate, pieceFrames: this.row.recordPieceFrames, seed, headerSeconds: this.row.recordHeaderSeconds, marginBytes: this.row.recordMarginMB * MIB, module: format === "s16" ? s.wasm.module : undefined, limitFrames: this.limitFrames || maxFrames(format === "s16" ? "s16" : "f32") }, [], name);
       if (format === "small") {
         const dest = s.ctx.createMediaStreamDestination();
@@ -253,8 +268,8 @@ export class Recorder extends EventTarget {
       this.take = take;
       this.peaks = new Peaks();
       Object.assign(this.state, { recording: true, name, seconds: 0, bytes: 0, room: opened.room, reason: "", problem: "" });
-      // the decks that play as the take starts were played from its start
-      for (const m of this.rig?.modules.values() ?? []) if (m.type === "deck" && m.deck?.playing) this.#transport(m.id, true, 0);
+      // the decks that play and the outside inputs that are heard as the take starts were played from its start
+      for (const m of this.rig?.modules.values() ?? []) if (sounding(m)) this.#transport(m.id, true, 0);
       const listed = this.#meta("recording");
       take.timer = setInterval(() => this.#meta("recording"), this.row.recordHeaderSeconds * 1000);
       announce(t(format === "small" ? "recorder.began.small" : format === "s16" ? "recorder.began.16bit" : "recorder.began.exact"));
@@ -365,6 +380,10 @@ export class Recorder extends EventTarget {
   #reading(v) {
     const take = this.take;
     if (!take || v[0] < take.first) return;
+    const s = /** @type {Sound} */ (this.sound);
+    // as the engine says it, not as the last frame saw it: a page in the background draws none
+    if (this.rig) for (const line of creditsHeard(this.rig, (m) => (s.engine.reading(s.made.get(m.id)?.blocks[0] ?? 0)?.state ?? 0) > 0)) take.credits.add(line);
+    take.phones ||= !!this.rig && forPhones(this.rig);
     this.peaks.add(v);
     if (v[0] - take.column < take.rate) return;
     take.column += take.rate;
@@ -390,8 +409,10 @@ export class Recorder extends EventTarget {
       take.open.delete(id);
     }
     const m = this.rig?.get(id);
-    if (!playing || !m?.deck?.track?.loaded) return;
-    const entry = { deck: m.spec.deck ?? id, title: m.deck.track.title, fingerprint: m.deck.track.id, from: at3(at), to: /** @type {number | null} */ (null) };
+    // an outside input has no track: its name stands for what came through it, with no fingerprint
+    const line = !!m && LINES.has(m.type);
+    if (!playing || (!line && !m?.deck?.track?.loaded)) return;
+    const entry = { deck: m.spec.deck ?? id, title: line ? kindWords(m.type) : m.deck.track.title, fingerprint: line ? "" : m.deck.track.id, from: at3(at), to: /** @type {number | null} */ (null) };
     take.played.push(entry);
     take.open.set(id, entry);
   }
@@ -437,6 +458,8 @@ export class Recorder extends EventTarget {
       grown: c.grown ?? 0,
       played: take.played.map((/** @type {any} */ p) => ({ ...p, to: p.to ?? null })),
       markers: take.markers,
+      credits: [...take.credits],
+      phones: take.phones,
       strip: { perSecond: 1, ...take.strip },
     };
     return this.#ask("meta-done", { type: "meta", name: take.name, json: JSON.stringify(json), final: state !== "recording" }, [], take.name).catch(() => {});
@@ -444,7 +467,14 @@ export class Recorder extends EventTarget {
 
   /** The folder of takes in the origin's private storage (room.js). */
   folder() {
-    return privateFolder(FOLDERS.takes);
+    return privateFolder(this.takes);
+  }
+
+  /** Deletes every take of the folder: a practice desk begins with none, also after one whose page closed in the middle of a lesson. */
+  async clear() {
+    if (!this.caps.privateFiles) return;
+    const dir = /** @type {any} */ (await this.folder());
+    for await (const name of dir.keys()) await dir.removeEntry(name).catch(() => {}); // one that another page still writes stays
   }
 
   /**
@@ -466,7 +496,7 @@ export class Recorder extends EventTarget {
       }
       if (mend && j.state === "recording" && j.name !== this.take?.name) j = await this.#mend(j);
       const file = await dir.getFileHandle(j.file).then((h) => h.getFile()).catch(() => null);
-      list.push({ name: j.name, format: j.format, file: j.file, seconds: j.state === "recording" && j.name === this.take?.name ? this.state.seconds : j.seconds, bytes: file?.size ?? 0, state: j.state, stopReason: j.stopReason ?? "", startedAt: j.startedAt, markers: j.markers?.length ?? 0, played: j.played?.length ?? 0 });
+      list.push({ name: j.name, format: j.format, file: j.file, seconds: j.state === "recording" && j.name === this.take?.name ? this.state.seconds : j.seconds, bytes: file?.size ?? 0, state: j.state, stopReason: j.stopReason ?? "", startedAt: j.startedAt, markers: j.markers?.length ?? 0, played: j.played?.length ?? 0, credits: j.credits ?? [], phones: j.phones === true });
     }
     this.list = list.sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
     this.#changed();
@@ -500,16 +530,23 @@ export class Recorder extends EventTarget {
     download(fname, await (await (await this.folder()).getFileHandle(fname)).getFile());
   }
 
+  /** A take's two files as they lie in storage: its sound, and its sidecar with what was played, the markers and the credits it owes. @param {string} name @returns {Promise<File[]>} */
+  async files(name) {
+    const info = this.list.find((x) => x.name === name);
+    if (!info) return [];
+    const from = await this.folder();
+    return Promise.all([info.file, `${name}.json`].map(async (f) => (await from.getFileHandle(f)).getFile()));
+  }
+
   /**
    * Saves a take (its sound and its sidecar, side by side) into a folder the person picks (download.js, saveInFolder), streamed
    * from storage.
    * @param {string} name
    */
   async save(name) {
-    const info = this.list.find((x) => x.name === name);
-    if (!info || !this.caps.folderSave) return false;
-    const from = await this.folder();
-    await saveInFolder(await Promise.all([info.file, `${name}.json`].map(async (f) => (await from.getFileHandle(f)).getFile())), "patchdeck-takes");
+    const files = this.caps.folderSave ? await this.files(name) : [];
+    if (!files.length) return false;
+    await saveInFolder(files, "patchdeck-takes");
     announce(t("recorder.saved", { take: name }));
     return true;
   }

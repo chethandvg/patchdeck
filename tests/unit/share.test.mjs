@@ -16,11 +16,11 @@ import { Worker } from 'node:worker_threads';
 import jsQR from 'jsqr';
 import { SEED_NAMES } from '@chethandvg/design-system/core.js';
 import { TABLE, capabilities, engineLimits } from '../../src/device.js';
-import { CHOICES, DEVICE_CONTROLS, KINDS, MASKS, addModule, addable, freeOf, fromSaved, openingLevel, overLimit, problemsOf, toSaved } from '../../src/free.js';
+import { CHOICES, DEVICE_CONTROLS, KINDS, MASKS, addModule, addable, freeOf, fromSaved, openingLevel, overLimit, placeSound, placeable, problemsOf, toSaved } from '../../src/free.js';
 import { MOST_BINDS, mappingOf } from '../../src/mapping.js';
 import { FORMS } from '../../src/midi.js';
 import { QUIET, pixelsOf, qrOf, readQr } from '../../src/qr.js';
-import { Rig, kindOf } from '../../src/rig.js';
+import { Rig, controlsOf, kindOf, removeModule } from '../../src/rig.js';
 import { LEVELS, setupOf } from '../../src/setups.js';
 import { MOST_BYTES, MOST_FRAGMENT, SHARE, KINDS as SHARED, base64url, fileNameOf, fromLink, fromText, kindOf as kindOfValue, open, toLink, toText } from '../../src/share.js';
 import { blocksNeeded } from '../../src/sound.js';
@@ -62,7 +62,7 @@ function offDefault(name, def, rnd) {
   if (Array.isArray(def)) return def.map((d) => offDefault(name, d, rnd));
   if (MASKS.has(name)) return 1 + Math.floor(rnd() * 0xfffe);
   let v;
-  do v = rnd();
+  do v = Math.round(rnd() * 1e5) / 1e5; // a share as a file holds it (free.js, written)
   while (v === def);
   return v;
 }
@@ -72,7 +72,7 @@ function everyControl(setup, seed) {
   const rig = new Rig(setup);
   const rnd = random(seed);
   [...rig.modules.values()].forEach((m, i) => {
-    for (const [name, def] of Object.entries(kindOf(m.type)?.controls ?? {})) if (!DEVICE_CONTROLS.has(name)) rig.set(m.id, name, offDefault(name, def, rnd));
+    for (const [name, def] of Object.entries(controlsOf(m.spec))) if (!DEVICE_CONTROLS.has(name)) rig.set(m.id, name, offDefault(name, def, rnd));
     if (i % 2 && m.type !== 'master') rig.power(m.id, false);
   });
   return rig;
@@ -138,12 +138,21 @@ function mappingOfSize(n) {
   return mappingOf(binds, { name: `Mapping of ${n}`, port: 'A controller' });
 }
 
-/** The largest desk the standard row holds: the full rig's free desk, then the first item the Add list offers, until none is offered. */
+/** The desk with as many of its sounds placed by its Space module as the standard row holds. */
+function allPlaced(setup) {
+  for (let s = setup; ; ) {
+    const next = placeable(s, STANDARD).find((x) => !x.placed && x.ok);
+    if (!next) return s;
+    s = placeSound(s, next.id, true);
+  }
+}
+
+/** The largest desk the standard row holds: the full rig's free desk, then the first item the Add list offers, until none is offered, its sounds placed. */
 function largestDesk() {
   let s = freeOf(setupOf(7));
   for (;;) {
     const item = addable(s, STANDARD).find((i) => i.ok);
-    if (!item) return s;
+    if (!item) return allPlaced(s);
     s = /** @type {any} */ (addModule(s, item.type, { deck: item.deck }));
   }
 }
@@ -154,18 +163,19 @@ const wideName = (seed) => {
   const rnd = random(seed);
   return Array.from({ length: 80 }, () => String.fromCodePoint(0x20000 + Math.floor(rnd() * 0xa6d0))).join('');
 };
-/** The longest link the largest desk gives (README, "Sizes"; claims.yaml SHARE-SIZE): a merge whose kinds make it longer says so here. */
-const LONGEST_LINK = 2850;
+/** The longest link the largest desk gives (docs/file-formats.md, "Sizes"; claims.yaml SHARE-SIZE): a merge whose kinds make it longer says so here. */
+const LONGEST_LINK = 2750;
 
 test('every kind of the kind table: a desk with each, every control off its default and every other module off, goes through a file, both links and a QR code exactly, and loads back to the same rig', async (t) => {
-  let s = freeOf(setupOf(7));
+  let s = removeModule(removeModule(freeOf(setupOf(7)), 'deck:D'), 'deck:C'); // their letters are free, for an outside input and a tab input in a deck's place
   for (const type of Object.keys(KINDS)) if (!s.modules.some((m) => m.type === type)) s = addModule(s, type) ?? s;
+  s = allPlaced(s);
   assert.deepEqual(Object.keys(KINDS).filter((type) => !s.modules.some((m) => m.type === type)), [], 'a module of every kind of the kind table is on the desk');
   assert.deepEqual(problemsOf(s), []);
   const rig = everyControl(s, 23);
   const value = toSaved(rig);
   const sizes = await roundTrip('setup', value, 'every kind');
-  const back = fromSaved(JSON.parse(toText(value)), STANDARD);
+  const back = fromSaved(JSON.parse(toText(value)), { ...STANDARD, inputs: 3 }); // one live input of each kind: more than a device's two
   assert.ok('setup' in back, back.error);
   assert.deepEqual(back.dropped, []);
   assert.deepEqual(desk(new Rig(back.setup)), desk(rig), 'the same modules, power and controls');
@@ -174,6 +184,18 @@ test('every kind of the kind table: a desk with each, every control off its defa
   over.load(back.setup, { take: true });
   assert.deepEqual(desk(over), desk(rig), 'loaded over a desk whose every control differs');
   t.diagnostic(`every kind: ${JSON.stringify(sizes)}`);
+});
+
+test('a share is written to the nearest 1/100 000, one that then is its default is left out, and a drum row keeps every step', () => {
+  const rig = new Rig(freeOf(setupOf(7)));
+  rig.set('deck:A', 'tempo', 0.123456789);
+  rig.set('master', 'level', kindOf('master').controls.level + 1e-7);
+  rig.set('drums', 'steps', kindOf('drums').controls.steps.map((_, i) => 0xffff - i));
+  const written = (id) => toSaved(rig).modules.find((m) => m.id === id).controls ?? {};
+  assert.equal(written('deck:A').tempo, 0.12346);
+  assert.ok(!('level' in written('master')), JSON.stringify(written('master')));
+  assert.deepEqual(written('drums').steps, rig.get('drums').controls.steps);
+  assert.equal(rig.get('deck:A').controls.tempo, 0.123456789, 'the desk itself keeps what it has');
 });
 
 test('every level, the free desk of each and the largest desk; the four built-in body colours and one of its own; mappings of 0, 1, 64 and 512 binds: through a file, both links and a QR code, exactly', async (t) => {
@@ -206,7 +228,7 @@ test('every level, the free desk of each and the largest desk; the four built-in
   assert.deepEqual([packed.seed.lit.$value, packed.seed.slow.$value, 'spring' in packed.seed], [0.8, { value: 0.28, unit: 's' }, false]);
   const packedSeeds = seedsOf(packed);
   assert.ok('seeds' in packedSeeds && !('--seed-spring' in packedSeeds.seeds) && packedSeeds.seeds['--seed-slow'] === '0.28s', JSON.stringify(packedSeeds));
-  const own = { ...seeds.clay, '--seed-body': 'oklch(0.62 0.07 200)', '--seed-ink': 'oklch(0.18 0.03 220)', '--seed-radius': '9px', '--seed-slow': '0.25s' };
+  const own = { ...seeds.clay, '--seed-body': 'oklch(0.8 0.05 200)', '--seed-ink': 'oklch(0.18 0.03 220)', '--seed-radius': '9px', '--seed-slow': '0.25s' };
   const ownFile = themeFileOf(own, KANNADA);
   await roundTrip('theme', ownFile, 'a body colour of its own');
   assert.deepEqual(seedsOf(ownFile).seeds, own);
@@ -223,7 +245,7 @@ test('every level, the free desk of each and the largest desk; the four built-in
 });
 
 test('the size of a link and a QR code: the largest desk at its worst, and the most binds one QR code holds', async (t) => {
-  // the largest desk the standard row holds, every control off its default by 40 seeded sets of values (a share takes all its
+  // the largest desk the standard row holds, every control off its default by 40 seeded sets of values (a share takes its five
   // digits, which pack worst), each with a name of 80 Kannada letters and one of 80 letters of 4 bytes: every link has a QR code
   // and is at most LONGEST_LINK characters long
   const desk = largestDesk();
@@ -284,7 +306,7 @@ test('broken or tampered files and links are refused with words that say why, an
     ['a control called toString', file((v) => (v.modules.find((m) => m.id === 'deck:A').controls = { toString: 0.5 })), /does not know \(“toString”\)/],
     ['a control called __proto__', file((v) => (v.modules.find((m) => m.id === 'deck:A').controls = {})).replace('"controls": {}', '"controls": { "__proto__": 0.5 }'), /does not know \(“__proto__”\)/],
     ['an id twice', file((v) => v.modules.push({ ...v.modules.find((m) => m.id === 'synth') })), /holds Synth twice/],
-    ['a strip without its deck', file((v) => (v.modules = v.modules.filter((m) => m.id !== 'deck:C'))), /part of the strip of deck C, which is not on the desk/],
+    ['a strip without its deck', file((v) => (v.modules = v.modules.filter((m) => m.id !== 'deck:C'))), /Channel C is part of strip C, which has no deck or outside input on the desk|EQ C is part of strip C, which has no deck or outside input on the desk/],
     ['an input not on the desk', file((v) => (v.modules.find((m) => m.id === 'fx:1').in = ['cross:9'])), /not on the desk/],
     ['a tempo of 1.5', file((v) => (v.modules.find((m) => m.id === 'deck:A').controls = { tempo: 1.5 })), /value its control Tempo cannot take/],
     ['a name of 81 letters', file((v) => (v.name = 'x'.repeat(81))), /name is 81 characters long: at most 80/],
@@ -294,6 +316,9 @@ test('broken or tampered files and links are refused with words that say why, an
     ['a mapping with control change 120', toText({ ...mappingOfSize(1), binds: [{ from: { kind: 'cc', channel: 1, number: 120 }, to: { module: 'deck:A', part: 'tempo' } }] }), /number is 120: the most is 119/],
     ['a theme whose light spans 0.7', theme((s) => (s.lit.$value = s['rest-l'].$value + 0.7)), /stronger than that of every built-in body colour \(a span of 0\.7/],
     ['a saturated red light: putty\'s seeds with lit 0.19 and light-c 0.4', toText(themeFileOf({ ...seeds.putty, '--seed-lit': '0.19', '--dj-light-c': '0.4' }, 'Red')), /light-c\.\$value is 0\.4: the most is 0\.15/],
+    ['a body colour too near its ink: what only a page could measure before', toText(themeFileOf({ ...seeds.putty, '--seed-body': 'oklch(0.55 0.03 190)', '--seed-ink': 'oklch(0.8 0.03 190)' }, 'Dim')), /the text on the body has a contrast of \d\.\d\d : 1, under the 4\.5 : 1 it needs/],
+    ['a light that pulses in a saturated red (lit 0.35, chroma 0.15, on a light body)', toText(themeFileOf({ ...seeds.putty, '--seed-lit': '0.35', '--dj-light-c': '0.15' }, 'Red')), /pulse in a saturated red \(a red share of (0\.[89]\d|1\.00), where one of 0\.80 or more is saturated\)/],
+    ["a light stronger than the built-in ones' on the blue-yellow ramp only (lit 0.85 on a dark body)", toText(themeFileOf({ ...seeds.olive, '--seed-lit': '0.85' }, 'Strong')), /a span of 0\.68\d*, where the most is 0\.66/],
     ['a theme whose slow time is 400 ms', theme((s) => (s.slow.$value = { value: 400, unit: 'ms' })), /slow time is 400 ms/],
     ['a theme without its ink', theme((s) => delete s.ink), /has no "ink"/],
     ['a theme colour of lightness 1.2', theme((s) => (s.body.$value.components = [1.2, 0.04, 124])), /body colour \(oklch 1\.200 0\.040 124\.0\) lies outside/],
@@ -375,7 +400,7 @@ test('a desk whose sound reaches itself, or that names one module twice, is refu
   const cases = [
     ['a channel that also takes its own sound', toText(selfChannel), /^This desk cannot be loaded: Channel A takes its own sound/],
     ['the same as a packed link', await toLink('setup', selfChannel, BASE), /^This desk cannot be loaded: Channel A takes its own sound/],
-    ['an EQ that also takes its filter (a strip that reaches itself)', toText(spoilt(3, (v, at) => (at('eq:A').in = ['deck:A', 'filter:A']))), /^This desk cannot be loaded: EQ A does not take the sound of deck A's strip before it/],
+    ['an EQ that also takes its filter (a strip that reaches itself)', toText(spoilt(3, (v, at) => (at('eq:A').in = ['deck:A', 'filter:A']))), /^This desk cannot be loaded: EQ A does not take the sound before it in strip A/],
     ['a strip given a deck\'s id', toText(spoilt(3, (v) => v.modules.push({ id: 'deck:A', type: 'channel', deck: 'A', in: ['deck:A'] }))), /^This desk cannot be loaded: it holds Deck A twice\.$/],
     ['an effects unit that takes its own sound', toText(spoilt(5, (v, at) => (at('fx:1').in = ['cross', 'fx:1']))), /^This desk cannot be loaded: Effects takes its own sound/],
   ];

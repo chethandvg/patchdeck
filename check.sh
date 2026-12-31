@@ -16,6 +16,7 @@ step "the unit test that times the engine's blocks, with nothing beside it"; npm
 step "JSON Schemas (schema/*.schema.json are what the code says)"; node scripts/schema.mjs --check
 step "text table (every key used and there; the pages show its words)"; node scripts/text.mjs --check
 EK="$(command -v ek || echo ../.venv/Scripts/ek)"
+step "documents (every link, heading, example and piece of code shown, here and in the libraries beside this folder)"; node scripts/docs.mjs . ../design-system ../web-audio-kit ../track-analysis ../mixing-core
 step "claims ledger (ek validate; the README's table is up to date)"; "$EK" validate claims.yaml && "$EK" readme-table --check claims.yaml README.md
 step "licences of every installed package"; node scripts/licences.mjs | tail -1
 step "licence texts of the crates built into the analysis and the engine (public/licenses/analysis.txt and engine.txt, against cargo)"; node scripts/notices.mjs --check

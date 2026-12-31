@@ -1,0 +1,55 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+   SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
+/* The visitor mode (visitor-mode.js): :root[data-pd-visitors] "" while a page loaded again is not standing yet, then "whole" or
+   "part" (some modules are off the page); data-pd-library: the Library is allowed. Every colour, size and time is a token of the kit. */
+@layer sheets {
+  /* the page of the owner: its header, the list, the edit bar */
+  :root[data-pd-visitors] :is(.pd-top, .pd-editbar, .pd-th) { display: none !important; }
+  :root[data-pd-visitors]:not([data-pd-library]) #tracks { display: none !important; }
+  :root[data-pd-visitors] [data-pd-out] { display: none !important; }
+  /* keys of the modules that reach the device or take away what a visitor cannot bring back (a deck's tempo reading is kept with its track) */
+  :root[data-pd-visitors] :is(dj-deck :is([name="unload"], .dk-set-reading), dj-pads :is([name="own"], [name="into"], [name="take"], [name="takeSay"], [name="made"]), dj-master .ms-phones, dj-synth .sy-delay, dj-visuals :is([name="full"], [name="second"]), dj-space [name="ears"]) { display: none !important; }
+  /* of the Library, what finds a track and loads it */
+  :root[data-pd-visitors] #tracks :is(.pd-tr-add, .pd-lib-room, .pd-tr-tools, .pd-tr-folders, .pd-tr-note, .pd-tr-box, [name="newCrate"], [name="rename"], [name="dropCrate"], .pd-tr-acts > :not([data-act="load"])) { display: none !important; }
+
+  /* where some modules are off the page the others flow, each as wide as it needs, in the order of the sound; no cables, whose ends would be missing */
+  :root[data-pd-visitors="part"] .pd-desk { display: flex !important; flex-wrap: wrap; justify-content: center; gap: 28px !important; block-size: auto !important; }
+  :root[data-pd-visitors="part"] .pd-desk > :is(.pd-strip, .pd-mix, .pd-play, .pd-watch) { display: contents !important; }
+  :root[data-pd-visitors="part"] .pd-desk :is(dj-cable, .dj-port) { display: none !important; }
+  :root[data-pd-visitors="part"] .pd-desk [module] { flex: 1 1 340px; min-inline-size: min(100%, 280px); max-inline-size: 720px; block-size: auto !important; }
+  :root[data-pd-visitors]:not([data-pd-library]) .pd-main { grid-template-columns: minmax(0, 1fr) !important; }
+  :root[data-pd-visitors]:not([data-pd-library]) .pd-main > .pd-desk { grid-column: 1 !important; }
+
+  /* the bar in place of the header */
+  .pd-vm { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 28px; padding: 12px var(--dj-pad); font-family: var(--dj-font-label); }
+  .pd-vm-head { display: grid; gap: 8px; flex: 1 1 260px; min-inline-size: 0; }
+  .pd-vm-name { margin: 0; font-family: var(--dj-font-display); font-size: var(--dj-t-4); font-weight: 900; line-height: 1; text-transform: uppercase; letter-spacing: 0.02em; }
+  .pd-vm-name:focus { outline: none; } /* it takes the focus as the mode begins; it is no control */
+  .pd-vm-say { margin: 0; font-size: var(--dj-t-2); line-height: 1.45; max-inline-size: 60ch; }
+  .pd-vm-note { margin: 0; font-size: var(--dj-t-1); line-height: 1.45; color: var(--dj-ink-2); }
+  .pd-vm-head > .pd-vm-note { min-block-size: 1lh; } /* a line held, so that the desk does not move when something is said */
+  .pd-vm dj-legend { flex: 1 1 260px; max-inline-size: 480px; }
+  .pd-vm .pd-key[aria-pressed="true"] { background: var(--dj-body); box-shadow: none; border-color: var(--dj-ink); }
+  .pd-vm dj-button { min-inline-size: 96px; }
+  .pd-vm-join { display: grid; justify-items: center; gap: 6px; margin: 0; font-size: var(--dj-t-2); font-weight: 700; }
+  .pd-vm-join canvas { display: block; inline-size: min(220px, 70vw); aspect-ratio: 1; image-rendering: pixelated; border-radius: var(--dj-r-1); }
+  /* Staff while it is held: a line that grows to its end once, in the time it takes */
+  dj-button[name="staff"] { position: relative; }
+  dj-button[name="staff"]::after { content: ""; position: absolute; inset: auto 8px -6px; block-size: var(--dj-stroke-2); background: var(--dj-ink); transform: scaleX(0); transform-origin: 0 50%; }
+  dj-button[name="staff"][data-held]::after { transform: scaleX(1); transition: transform 3s linear; }
+
+  /* the question before it begins, and the code */
+  .pd-vm-ask { inline-size: 40rem; }
+  .pd-vm-ask fieldset { margin: 0 0 12px; padding: 0; border: 0; min-inline-size: 0; }
+  .pd-vm-ask :is(legend, h3) { padding: 0; margin: 0 0 4px; font-size: var(--dj-t-2); font-weight: 800; }
+  .pd-vm-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: 0 14px; }
+  .pd-vm input[type="checkbox"], .pd-vm-ask input[type="checkbox"] { inline-size: 24px; block-size: 24px; margin: 0; accent-color: var(--dj-ink); }
+  .pd-vm-ask summary { display: flex; align-items: center; min-block-size: var(--dj-target); cursor: pointer; }
+  .pd-vm-ask :is(input, summary):focus-visible { outline: var(--dj-stroke-2) solid var(--dj-focus); outline-offset: 2px; box-shadow: 0 0 0 calc(var(--dj-stroke-2) * 2 + 2px) var(--dj-focus-2); }
+  .pd-vm-ask dj-choice { margin-block-end: 12px; }
+  .pd-vm-out { margin-block: 12px; padding: 12px; border: var(--dj-stroke-2) solid var(--dj-ink); border-radius: var(--dj-r-2); }
+  .pd-vm-code { text-align: center; }
+  .pd-vm-digits { display: grid; grid-template-columns: repeat(3, minmax(64px, 1fr)); gap: 8px; margin-block: 10px; }
+  .pd-vm-digits .pd-key { min-block-size: 64px; font-family: var(--dj-font-num); font-size: var(--dj-t-3); }
+  .pd-vm-code p { min-block-size: 1lh; }
+}

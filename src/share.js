@@ -3,7 +3,7 @@
 //
 // Save and share (DJ_BUILD_PLAN.md section 10, M10): a desk (a setup), a body colour (a theme) and a controller's mapping, each
 // as a small file, a link or a QR code that holds the link. One JSON form per kind, each with its JSON Schema through the one
-// checker (schema.js): these are the forms Patchdeck 1.0 keeps (README, "File formats"). No page in it: it runs in Node.
+// checker (schema.js): these are the forms Patchdeck 1.0 keeps (docs/file-formats.md, "The three files"). No page in it: it runs in Node.
 //   SHARE          each kind: its format id, its schema, the name it carries, and read(value, ctx): what the page would put to
 //                  use and what it says of it, or why it cannot be (a setup this device cannot fully run gives the rest)
 //   toText         a value as its file's text: JSON with 2-space indents and a final newline
@@ -30,11 +30,10 @@ export const PACKINGS = Object.freeze(["z", "b"]);
 
 /**
  * @typedef {"setup" | "theme" | "mapping"} Kind
- * @typedef {{ limits?: Record<string, number>, contrast?: (seeds: Record<string, string>) => string[], midi?: boolean }} Ctx
- *   What the page knows that a file is read against: the engine's limits on this device (a setup), the checks of a theme
- *   only a page can make, as the screen shows it (its contrast and its light), giving what it fails in words (a theme),
- *   whether the browser has MIDI (a mapping).
- * @typedef {{ use: any, dropped?: { id: string, why: string }[], level?: number, named?: string }} Read
+ * @typedef {{ limits?: Record<string, number>, midi?: boolean }} Ctx
+ *   What the page knows that a file is read against: the engine's limits on this device (a setup), whether the browser has
+ *   MIDI (a mapping).
+ * @typedef {{ use: any, dropped?: import("./free.js").Dropped[], level?: number, named?: string }} Read
  */
 
 /** @type {Readonly<Record<Kind, { format: string, version: number, schema: object, versionOf: (v: any) => unknown, nameOf: (v: any) => string, read: (v: any, ctx: Ctx) => Read | { error: string } }>>} */
@@ -56,11 +55,9 @@ export const SHARE = Object.freeze({
     schema: THEME_SCHEMA,
     versionOf: (v) => v.$extensions?.[EXT]?.version,
     nameOf: (v) => v.$extensions[EXT].name,
-    read: (v, { contrast }) => {
+    read: (v) => {
       const r = seedsOf(v);
-      if ("error" in r) return r;
-      const fails = r.named ? [] : (contrast?.(r.seeds) ?? []);
-      return fails.length ? { error: t("share.theme.cannot", { why: joined(fails.slice(0, 3), "kit.problems") }) } : { use: r.seeds, ...(r.named && { named: r.named }) };
+      return "error" in r ? r : { use: r.seeds, ...(r.named && { named: r.named }) };
     },
   },
   mapping: {
@@ -143,7 +140,7 @@ export function bytesOf(text) {
   return out;
 }
 
-/** The bytes through a stream of the browser's (CompressionStream or DecompressionStream), stopping past `most` bytes (null then). @param {Uint8Array} bytes @param {TransformStream} through @param {number} most */
+/** The bytes through a stream of the browser's (CompressionStream or DecompressionStream), stopping past `most` bytes (null then). @param {Uint8Array} bytes @param {TransformStream} through @param {number} most @returns {Promise<Uint8Array | null>} */
 async function streamed(bytes, through, most) {
   const reader = new Blob([/** @type {Uint8Array<ArrayBuffer>} */ (bytes)]).stream().pipeThrough(through).getReader();
   const parts = [];
@@ -167,6 +164,12 @@ async function streamed(bytes, through, most) {
   return out;
 }
 
+/** Bytes packed by one of the PACKINGS. @param {Uint8Array} bytes @param {string} packing @returns {Promise<Uint8Array>} */
+export const packBytes = async (bytes, packing) => (packing === "z" ? /** @type {Uint8Array} */ (await streamed(bytes, new CompressionStream("deflate-raw"), Infinity)) : bytes);
+
+/** Packed bytes unpacked: null where they would be more than `most`; damaged ones throw. @param {Uint8Array} bytes @param {string} packing @param {number} most @returns {Promise<Uint8Array | null>} */
+export const unpackBytes = async (bytes, packing, most) => (packing === "z" ? streamed(bytes, new DecompressionStream("deflate-raw"), most) : bytes.length > most ? null : bytes);
+
 /**
  * A value as a link: `base` (the app's own address, never a host written here) then `#<kind>.<packing>.<base64url>`. Packing
  * z is deflate-raw of the compact UTF-8 JSON, for a browser that can pack (device.js, capabilities().compress); b is the
@@ -176,8 +179,7 @@ async function streamed(bytes, through, most) {
  */
 export async function toLink(kind, value, base, { packing = "z" } = {}) {
   const bytes = new TextEncoder().encode(JSON.stringify(value));
-  const packed = packing === "z" ? /** @type {Uint8Array} */ (await streamed(bytes, new CompressionStream("deflate-raw"), Infinity)) : bytes;
-  const fragment = `${kind}.${packing}.${base64url(packed)}`;
+  const fragment = `${kind}.${packing}.${base64url(await packBytes(bytes, packing))}`;
   return fragment.length > MOST_FRAGMENT ? null : `${base.split("#")[0]}#${fragment}`;
 }
 
@@ -197,19 +199,10 @@ export async function fromLink(href, { unpack = true } = {}) {
   const bytes = bytesOf(data);
   if (!bytes) return cannot(t("share.link.characters"));
   if (packing === "z" && !unpack) return cannot(t("share.link.nounpack"));
-  let raw = bytes;
-  if (packing === "z") {
-    try {
-      const out = await streamed(bytes, new DecompressionStream("deflate-raw"), MOST_BYTES);
-      if (!out) return cannot(t("share.too.large", { most: 256 }));
-      raw = out;
-    } catch {
-      return cannot(t("share.link.damaged"));
-    }
-  }
-  if (raw.length > MOST_BYTES) return cannot(t("share.too.large", { most: 256 }));
   let value;
   try {
+    const raw = await unpackBytes(bytes, packing, MOST_BYTES);
+    if (!raw) return cannot(t("share.too.large", { most: 256 }));
     value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
   } catch {
     return cannot(t("share.link.damaged"));
@@ -221,6 +214,8 @@ export async function fromLink(href, { unpack = true } = {}) {
 
 /** Whether a text is one of our links (a page's address with #<kind>.<packing>.): it is read as a link, anything else as a file. @param {string} text */
 export const isLink = (text) => /^[a-z][a-z0-9+.-]*:\/\/[^\s#]*#[a-z]+\.[a-z]\./i.test(text.trim());
+/** Whether a link is an invite to an event (its form; link/invite.js reads it): it opens the guest's page, never the question whether to use what a link shares. @param {string} href */
+export const isInvite = (href) => /#event\.[a-z]\./.test(href);
 
 /**
  * A file's text or a link, read and put through its kind's read: what the page shows before the person's yes. `kind`,

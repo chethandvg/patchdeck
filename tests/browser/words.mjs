@@ -23,6 +23,8 @@ import { mappingOf } from '../../src/mapping.js';
 import { controlWords, moduleWords, typeOf } from '../../src/names.js';
 import { Rig } from '../../src/rig.js';
 import { setupOf } from '../../src/setups.js';
+import { linkOf, newSecret } from '../../src/link/invite.js';
+import { newKey, publicOf } from '../../src/link/nostr.js';
 import { toLink, toText } from '../../src/share.js';
 import { themeFileOf } from '../../src/theme-file.js';
 import en from '../../src/text/en.json' with { type: 'json' };
@@ -34,14 +36,15 @@ const TONE = 'one-note.wav';
 const BROKEN = 'broken.mp3';
 const EAC3 = 'song-eac3.m4a';
 const NOTES = 'notes.txt';
+/** A body colour of one's own (putty's light and character, blue): one a person may wear. */
+const LAGOON = { '--seed-body': 'oklch(0.875 0.02 200)', '--seed-ink': 'oklch(0.29 0.035 220)', '--seed-light': '1', '--seed-lit': '0.46', '--dj-rest-l': '0.76', '--dj-light-c': '0.13', '--seed-radius': '10px', '--seed-thick': '7px', '--seed-grain': '0.5', '--seed-drop': '0.15', '--seed-slow': '260ms', '--seed-spring': 'cubic-bezier(0.3, 1.5, 0.5, 1)' };
 /**
  * What people, devices and files named: the tracks (with and without the file's ending), the MIDI device, a mapping, a take,
  * the properties of a mapping file, and a module and controls this version does not know, all as they stand in the file; and
- * the sound formats, which are web-audio-kit's names.
+ * the sound formats, which are web-audio-kit's names; the body colour kept in the state that opens shared ones; the stand-in input,
+ * whose module stays in the page, hidden, once it was there; the event and its people, of whom the page still speaks a state later; and the line a recording owes (web-audio-kit's instruments.json).
  */
-/** A body colour of one's own (putty's light and character, blue): one a person may wear. */
-const LAGOON = { '--seed-body': 'oklch(0.875 0.02 200)', '--seed-ink': 'oklch(0.29 0.035 220)', '--seed-light': '1', '--seed-lit': '0.46', '--dj-rest-l': '0.76', '--dj-light-c': '0.13', '--seed-radius': '10px', '--seed-thick': '7px', '--seed-grain': '0.5', '--seed-drop': '0.15', '--seed-slow': '260ms', '--seed-spring': 'cubic-bezier(0.3, 1.5, 0.5, 1)' };
-const DATA = [...[...TRACKS, TONE, BROKEN, EAC3].flatMap((n) => [n, n.replace(/\.[^.]+$/, '')]), 'Stand-in controller', 'Two desks', /take-\d{4}-\d\d-\d\d-\d{4}-\d\d(-\d+)?/, /"(version|name|binds)"/, /zebra(:1)?/, 'stripes', 'zoom', 'Dolby Digital Plus (E-AC-3)'];
+const DATA = [...[...TRACKS, TONE, BROKEN, EAC3].flatMap((n) => [n, n.replace(/\.[^.]+$/, '')]), 'Stand-in controller', 'Two desks', /take-\d{4}-\d\d-\d\d-\d{4}-\d\d(-\d+)?/, /"(version|name|binds)"/, /zebra(:1)?/, 'stripes', 'zoom', 'Dolby Digital Plus (E-AC-3)', 'Lagoon', 'Stand-in input', 'Garden party', 'Asha', 'Ravi', 'Something slow', 'Fluid (R3) SoundFont, Copyright (c) 2000-2002, 2008 Frank Wen, MIT licence'];
 
 /**
  * The app's keys are pressed by what they are (their module and name), never by their words: the words are marked. The press
@@ -394,9 +397,49 @@ export const STATES = [
     name: 'level 7, the mixer: everything on the effects unit, a strip, the crossfader and the master worked, and a module switched off and on',
     open: async (page, h) => {
       await level(page, h, 6);
-      for (const module of ['fx:1', 'eq:A', 'filter:A', 'ch:A', 'cross', 'master']) await work(page, h, module);
+      for (const module of ['fx:1', 'eq:A', 'filter:A', 'ch:A', 'cross', 'master']) await work(page, h, module, ['open']); // Output delay opens a dialog: the next state
       for (let i = 0; i < 2; i += 1) await power(page, 'ch:A');
       await h.sleep(300); // Find outputs has its answer
+    },
+  },
+  {
+    name: 'the Output delay tool on the master: its steps to the end of their range, no offset, a click with even taps, uneven ones and none, the habit kept, the offset used',
+    sound: true,
+    open: async (page, h) => {
+      await level(page, h, 6);
+      const TOOL = '[module="master"] pd-delay';
+      const press = (/** @type {string} */ part) => page.locator(`${TOOL} dialog [name="${part}"]`).click();
+      await key(page, 'master', 'open');
+      await h.until(page, (tool) => document.querySelector(`${tool} [name="figures"]`).textContent.includes('⟦speaker.delay.browser⫶') || document.querySelector(`${tool} [name="figures"]`).textContent.includes('⟦speaker.delay.unsaid⫶'), TOOL);
+      await page.evaluate((tool) => {
+        const more = /** @type {any} */ (document.querySelector(`${tool} [data-by="10"]`));
+        for (let i = 0; i < 1000 && !document.querySelector(`${tool} [name="said"]`).textContent; i += 1) more.click();
+      }, TOOL);
+      await press('none');
+      const clicks = async () => {
+        await press('click');
+        await h.until(page, (tool) => !document.querySelector(`${tool} [name="tap"]`).disabled, TOOL);
+      };
+      /** Taps a second apart by their own time stamps, each off by one of `off` (ms), all given at once. */
+      const taps = async (/** @type {number[]} */ off) => {
+        await clicks();
+        await h.sleep(1500); // the browser's word on its output is taken first, five times a second
+        await page.evaluate(([tool, by]) => {
+          const tap = /** @type {any} */ (document.querySelector(`${tool} [name="tap"]`));
+          const from = performance.now();
+          for (let i = 0; i < 20 && !tap.disabled; i += 1) tap.dispatchEvent(Object.defineProperty(new PointerEvent('pointerdown', { bubbles: true }), 'timeStamp', { value: from + i * 1000 + by[i % by.length] }));
+        }, [TOOL, off]);
+        await h.sleep(150); // a window: it is said
+      };
+      await taps([0, 12, 24]);
+      await press('habit');
+      await taps([0, 12, 24]);
+      await press('use');
+      await taps([0, 180, 90]);
+      await clicks();
+      await press('click');
+      await press('none');
+      await press('close');
     },
   },
   {
@@ -455,6 +498,11 @@ export const STATES = [
       await page.keyboard.press('Escape');
       await show(page, h, 'controller');
       for (const bytes of [[0x90, 40, 100], [0x80, 40, 0], [0x90, 99, 100], [0xb0, 7, 1]]) await send(...bytes); // mapped, let go, not mapped, a knob that stands elsewhere
+      await key(page, 'synth', 'midi'); // a MIDI keyboard plays the synth
+      await show(page, h, 'controller');
+      for (const bytes of [[0x90, 60, 100], [0x80, 60, 0]]) await send(...bytes);
+      await key(page, 'synth', 'midi');
+      await show(page, h, 'controller');
       await key(page, 'controller', 'export');
       await mapping(page, 'not JSON');
       await says('⟦control.mapping.notjson⫶');
@@ -590,18 +638,38 @@ export const STATES = [
       await level(page, h, before); // the walk goes on at the level it stood at
     },
   },
+  {
+    name: 'Join an event: with nothing, with no link, with an invite, and with no camera to scan',
+    open: async (page, h) => {
+      await page.click('pd-join dj-button[name="open"] button');
+      const say = (what) => h.until(page, (k) => document.querySelector('pd-join [name="say"]').textContent.includes(`⟦${k}⫶`), what);
+      await page.click('pd-join [name="go"]');
+      await say('join.empty');
+      await page.fill('pd-join [name="href"]', 'x');
+      await page.click('pd-join [name="go"]');
+      await say('join.not');
+      if (await page.locator('pd-join [name="scan"]').isVisible()) {
+        await page.click('pd-join [name="scan"]');
+        await h.sleep(300);
+      }
+      await page.click('pd-join [name="stay"]');
+      await page.evaluate(() => document.querySelector('#join').ask('https://example.test/#event.b.x'));
+      await page.keyboard.press('Escape');
+      await h.until(page, () => !document.querySelector('pd-join dialog').open);
+    },
+  },
   { name: 'Free', open: (page, h) => level(page, h, -1) },
   {
     name: 'edit mode, the Add list open, a module added, its move keys shown, moved and removed, the pads moved by their keys and by a drag, Map asked for',
     open: async (page, h) => {
       await page.click('#edit button');
       await page.evaluate(() => (document.querySelector('.pd-add').open = true));
-      const add = page.locator('.pd-add-list button:not([aria-disabled])');
-      if (await add.count()) await add.last().click();
+      const add = page.locator('.pd-add-list button[data-type="instrument"]:not([aria-disabled])');
+      if (await add.count()) await add.click();
       const full = page.locator('.pd-add-list button[aria-disabled]');
       if (await full.count()) await full.first().press('Enter'); // it says why this device cannot hold it
       await h.sleep(700); // a window: what the Add list says (why this device cannot hold it) is read
-      const module = page.locator('.pd-play [module]').last();
+      const module = page.locator('.pd-play [module]:has(.dj-grip)').last(); // the instrument, where the device holds one
       await module.locator('.dj-grip').click();
       for (const by of [-1, 1, 1]) await module.locator(`.dj-move[data-by="${by}"]`).click();
       await module.locator('.dj-grip').click();
@@ -641,6 +709,455 @@ export const STATES = [
     },
   },
   {
+    name: 'a free desk with the microphone and an outside input: their keys before an input is open, each input opened with its voice processing on, off and not reported, everything on them worked, a device chosen, away and unplugged, every refusal, switched off, the Add list at its limits',
+    sound: true,
+    data: ['Kept', 'MediaStreamAudioDestinationNode'],
+    open: async (page, h) => {
+      await level(page, h, 0);
+      await keepDesk(page, [{ id: 'deck:A', type: 'deck', deck: 'A' }, { id: 'line:B', type: 'line', deck: 'B' }, { id: 'mic', type: 'mic', in: ['deck:A', 'line:B'] }, { id: 'master', type: 'master', in: ['mic'], phones: true }]);
+      await level(page, h, -1);
+      // a stand-in for the browser's inputs: a silent stream of the page's own, what its track reports, and how it refuses
+      await page.evaluate(() => {
+        const s = (/** @type {any} */ (window).standInInput = { settings: {}, deny: '', track: null, given: 0, devices: [['a', 'Stand-in input'], ['b', '']] });
+        const put = (/** @type {string} */ name, /** @type {any} */ value) => Object.defineProperty(navigator.mediaDevices, name, { configurable: true, writable: true, value });
+        put('enumerateDevices', async () => s.devices.map(([deviceId, label]) => ({ kind: 'audioinput', deviceId, label })));
+        put('getUserMedia', async () => {
+          await new Promise((done) => setTimeout(done, 100)); // a person answers the question
+          if (s.deny) throw new DOMException('no', s.deny);
+          const { stream } = window.patchdeck.sound.ctx.createMediaStreamDestination();
+          [s.track] = stream.getAudioTracks();
+          s.track.getSettings = () => s.settings;
+          s.track.addEventListener = (type, heard) => type === 'ended' && (s.gone = heard); // Firefox lets no page send a track this event itself
+          s.given += 1;
+          return stream;
+        });
+        navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+      });
+      const stands = (/** @type {string} */ id, /** @type {string} */ state) => h.until(page, ([m, want]) => window.patchdeck.rig.get(m).live.state === want, [id, state], 5000);
+      const input = async (/** @type {string} */ id, /** @type {string} */ state) => {
+        await key(page, id, 'open');
+        await stands(id, state);
+        await h.sleep(150); // a window: it is said, and the module and the header draw it
+      };
+      for (const [id, part] of [['mic', 'talk'], ['mic', 'hold'], ['line:B', 'hear']]) await key(page, id, part);
+      await page.evaluate(() => (document.querySelector('.li-more').open = true));
+      const all = (/** @type {boolean} */ on) => ({ echoCancellation: on, noiseSuppression: on, autoGainControl: on, channelCount: on ? 1 : 2, latency: 0.01 });
+      for (const settings of [all(true), all(false), {}]) {
+        await page.evaluate((x) => Object.assign(window.standInInput, { settings: x }), settings);
+        for (const id of ['mic', 'line:B']) {
+          await input(id, 'open');
+          await input(id, 'closed');
+        }
+      }
+      for (const id of ['mic', 'line:B']) {
+        await input(id, 'open');
+        await work(page, h, id, ['open', 'device']);
+        // a click alone, as a screen reader gives it: Hold to talk says how it is held
+        await page.evaluate((m) => /** @type {any} */ (document.querySelector(`[module="${m}"] dj-button[name="hold"] button`))?.click(), id);
+        await h.sleep(150);
+        const given = await page.evaluate(() => window.standInInput.given);
+        await page.locator(`[module="${id}"] dj-choice[name="device"] [role="radio"]`).nth(2).click();
+        await h.until(page, (n) => window.standInInput.given > n, given, 5000); // it opens from the other device
+        await stands(id, 'open');
+      }
+      await page.evaluate(() => {
+        window.standInInput.devices.pop();
+        navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+        window.standInInput.gone();
+      });
+      await stands('line:B', 'closed');
+      await h.sleep(150);
+      for (const deny of ['NotAllowedError', 'NotFoundError', 'NotReadableError', 'OverconstrainedError', 'TypeError']) {
+        await page.evaluate((name) => (window.standInInput.deny = name), deny);
+        await key(page, 'line:B', 'open');
+        await h.until(page, () => ((l) => l.state === 'closed' && l.why)(window.patchdeck.rig.get('line:B').live), null, 5000);
+        await h.sleep(150);
+      }
+      await power(page, 'mic');
+      await h.sleep(150);
+      await power(page, 'mic');
+      await page.click('#edit button');
+      await page.evaluate(() => (document.querySelector('.pd-add').open = true));
+      const listed = await textsOn(page);
+      await page.locator('[module="line:B"] .dj-remove').click(); // its socket offers a deck or an outside input again
+      await h.sleep(700); // a window: the removal is said and the socket shows
+      await page.click('#edit button');
+      return listed;
+    },
+  },
+  {
+    name: 'a free desk with a tab input: its key while it is closed, asked, open and playing by itself too, what the recorder, the looper and the pads say meanwhile, what it waits for, every way it does not open; a sound taken with the microphone, silent, made, kept and thrown away; a level locked and unlocked',
+    sound: true,
+    data: ['Kept'],
+    open: async (page, h) => {
+      await level(page, h, 0);
+      await keepDesk(page, [{ id: 'deck:A', type: 'deck', deck: 'A' }, { id: 'tab:B', type: 'tab', deck: 'B' }, { id: 'pads', type: 'pads', controls: { bank: '1' } }, { id: 'looper', type: 'looper', in: ['pads'] }, { id: 'master', type: 'master', in: ['deck:A', 'tab:B', 'pads', 'looper'], phones: true }, { id: 'recorder', type: 'recorder', in: ['master'] }]);
+      await level(page, h, -1);
+      // stand-ins for the browser's dialog and for its microphone: a stream of the page's own (a tab has a picture too), silent or with a tone
+      await page.evaluate(() => {
+        const s = (/** @type {any} */ (window).standInTab = { next: 'browser', loud: 0, track: null });
+        const put = (/** @type {string} */ name, /** @type {any} */ value) => Object.defineProperty(navigator.mediaDevices, name, { configurable: true, writable: true, value });
+        const sound = () => {
+          const { ctx } = window.patchdeck.sound;
+          const out = ctx.createMediaStreamDestination();
+          const tone = new OscillatorNode(ctx, { frequency: 700 });
+          tone.connect(new GainNode(ctx, { gain: s.loud })).connect(out);
+          tone.start();
+          return out.stream;
+        };
+        put('getUserMedia', async () => sound());
+        put('getDisplayMedia', async () => {
+          await new Promise((done) => setTimeout(done, 200)); // a person picks
+          if (/Error$/.test(s.next)) throw new DOMException('no', s.next);
+          const stream = document.createElement('canvas').captureStream(1);
+          stream.getVideoTracks()[0].getSettings = () => ({ displaySurface: s.next === 'silent' ? 'browser' : s.next });
+          if (s.next !== 'silent') stream.addTrack((s.track = sound().getAudioTracks()[0]));
+          return stream;
+        });
+      });
+      const stands = (/** @type {string} */ state) => h.until(page, (want) => window.patchdeck.rig.get('tab:B').live.state === want, state, 5000);
+      const own = (/** @type {string} */ state) => h.until(page, (want) => window.patchdeck.own.state === want, state, 15000);
+      await key(page, 'tab:B', 'hear');
+      await key(page, 'tab:B', 'open');
+      const opens = await page.evaluate(() => window.patchdeck.caps.tabSound); // elsewhere its key says that this browser gives no tab's sound
+      if (opens) await stands('open');
+      await work(page, h, 'tab:B', ['open']);
+      // while a tab plays none of them begins
+      for (const [id, part] of opens ? [['recorder', 'record'], ['looper', 'record'], ['pads', 'take']] : []) {
+        await show(page, h, id);
+        await key(page, id, part);
+        await h.sleep(150); // a window: it is said, and the module draws it
+      }
+      if (opens) await page.evaluate(() => window.standInTab.track.dispatchEvent(new Event('ended')));
+      await stands('closed');
+      for (const next of opens ? ['silent', 'window', 'NotAllowedError'] : []) {
+        await page.evaluate((n) => (window.standInTab.next = n), next);
+        await key(page, 'tab:B', 'open');
+        await stands('opening');
+        await stands('closed');
+        await h.sleep(150);
+      }
+      // what it waits for: a take, a loop, a sound for a pad
+      await key(page, 'recorder', 'record');
+      await h.until(page, () => window.patchdeck.recorder.state.recording, null, 10000);
+      await key(page, 'tab:B', 'open');
+      await key(page, 'recorder', 'record');
+      await h.until(page, () => !window.patchdeck.recorder.take, null, 10000);
+      await h.until(page, () => window.patchdeck.rig.get('looper').ready, null, 10000);
+      await key(page, 'looper', 'record');
+      await key(page, 'tab:B', 'open');
+      await key(page, 'looper', 'undo');
+      await show(page, h, 'pads');
+      await key(page, 'pads', 'take'); // a silent room
+      await own('recording');
+      await h.sleep(150);
+      await key(page, 'tab:B', 'open');
+      await key(page, 'pads', 'take');
+      await own('idle');
+      await page.evaluate(() => (window.standInTab.loud = 0.3));
+      for (const last of ['keep', 'drop']) {
+        await show(page, h, 'pads');
+        await key(page, 'pads', 'take');
+        await h.until(page, () => window.patchdeck.own.seconds > 0, null, 10000);
+        await h.sleep(150);
+        await key(page, 'pads', 'take');
+        await own('made');
+        await h.sleep(150);
+        if (last === 'keep') await key(page, 'pads', 'hear');
+        await key(page, 'pads', last);
+        await own('idle');
+      }
+      // the locked level
+      await page.evaluate(() => (document.getElementById('settings').open = true));
+      await page.locator('#limit dj-button[name="open"] button').press('Enter');
+      for (const code of ['abc', 'garden gate', 'garden gates', 'garden gate']) {
+        await page.fill('#limit input[name="code"]', code);
+        await page.press('#limit input[name="code"]', 'Enter');
+        await h.until(page, () => !document.querySelector('#limit [name="go"]').disabled, null, 20000);
+        await h.sleep(150);
+      }
+      await page.locator('#limit [name="show"]').click();
+      await page.locator('#limit [name="close"]').click();
+      await page.click('#edit button');
+      await page.evaluate(() => (document.querySelector('.pd-add').open = true));
+      const listed = await textsOn(page);
+      await page.locator('[module="tab:B"] .dj-remove').click(); // its socket offers a tab input again
+      await h.sleep(700); // a window: the removal is said and the socket shows
+      await page.click('#edit button');
+      return listed;
+    },
+  },
+  {
+    name: "a free desk with an instrument: no sound chosen, one of each look, a chord, a recorded one with a take that owes its credit, one out of reach; the deck's key with no track and with one, a key of one's own, the octaves to their end",
+    sound: true,
+    data: ['Kept'],
+    open: async (page, h) => {
+      const seen = [];
+      const read = async () => (await h.sleep(150), seen.push(...(await textsOn(page))));
+      const ins = 'instrument';
+      const pick = (/** @type {string} */ list, /** @type {string} */ value) => page.selectOption(`dj-instrument select[name="${list}"]`, value);
+      const plays = async (/** @type {string} */ id) => {
+        await pick('sound', id);
+        await h.until(page, (want) => { const m = window.patchdeck.rig.get('instrument'); return m.info?.id === want && !m.loading && !m.handing; }, id, 20000);
+        await read();
+      };
+      await level(page, h, 0);
+      await keepDesk(page, [{ id: 'deck:A', type: 'deck', deck: 'A' }, { id: ins, type: ins }, { id: 'master', type: 'master', in: ['deck:A', ins], phones: true }, { id: 'recorder', type: 'recorder', in: ['master'] }]);
+      await level(page, h, -1);
+      await show(page, h, ins);
+      await h.until(page, () => window.patchdeck.rig.packs.state === 'there');
+      await option(page, ins, 'stay', 1);
+      await read();
+      for (const id of ['organ-synth', 'bars-synth', 'vcsl-drum-kit', 'vcsl-hand-drums', 'tabla-synth', 'tanpura-synth', 'pluck-synth']) await plays(id);
+      for (const i of [1, 0]) await option(page, ins, 'chord', i);
+      await read();
+      await load(page, h, TRACKS[0], 'deck:A');
+      await show(page, h, ins);
+      await read();
+      await option(page, ins, 'stay', 2);
+      for (const scale of await page.locator('dj-instrument select[name="scale"] option').evaluateAll((all) => all.map((o) => o.value))) {
+        await pick('scale', scale);
+        await read();
+      }
+      await plays('fluid-sitar');
+      for (let i = 0; i < 9; i += 1) await key(page, ins, 'up');
+      await read();
+      await work(page, h, ins, ['up', 'down', 'again']);
+      await key(page, 'recorder', 'record');
+      await h.until(page, () => window.patchdeck.recorder.state.recording, null, 10000);
+      await show(page, h, ins);
+      const first = await page.locator('dj-instrument .dj-cell').first().boundingBox();
+      await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
+      await page.mouse.down(); // held until it sounds: then the take owes its credit
+      await h.until(page, () => ((s) => s.engine.reading(s.made.get('instrument').blocks[0]).state > 0)(window.patchdeck.sound), null, 5000);
+      await page.mouse.up();
+      await h.sleep(300); // real time: the string sounds in the take
+      await key(page, 'recorder', 'record');
+      await h.until(page, () => !window.patchdeck.recorder.take && !window.patchdeck.recorder.stopping, null, 10000);
+      await show(page, h, 'recorder');
+      await page.locator('dj-recorder [data-act="credit"]').click();
+      await read();
+      for (let press = 0; press < 2; press += 1) await page.locator('dj-recorder button[data-act="delete"]').first().click();
+      const back = await h.outOfReach(page, /\.flac/);
+      await show(page, h, ins);
+      await pick('sound', 'fluid-flute');
+      await h.until(page, () => !!window.patchdeck.rig.get('instrument').refused, null, 20000);
+      await read();
+      await back();
+      return seen;
+    },
+  },
+  {
+    name: 'the Credits, each text in full',
+    open: async (page, h) => {
+      await page.evaluate(() => (document.getElementById('settings').open = true));
+      await page.click('pd-credits dj-button[name="open"] button');
+      for (const row of await page.locator('.pd-cr [data-credit]').all()) {
+        await row.locator('summary').click();
+        await h.until(page, (el) => el.querySelector('pre').textContent.length > 200, await row.elementHandle());
+      }
+      await h.sleep(150); // a window: what the recordings owe is written
+      const read = await textsOn(page);
+      await page.click('.pd-cr [name="close"]');
+      await page.evaluate(() => (document.getElementById('settings').open = false));
+      return read;
+    },
+  },
+  {
+    name: 'a free desk with the Space: no sound to place, none placed, two placed and one taken back, everything on it worked, on the right, on headphones and on Split, switched off',
+    data: ['Kept'],
+    open: async (page, h) => {
+      const sees = async () => page.evaluate(() => [...document.querySelectorAll('dj-space .sp-say')].map((p) => p.textContent));
+      const stands = async (/** @type {string} */ words) => {
+        await drawn(page);
+        if (!(await sees()).some((s) => s.includes(words))) throw new Error(`the Space does not say ${words}: ${(await sees()).join(' | ')}`);
+      };
+      await level(page, h, 0);
+      await keepDesk(page, [{ id: 'master', type: 'master', in: [], phones: true }, { id: 'space', type: 'space' }]);
+      await level(page, h, -1);
+      await show(page, h, 'space');
+      await stands('⟦space.is.none⫶');
+      await level(page, h, 0);
+      await keepDesk(page, [{ id: 'deck:A', type: 'deck', deck: 'A' }, { id: 'pads', type: 'pads' }, { id: 'master', type: 'master', in: ['deck:A', 'pads'], phones: true }, { id: 'space', type: 'space' }]);
+      await level(page, h, -1);
+      await show(page, h, 'space');
+      await stands('⟦space.is.empty⫶');
+      for (const i of [0, 1, 1, 1]) {
+        await page.locator('dj-space .dj-cell').nth(i).click();
+        await h.sleep(150); // a window: it is said, and the module draws it
+      }
+      await work(page, h, 'space');
+      // each movement and a place on the right, on headphones, then on Split
+      await page.evaluate(async () => {
+        const { rig } = window.patchdeck;
+        const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        for (const move of [0.5, 1, 0]) {
+          rig.set('space', 'atPads', [0.7, 0.5, 0.6, move, 0.5, 1]);
+          await frames();
+        }
+        rig.set('space', 'ears', 'phones');
+        await frames();
+        rig.set('master', 'route', 'split');
+        await frames();
+      });
+      await stands('⟦space.on.split⫶');
+      await page.evaluate(() => {
+        window.patchdeck.rig.set('master', 'route', 'master');
+        window.patchdeck.rig.set('space', 'ears', 'speakers');
+      });
+      await power(page, 'space');
+      await stands('⟦space.is.off⫶');
+      await power(page, 'space');
+    },
+  },
+  {
+    name: 'an event on a free desk: the form, an event by QR codes, a guest in the line, let in, handed the pads, muted, allowed to record, a request and a vote, a take given, the large code, the camera, another level with the panel open, everything back, the removal and the end asked',
+    sound: true,
+    data: ['Kept'],
+    open: async (page, h) => {
+      await level(page, h, 0);
+      await keepDesk(page, [{ id: 'deck:A', type: 'deck', deck: 'A' }, { id: 'pads', type: 'pads' }, { id: 'master', type: 'master', in: ['deck:A', 'pads'], phones: true }, { id: 'recorder', type: 'recorder', in: ['master'] }, { id: 'event', type: 'event' }]);
+      await level(page, h, -1);
+      await show(page, h, 'event');
+      const seen = await textsOn(page); // the form goes as the event starts
+      const read = async () => (await h.sleep(150), seen.push(...(await textsOn(page))));
+      const act = async (/** @type {string} */ what, /** @type {string} */ within = 'pd-host') => {
+        await h.sleep(450); // a list that has just moved takes no press
+        await page.locator(`${within} button[data-act="${what}"]`).first().click();
+        await read();
+      };
+      await page.fill('dj-event input[name="title"]', 'Garden party');
+      await page.fill('dj-event input[name="host"]', 'Asha');
+      await page.evaluate(() => Object.assign(window.patchdeck.event, { over: { relays: [], connect: () => new RTCPeerConnection() } }));
+      await key(page, 'event', 'start');
+      await h.until(page, () => window.patchdeck.event.on);
+      await read();
+      // a guest of the same page, by the codes' texts
+      await page.evaluate(async () => {
+        const p = window.patchdeck;
+        const { Guest } = await p.link();
+        const g = (window.eventGuest = new Guest({ link: p.event.host.link, name: 'Ravi', row: p.row, relays: [], connect: () => new RTCPeerConnection(), store: null }));
+        let got = null;
+        for (const text of await g.showCodes()) got = await p.event.host.takeCode(text);
+        for (const text of got.codes) await g.takeCode(text);
+      });
+      await h.until(page, () => window.patchdeck.event.counts.waiting === 1);
+      await read();
+      await act('in');
+      await page.locator('pd-host select[name="what"]').selectOption('pads');
+      await act('hand');
+      await page.locator('pd-host select[name="minutes"]').selectOption('0');
+      await act('hand');
+      await act('mute');
+      await act('mute');
+      await act('record');
+      await page.evaluate(() => (window.eventGuest.request('Something slow'), window.eventGuest.listen(true)));
+      await h.until(page, () => window.patchdeck.event.host.requests.length === 1 && window.eventGuest.you.sound === 'on');
+      await read();
+      await act('played');
+      await act('drop');
+      // every phone a speaker: opened with a track to pick, and stopped for everybody
+      for (let press = 0; press < 2; press += 1) {
+        await page.locator('pd-host pd-speakers [name="toggle"]').click();
+        await read();
+      }
+      await act('give', 'dj-recorder');
+      await act('copy');
+      await act('large');
+      await page.keyboard.press('Escape');
+      await act('scan');
+      await page.keyboard.press('Escape');
+      await power(page, 'event');
+      await act('guests', '#event');
+      await power(page, 'event');
+      await level(page, h, 1);
+      await act('guests', '#event');
+      await level(page, h, -1);
+      for (const role of ['cohost', 'listen', 'play']) {
+        await page.locator('pd-host select[name="role"]').selectOption(role);
+        await read();
+      }
+      await act('back', '#event');
+      await page.evaluate(() => (window.eventGuest.leave(), window.patchdeck.event.why));
+      await h.until(page, () => window.patchdeck.event.counts.inside === 0);
+      for (let press = 0; press < 2; press += 1) await act('renew');
+      await act('end');
+      await act('end');
+      return seen;
+    },
+  },
+  {
+    name: 'the body colour editor: every part of it, a slider at a rule, made readable, a code that is none, undone, back to the start, named, copied and deleted',
+    open: async (page, h) => {
+      const seen = [];
+      const read = async () => (await h.sleep(150), seen.push(...(await textsOn(page))));
+      const key = (/** @type {string} */ name) => page.locator(`.pd-th button[name="${name}"]`).evaluate((el) => el.click());
+      await page.evaluate(() => (document.getElementById('settings').open = true));
+      await page.click('pd-theme button');
+      await page.locator('.pd-th').waitFor();
+      for (const part of [5, 1, 2, 3, 4, 0]) {
+        await page.locator('.pd-th dj-choice[name="part"] [role="radio"]').nth(part).evaluate((el) => el.click());
+        await read();
+      }
+      await key('readable'); // nothing to do yet
+      await read();
+      for (const act of [async () => (await page.locator('.pd-th [data-slider="body-l"] dj-knob input').focus(), page.keyboard.press(await page.evaluate(() => (getComputedStyle(document.documentElement).getPropertyValue('--seed-light').trim() === '1' ? 'Home' : 'End')))), () => page.evaluate(async () => (await document.getElementById('theme-edit').made()).pull('body-l', getComputedStyle(document.documentElement).getPropertyValue('--seed-light').trim() === '1' ? 0.8 : 0.6)), () => key('readable'), () => page.fill('.pd-th [name="code"]', 'x').then(() => page.keyboard.press('Enter')), () => key('undo'), () => key('start')]) {
+        await act();
+        await read();
+      }
+      await page.locator('.pd-th dj-choice[name="part"] [role="radio"]').nth(5).evaluate((el) => el.click());
+      await key('copy');
+      await read();
+      await page.fill('.pd-th input[name="name"]', 'Kept');
+      await page.keyboard.press('Enter');
+      await read();
+      for (let i = 0; i < 2; i += 1) {
+        await key('delete');
+        await read();
+      }
+      await h.until(page, () => window.patchdeck.themes.list.every((x) => x.name !== 'Kept'));
+      await h.sleep(700); // the cross-fade
+      await key('close');
+      await read();
+      return seen;
+    },
+    data: ['Kept'],
+  },
+  {
+    name: 'the visitor mode: the question, the desk with some of its modules, Staff pressed and held, a wrong code and the right one',
+    open: async (page, h) => {
+      const seen = [];
+      const read = async () => (await h.sleep(150), seen.push(...(await textsOn(page))));
+      await level(page, h, 1);
+      await page.evaluate(() => (document.getElementById('settings').open = true));
+      await page.click('pd-visitors button');
+      await read();
+      await page.click('.pd-vm-ask [name="other"]');
+      await page.evaluate(() => { for (const x of document.querySelectorAll('.pd-vm-ask input[name="module"]')) x.checked = false; });
+      await page.click('.pd-vm-ask [name="begin"]'); // no module: it says so
+      await read();
+      await page.evaluate(() => { document.querySelector('.pd-vm-ask input[value="deck:A"]').checked = true; for (const x of document.querySelectorAll('.pd-vm-ask input[name="key"]')) x.checked = true; });
+      await page.click('.pd-vm-ask [name="begin"]');
+      await h.until(page, () => !!document.querySelector('.pd-vm') && !document.querySelector('.pd-vm-ask[open]'));
+      await h.sleep(700);
+      await read();
+      const code = await page.evaluate(async () => { const m = await document.getElementById('visitors').made(); await m.back(); return m.kept.code; });
+      await read();
+      await page.click('.pd-vm dj-button[name="staff"] button'); // too short
+      await read();
+      await page.focus('.pd-vm dj-button[name="staff"] button');
+      await page.keyboard.down('Enter');
+      await page.locator('.pd-vm-code[open]').waitFor();
+      await page.keyboard.up('Enter');
+      await page.keyboard.type(code === '0000' ? '1111' : '0000');
+      await read();
+      await page.keyboard.type(code);
+      await h.until(page, () => !document.querySelector('.pd-vm'));
+      await read();
+      return seen;
+    },
+  },
+  {
     name: 'every panel open, a knob with its track open',
     open: async (page, h) => {
       await level(page, h, 6);
@@ -651,6 +1168,14 @@ export const STATES = [
       await h.sleep(100); // a window: the knob's track opens and its value is said
     },
   },
+  {
+    name: 'Help: the guide over the desk (its own words are the part "help"), closed again',
+    open: async (page, h) => {
+      await page.click('pd-help > a');
+      await h.until(page, () => document.querySelector('pd-help dialog[open] iframe'));
+      await page.click('pd-help dialog [name="close"]');
+    },
+  },
 ];
 
 /** On a small device: the levels it leaves out, a kept desk of four decks, and the Add list until it turns everything away. @type {(typeof STATES)[number]} */
@@ -659,7 +1184,8 @@ const SMALL = {
   data: ['Kept'],
   open: async (page, h) => {
     const letters = ['A', 'B', 'C', 'D'];
-    await keepDesk(page, [...letters.map((deck) => ({ id: `deck:${deck}`, type: 'deck', deck, on: true })), { id: 'master', type: 'master', in: letters.map((l) => `deck:${l}`), on: true }]);
+    const players = ['pads', 'drums', 'synth'];
+    await keepDesk(page, [...letters.map((deck) => ({ id: `deck:${deck}`, type: 'deck', deck, on: true })), ...players.map((id) => ({ id, type: id })), { id: 'master', type: 'master', in: [...letters.map((l) => `deck:${l}`), ...players], on: true }, { id: 'space', type: 'space', in: ['deck:A', 'deck:B', ...players] }]);
     await level(page, h, -1);
     if (!(await page.locator('#status').textContent()).includes('⟦share.free.left⫶')) throw new Error('the kept desk of four decks loaded whole on a small device');
     await page.click('#edit button');
@@ -670,6 +1196,27 @@ const SMALL = {
     for (let i = 0; i < 30 && (await add.count()); i += 1) await add.first().click();
     const full = page.locator('.pd-add-list button[aria-disabled]');
     for (let i = 0; i < (await full.count()); i += 1) await full.nth(i).press('Enter');
+    // the Space places as many sounds as the device holds, and the next key says why it stays up
+    const up = page.locator('dj-space .dj-cell[aria-pressed="false"]');
+    for (let i = 0; i < 6 && !(await page.locator('dj-space [name="full"]').isVisible()); i += 1) await up.first().click();
+    await up.first().click();
+    await h.sleep(150); // a window: it is said
+  },
+};
+
+/** The guest's page as an invite opens it, a page of its own: asked with no name, then with its QR codes open. @type {(typeof STATES)[number]} */
+const GUEST = {
+  name: "the guest's page, opened with an invite, asked with no name, its QR codes shown",
+  open: async (page, h) => {
+    if (!(await page.locator('pd-guest [name="go"]').isVisible())) return; // a browser with no link between two devices says so
+    await page.click('pd-guest [name="go"]');
+    if (!(await page.evaluate(() => window.patchdeck.caps.camera && window.patchdeck.caps.peers))) return;
+    await page.fill('pd-guest [name="who"]', 'Ravi');
+    await page.click('pd-guest [name="alone"]');
+    await h.until(page, () => !document.querySelector('pd-guest [name="coded"]').hidden);
+    await page.click('pd-guest [name="hold"]');
+    await page.click('pd-guest [name="next"]');
+    await page.click('pd-guest [name="shut"]');
   },
 };
 
@@ -693,8 +1240,9 @@ const DEMO = {
  * `pdSaid` how often the page spoke.
  */
 const listen = () => {
-  const NAMES = ['aria-label', 'aria-description', 'aria-valuetext', 'aria-roledescription', 'title', 'alt', 'placeholder', 'data-n'];
-  const shown = (/** @type {Element} */ el) => !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(el.tagName);
+  const NAMES = ['aria-label', 'aria-description', 'aria-valuetext', 'aria-roledescription', 'title', 'alt', 'placeholder', 'label', 'data-n'];
+  // a licence in full (credits.js) is the text of who wrote it, not the app's
+  const shown = (/** @type {Element} */ el) => !['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(el.tagName) && !el.matches('pre[translate="no"]');
   const where = (/** @type {Element} */ el) => {
     if (el.closest('.dj-sr[role="status"]')) return 'said';
     const module = el.closest('[module]')?.getAttribute('module');
@@ -755,6 +1303,7 @@ const standing = () => {
     list: document.querySelector('pd-tracks [name="msg"]')?.textContent,
     decks: of('deck').map(({ id, deck: d, controls }) => `${id}: ${d.track.title}, loaded ${d.track.loaded}, grid ${d.track.grid}, ${d.bpm?.toFixed(2)} bpm, at ${d.beat?.toFixed(1)}, playing ${d.playing}, ended ${d.ended}, sync ${controls.sync}`),
     loopers: of('looper').map((l) => `on ${l.on}, ready ${l.ready}, fading ${l.fading}, layers ${l.layers.map((x) => x.state).join(' ')}`),
+    inputs: ['mic', 'line', 'tab'].flatMap(of).map((m) => `${m.id} ${m.live.state}${m.live.why && `: ${m.live.why}`}, on ${m.on}`),
     takes: `${recorder.list.length}, ${recorder.take ? 'recording' : 'none now'}${recorder.stopping ? ', stopping' : ''}`,
     controller: `${control.status}; ${control.binds.length} binds`,
   };
@@ -778,12 +1327,25 @@ export const RARE = [
   /^library\.(fit\.(double|half)|full|is\.unkept\.(error|full)|keeping\.nofile|key\.(down|relative|unknown|unsure|up)|lasting\.yes|lost)$/, // tracks at half or double tempo and in the other keys (tests/unit/library.test.mjs holds the rules), full storage, a copy the browser deleted and a browser that promises to keep them (the part "library"), a track with no file at hand
   /^looper\.(cancelled\.|fits\.(most|none)|is\.(empty\.short|making)|most|no\.(fading|fit|full|off|ready|sound)|room)/, // a device short of memory, a looper still at its last change, or filled
   /^master\.(find\.(found|none)|late|sink\.named)|^pads\.own\.busy/, // the outputs of this computer; a pad that sounds while its sound is changed
-  /^recorder\.(cannot\.|ended\.itself|failed|is\.(mended|stopped)|last\.|marker\.stopped|nosound|notdone|problem|saved|stop\.)/, // takes that stop by themselves (the part "recvis")
+  /^recorder\.(phones$|cannot\.|ended\.itself|failed|is\.(mended|stopped)|last\.|marker\.stopped|nosound|notdone|problem|saved|stop\.)/, // takes that stop by themselves (the part "recvis")
   /^tracks\.(added\.(folder|none)|empty$|folder\.|is\.|note\.folder|other|pick)/, // folders, and files asked for again (the parts "audio" and "library": since the Library keeps copies, a later visit asks for none)
   /^visuals\.(full\.(failed|none)|second\.(blocked|drag|none|one|refused|there))/, // what a browser or the screens there are refuse (the part "recvis")
+  /^(lessons|theme|visitors)\.failed$/, // the files of a part that is fetched when it is asked for, out of reach
+  /^theme\.(full|hue\.|mended\.none)|^share\.theme\.faint/, // a device full of colours, the other hues and rules (tests/unit/theme.test.mjs)
+  /^visitors\.(event|inputs|off\.tracks|pad\.wait|phones\.running|recording)/, // an event for the visitors' phones, one of the owner's that runs already, an input still open, another track on a deck, three wrong codes, a take that is recorded (tests/unit/visitors.test.mjs, the part "theme")
+  /^lessons\.event$/, // a lesson asked for while an event runs (tests/unit/screens.test.mjs)
+  /^note\.(ab|bb|db|eb|gb)$/, // the notes of the flat keys (tests/unit/instrument.test.mjs)
+  /^speaker\.(again|check\.|closed\.away|decks?$|delay\.(how\.mic|sign\.|unsaid)|fetching|guest\.|large|near|no(file|sound|thing)|packing|pause|pick\.long|place|playing|reading|ready|sent|silent|takes|tap\.|tracks|unread|why\.)/, // what it takes phones with a sound of their own for, their check with a microphone and what can go wrong with them (the part "speaker", tests/unit/speaker.test.mjs)
+  /^instrument\.(asking|away|fit\.(nokey|unsure)|norecorded|not\.|still|waits)|^recorder\.credit\.copied$/, // a recorded sound that is slow to come, does not come or is not there, a track whose key was not found, and the copied credit (the part "instrument", tests/unit/instrument.test.mjs)
+  /^credits\.(instruments\.none|unread)$|^event\.(title|host)\.none$|^share\.theme\.own$/, // a site without the recorded instruments (the part "instrument") and texts out of reach; an event, a host and a body colour whose name was left out
   /^demo\.track$/, // a made-up track with no name of its own: none is on the desk
   /^turn\.(ended|on\.held)$|^unit\.beats\.less$|^kit\.stops$/, // the Rotate key's way (a), with full screen and the lock (the part "turn"); a loop under a hundredth of a beat (tests/unit/text.test.mjs); the stops a text ends in, which are no word of their own
   /^share\.(camera\.?|link\.(nounpack|long|toolong|show)|mapping\.nomidi|rest\.broken|theme\.unreadable|qr\.large|picture\.(cannot|other)|copied|copy\.self|token\.(ink2|ink3|pipe|white|focus|focus2|light)|open\.file|pictures\.none|reader\.failed)/, // a camera (the part "share", Chromium), a browser that cannot unpack, copy or has no MIDI (the part "share"), a desk whose rest has a gap, a link too long (tests/unit/share.test.mjs), a picture that is no picture or holds another code, and the pairs of contrast a theme fails less often
+  /^link\.|^code\.|^event\.(answer\.|copied|copy\.self|delay\.(long|none|some)|failed|find\.|full|give\.(nobody|none)|gone|hears\.(full|nosound)|holds\.|nosound|remove|renew\.again|scan\.(denied|failed|have|none|other)|settle|sheet|start\.codes|starting|strip|tab\.|time\.over|turned)/, // what a guest's page says, a second guest and another device say, a long way between two devices, a relay that does not answer (the part "event"; tests/unit/event.test.mjs)
+  /^(guest|link|join\.(recording|scan\.))/, // events: most of it needs a host and a link (the parts "guest" and "link"); its first view is a state here
+  /^help\.page\./, // the guide's own page: its title in the browser's tab and what a search engine shows (the part "help")
+  /^app\.unheard|^desk\.letter|^input\.no\.(absent|open|sound|usable)$|^limit\.letters$|^why\./, // an outside input that a removed channel had silenced, a kept desk with one letter twice, a browser that takes no input, five decks' worth of letters, and why something of the browser's failed (tests/unit/inputs.test.mjs, desk.test.mjs, text.test.mjs)
+  /^tab\.(cannot|no\.(mix|press|speakers|usable)|rings|waits\.(mix|speakers))$|^edit\.part\.tab$|^loudest\.(already|cannot|unkept)$|^pads\.take\.failed$/, // a browser that gives no tab's sound (Firefox, WebKit: the part "tab"), an event beside a tab input, the last echo of its sound and a level another page has locked (tests/unit/tab.test.mjs)
 ];
 
 /**
@@ -817,7 +1379,7 @@ export async function wordsRun(name, type, launch, h) {
     try {
       there = await open(page, h);
     } catch (err) {
-      const line = /words\.mjs:\d+/.exec(err.stack)?.[0] ?? '';
+      const line = (err.stack.match(/words\.mjs:\d+/g) ?? []).slice(0, 3).join(' < ');
       check(name, `words: ${what}: the state opens`, false, `${line} ${err.message.split('\n').slice(0, 3).join(' ')} ${JSON.stringify(await page.evaluate(standing).catch(() => null))}`);
     }
     await h.sleep(120); // an announcement is written 60 ms after it is asked for, the modules a frame later
@@ -838,7 +1400,8 @@ export async function wordsRun(name, type, launch, h) {
       await until(page, () => !!window.patchdeck.sound && !window.patchdeck.sound.pending);
       for (const n of TRACKS) await analysed(page, n);
     }
-    for (const state of STATES) if (sound || !state.sound) await walk(page, state);
+    const only = new RegExp(process.env.PATCHDECK_STATES ?? ''); // to find a fault: only the states whose name matches (what is counted over all of them fails then)
+    for (const state of STATES) if ((sound || !state.sound) && only.test(state.name)) await walk(page, state);
     const said = await page.evaluate(() => window.pdSaid);
     check(name, 'words: the walk heard the page speak', said >= (sound ? 150 : 40), `${said} times`);
 
@@ -860,7 +1423,7 @@ export async function wordsRun(name, type, launch, h) {
     check(name, 'words: a {name} planted open in a marked text is found, and no other', unfilled.join() === 'note', unfilled.join());
 
     // the demo desk (its made-up tracks have names and parts of their own) and the second screen are pages of their own
-    for (const [state, address] of [[DEMO, '?demo&text=marked&level=7'], [{ name: 'the second screen, with no desk to follow', open: () => h.sleep(200) }, 'screen.html?text=marked']]) {
+    for (const [state, address] of [[DEMO, '?demo&text=marked&level=7'], [{ name: 'the second screen, with no desk to follow', open: () => h.sleep(200) }, 'screen.html?text=marked'], [GUEST, `?text=marked&guest${linkOf('', { secret: newSecret(), host: publicOf(newKey()) })}`]]) {
       await page.goto(`${URL_}${address}`);
       await until(page, () => (document.getElementById('picture') ? !!window.patchdeckScreen : window.patchdeck?.ready));
       await walk(page, state);
@@ -868,20 +1431,23 @@ export async function wordsRun(name, type, launch, h) {
 
     // without the mark the page says the same words with no mark in sight; and what the app calls a module and a control that
     // are not there to say it themselves (names.js) is what the elements that are there call themselves
-    await page.goto(`${URL_}?level=7`);
-    await ready(page);
-    const plain = await page.evaluate(() => window.pdTexts(document.documentElement));
+    // (on a browser that kept nothing: a sound or a colour named in the marked walk keeps its marks in its name)
+    await page.context().close();
+    const bare = await opened();
+    await bare.goto(`${URL_}?level=7`);
+    await ready(bare);
+    const plain = await bare.evaluate(() => window.pdTexts(document.documentElement));
     const plainOpen = openNames(plain);
-    check(name, 'words: without ?text=marked no mark shows, no {name} is left open, and the page says its language', !plain.some((x) => /[⟦⟧⟪⟫⫶]/.test(x.text)) && !plainOpen.length && (await page.evaluate(() => document.documentElement.lang)) === 'en', `${plain.length} texts${plainOpen.length ? `; open: ${JSON.stringify(plainOpen)}` : ''}`);
+    check(name, 'words: without ?text=marked no mark shows, no {name} is left open, and the page says its language', !plain.some((x) => /[⟦⟧⟪⟫⫶]/.test(x.text)) && !plainOpen.length && (await bare.evaluate(() => document.documentElement.lang)) === 'en', `${plain.length} texts${plainOpen.length ? `; open: ${JSON.stringify(plainOpen)}` : ''}`);
     check(name, 'words: the second screen opens in the language the desk was asked for (?lang=)', /\/screen\.html\?lang=en&text=marked$/.test(h.popupAddress), h.popupAddress);
-    const called = await page.evaluate(() => [...document.querySelectorAll('dj-stage [module]:not(dj-controller)')].filter((m) => m.state).flatMap((m) => {
+    const called = await bare.evaluate(() => [...document.querySelectorAll('dj-stage [module]:not(dj-controller)')].filter((m) => m.state).flatMap((m) => {
       const id = m.getAttribute('module');
       return [{ id, said: [m.label] }, ...Object.entries(m.parts).filter(([, el]) => /^dj-(knob|fader|button|choice|grid)$/.test(el?.localName)).map(([part, el]) => ({ id, part, said: [el.getAttribute('label'), el.text].filter(Boolean) }))];
     }));
     const wordsFor = ({ id, part }) => (part ? controlWords(typeOf(id), part) : moduleWords(id));
     const other = called.filter((c) => !c.said.some((text) => (c.part ? text.startsWith(wordsFor(c)) : text === wordsFor(c))));
     check(name, 'words: names.js calls every module of level 7 and every control on it as its element does', other.length === 0 && called.length > 100, other.map((c) => `${c.id} ${c.part ?? ''}: ${wordsFor(c)}, the element: ${c.said.join(' / ')}`).join('; ') || `${called.length} names`);
-    await page.context().close();
+    await bare.context().close();
 
     // a small device (it reports 4 GB: the settings table's small row): what it does not hold, in words
     const small = await opened(() => Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => 4, configurable: true }));

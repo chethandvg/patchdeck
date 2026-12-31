@@ -12,7 +12,7 @@
 //   editDesk       Edit desk (at Free) puts the desk in edit mode (data-dj-edit: each module shows its grip and,
 //                  but the master, Remove): the edit bar says what can be done and holds "Add a module", the list
 //                  free.js's addable gives (one this device does not hold is said so, with why); empty sockets
-//                  stand where a deck or a player can go; a grip moves its module by the arrow keys, by a drag onto
+//                  stand where a deck (or an outside input in its place) or a player can go; a grip moves its module by the arrow keys, by a drag onto
 //                  a neighbour, or by its keys Move back and Move on (a press of the grip shows them); a Remove key
 //                  takes its module out where the engine holds the change (free.js, removable; else it says why),
 //                  and the focus goes on to the next module's grip; the free desk is kept on the device (half a
@@ -24,7 +24,7 @@ import { announce, under } from "@chethandvg/design-system";
 import { keepLeft, takeLeft } from "./device.js";
 import { KINDS, addModule, addable, itemWords, moveModule, removable, removeWords, toSaved } from "./free.js";
 import { moduleWords } from "./names.js";
-import { removeModule } from "./rig.js";
+import { HEADS, removeModule } from "./rig.js";
 import { esc, html, says, t } from "./text.js";
 
 /** Where the free desk is kept: the settings store, under this key (no new store, so no database version). */
@@ -91,7 +91,7 @@ export function orderDesk(desk, { form, four, across, stripRow }) {
   const reading = !four || form === "phone" ? READING.markup : form === "long" ? READING.long : form === "laptop" && across ? READING.across : stripRow ? READING.pairsRow : READING.pairs;
   const els = reading.flatMap((part) => {
     const [kind, letter] = part.split(":");
-    const sel = { waves: "pd-waves", mix: ".pd-mix", play: ".pd-play", strip: `.pd-strip[data-deck="${letter}"]`, deck: `dj-deck[module="deck:${letter}"], :scope > .pd-socket[data-deck="${letter}"]` }[kind];
+    const sel = { waves: "pd-waves", mix: ".pd-mix", play: ".pd-play", strip: `.pd-strip[data-deck="${letter}"]`, deck: `${[...HEADS].map((type) => `[module="${type}:${letter}"]`).join(", :scope > ")}, :scope > .pd-socket[data-deck="${letter}"]` }[kind];
     return /** @type {HTMLElement[]} */ ([...desk.querySelectorAll(`:scope > ${sel}`)]);
   });
   // each part goes right after the one before it, unless it stands there already: so few are moved (each is built again)
@@ -136,12 +136,12 @@ export async function keepLeftDesk(store) {
 
 /**
  * Edit mode and the keeping of the free desk.
- * @param {{ rig: import("./rig.js").Rig, desk: HTMLElement, bar: HTMLElement, toggle: any, store: { put: (store: string, key: string, value: any) => Promise<unknown> }, limits: Record<string, number>, laid: () => void }} parts
- *   `bar` the edit bar (its list goes in [name="add"]), `toggle` the Edit desk key, `limits` the engine's (engineLimits),
+ * @param {{ rig: import("./rig.js").Rig, desk: HTMLElement, bar: HTMLElement, toggle: any, store: { put: (store: string, key: string, value: any) => Promise<unknown> }, limits: Record<string, number>, caps: Record<string, any>, laid: () => void }} parts
+ *   `bar` the edit bar (its list goes in [name="add"]), `toggle` the Edit desk key, `limits` the engine's (engineLimits), `caps` what the browser can do,
  *   `laid` called once the sockets stand (the desk's arrangement counts them).
  * @returns {{ editing: () => boolean, edit: (on: boolean) => void, sockets: () => number, flush: () => void }}
  */
-export function editDesk({ rig, desk, bar, toggle, store, limits, laid }) {
+export function editDesk({ rig, desk, bar, toggle, store, limits, caps, laid }) {
   const list = /** @type {HTMLElement} */ (bar.querySelector('[name="add"]'));
   const free = () => /** @type {{ level?: number } | undefined} */ (rig.setup)?.level === 0;
   const editing = () => desk.hasAttribute("data-dj-edit");
@@ -163,7 +163,7 @@ export function editDesk({ rig, desk, bar, toggle, store, limits, laid }) {
     toggle.hidden = !free();
     for (const s of desk.querySelectorAll(".pd-socket")) s.remove();
     if (!on) return laid();
-    const items = addable(rig.current(), limits);
+    const items = addable(rig.current(), limits, caps);
     list.innerHTML = items
       .map((item) => {
         const { name, why } = itemWords(item);
@@ -171,10 +171,9 @@ export function editDesk({ rig, desk, bar, toggle, store, limits, laid }) {
         return `<li><button type="button" class="pd-key" ${data}${item.ok ? "" : ` aria-disabled="true" aria-describedby="why-${item.id.replace(":", "-")}"`}>${esc(name)}</button>${item.ok ? "" : `<span class="pd-why" id="why-${item.id.replace(":", "-")}">${esc(why)}</span>`}</li>`;
       })
       .join("");
-    // empty sockets: where a deck can go (by its letter), and at the end of the players' row
-    for (const item of items.filter((i) => i.ok && i.type === "deck")) {
-      desk.insertAdjacentHTML("beforeend", `<div class="pd-socket" data-deck="${item.deck}"><button type="button" class="pd-key" data-type="deck" data-deck="${item.deck}">${html("edit.add.deck", { deck: String(item.deck) })}</button></div>`);
-    }
+    // empty sockets: where a deck or an outside input can go (the first free letter's place), and at the end of the players' row
+    const heads = items.filter((i) => i.ok && KINDS[i.type].group === "deck");
+    if (heads.length) desk.insertAdjacentHTML("beforeend", `<div class="pd-socket" data-deck="${heads[0].deck}">${heads.map(({ type, deck }) => `<button type="button" class="pd-key" data-type="${type}" data-deck="${deck}">${type === "deck" ? html("edit.add.deck", { deck: String(deck) }) : type === "tab" ? html("edit.add.tab", { deck: String(deck) }) : html("edit.add.line", { deck: String(deck) })}</button>`).join("")}</div>`);
     const players = items.filter((i) => i.ok && KINDS[i.type].group === "play");
     if (players.length) desk.querySelector(".pd-play")?.insertAdjacentHTML("beforeend", `<div class="pd-socket" data-group="play" style="order: 999">${players.map((i) => `<button type="button" class="pd-key" data-type="${i.type}">${esc(itemWords(i, t(/** @type {import("./text.js").TextKey} */ (KINDS[i.type].add))).name)}</button>`).join("")}</div>`);
     laid();

@@ -16,13 +16,13 @@
 // After a reload the choice is kept, but full screen needs a press: the page turns the desk itself until the key is pressed
 // again. Turning never touches the sound and never reloads; a running drag ends where it is (turn.js); the module that was
 // on screen stays on screen; the change goes through a calm cross-fade, the page fading to the ground and back in a second
-// (the visuals' cross-fade, picture.js FADE), one change a second at most; with less motion it just changes. Way (a) is
+// (calm.js), one change a second at most; with less motion it just changes. Way (a) is
 // the screen's own turn, which the system shows. Not the browser's view transitions: Playwright's WebKit crashed its page
 // on the second of two (the desk turned, then back), every time in four tries (21 Dec 2026), and Safari was not tried.
 
-import { announce, boxOf, clock, setTurn, under, viewOf } from "@chethandvg/design-system";
+import { announce, boxOf, setTurn, under, viewOf } from "@chethandvg/design-system";
+import { calmly } from "./calm.js";
 import { keepTurn, keptTurn, offersTurn } from "./device.js";
-import { FADE } from "./picture.js";
 import { t } from "./text.js";
 
 /**
@@ -83,27 +83,14 @@ export function rotateKey({ key, caps, row, laid }) {
     looking = /** @type {any} */ (setTimeout(() => (seen = inSight()), 150));
   }, { capture: true, passive: true });
 
-  /**
-   * Applies a change of how the desk stands, keeping the module in sight: the page fades to the ground in half the
-   * cross-fade's time, changes, and comes back in the other half (with less motion it just changes). The hand still works
-   * what it sees meanwhile.
-   * @param {() => void} apply
-   */
-  const change = async (apply) => {
+  /** Applies a change of how the desk stands through the calm cross-fade, keeping the module in sight. @param {() => void} apply */
+  const change = (apply) => {
     const m = inSight() ?? seen;
-    const run = () => {
+    return calmly(document.body, () => {
       apply();
       laid();
       keepInSight(m);
-    };
-    if (clock.reduced) return run();
-    const half = (FADE * 1000) / 2;
-    const out = document.body.animate([{ opacity: 1 }, { opacity: 0 }], { duration: half, easing: "ease-in", fill: "forwards" });
-    await out.finished.catch(() => {});
-    run();
-    const back = document.body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: half, easing: "ease-out" });
-    out.cancel();
-    await back.finished.catch(() => {});
+    });
   };
 
   /** Way (a): full screen (asked for within the press), then the lock; true once the window is wide. A refusal is no fault. */

@@ -7,14 +7,18 @@
 //                                    bands, newest on the right, the markers as ink lines), Format (Exact, 16-bit,
 //                                    Small; it stands still while a take runs), and the list of takes, each with
 //                                    Download, Played list, Save (where the browser can save into a folder) and
-//                                    Delete (it asks for a second press).
+//                                    Delete (it asks for a second press). A take that plays a recorded instrument
+//                                    which needs a credit says so, with the line to copy; one with sounds placed
+//                                    for headphones (the Space module) says that it is made for them. While an event
+//                                    runs (rig.event), Give to guests offers a take to those who may record.
 // Record asks the page to start the sound and the take (the event "pd-record"): sound may start only from a tap.
 // The idea: the recording prints out as a coloured strip, like a chart recorder.
-import { DjModule, say, slot, surface, tone } from "@chethandvg/design-system";
-import { RECORD_FORMATS } from "../device.js";
+import { DjModule, announce, say, slot, surface, tone } from "@chethandvg/design-system";
+import { RECORD_FORMATS, copyText } from "../device.js";
 import { FORMAT_WORDS, STOP_WORDS } from "../recorder.js";
 import { att, esc, html, joined, says, t, words } from "../text.js";
 import { sayBytes, sizeWords } from "../units.js";
+import { whyOf } from "../why.js";
 import "./recorder.css";
 
 /** Width of one second of the strip, in CSS px. */
@@ -118,7 +122,13 @@ class DjRecorder extends DjModule {
     this.#heard?.removeEventListener("change", this);
     this.#heard = r;
     r?.addEventListener("change", this);
+    const event = /** @type {any} */ (this.rig)?.event;
+    event?.removeEventListener("change", this.#given);
+    if (r) event?.addEventListener("change", this.#given);
   }
+
+  /** An event began, ended or was given a take: the keys of the list. */
+  #given = () => this.#list();
 
   /** The recorder changed: the list again, when it is another list. */
   handleEvent(/** @type {Event} */ e) {
@@ -147,6 +157,16 @@ class DjRecorder extends DjModule {
       if (act === "download") await r.download(take);
       else if (act === "list") await r.download(take, true);
       else if (act === "save") await r.save(take);
+      else if (act === "give") {
+        const said = /** @type {any} */ (this.rig).event.offer(take, await r.files(take));
+        announce(said);
+        this.#tell(said);
+      }
+      else if (act === "credit") {
+        await copyText(joined(r.list.find((/** @type {any} */ one) => one.name === take)?.credits ?? [], "kit.problems"));
+        announce(t("recorder.credit.copied"));
+        this.#tell(t("recorder.credit.copied"));
+      }
       else if (act === "delete") {
         if (this.#sure !== take) {
           this.#sure = take;
@@ -165,7 +185,7 @@ class DjRecorder extends DjModule {
         (keys[Math.min(at, keys.length - 1)] ?? /** @type {HTMLElement | null} */ (this.querySelector(".rc-head")))?.focus();
       }
     } catch (err) {
-      if (/** @type {any} */ (err)?.name !== "AbortError") this.#tell(t("recorder.notdone", { why: String(/** @type {any} */ (err)?.message ?? err) }));
+      if (/** @type {any} */ (err)?.name !== "AbortError") this.#tell(t("recorder.notdone", { why: whyOf(err) }));
     }
   }
 
@@ -181,7 +201,10 @@ class DjRecorder extends DjModule {
     const ul = this.parts?.takes;
     if (!ul) return;
     const list = r?.list ?? [];
-    const key = JSON.stringify([list.map((/** @type {any} */ one) => [one.name, one.state, Math.round(one.seconds), one.bytes]), this.#sure, r?.take?.name]);
+    const event = /** @type {any} */ (this.rig)?.event;
+    /** Whether a take can be given to an event's guests: "" (no event runs), "give", or "given". @param {string} name */
+    const gives = (name) => (event?.on ? (event.offered(name) ? "given" : "give") : "");
+    const key = JSON.stringify([list.map((/** @type {any} */ one) => [one.name, one.state, Math.round(one.seconds), one.bytes, one.credits, one.phones]), this.#sure, r?.take?.name, list.map((/** @type {any} */ one) => gives(one.name))]);
     if (key === this.#shown && !force) return;
     this.#shown = key;
     const save = !!r?.caps.folderSave;
@@ -200,10 +223,14 @@ class DjRecorder extends DjModule {
                   key("download", html("recorder.download"), att("aria-label", "recorder.download.of", of)),
                   key("list", html("recorder.played"), att("aria-label", "recorder.played.of", of)),
                   save ? key("save", html("recorder.save"), att("aria-label", "recorder.save.of", of)) : "",
+                  gives(take.name) && key("give", html(gives(take.name) === "given" ? "event.give.done" : "event.give"), att("aria-label", gives(take.name) === "given" ? "event.give.done.of" : "event.give.of", of)),
                   key("delete", html(sure ? "recorder.delete.sure" : "recorder.delete"), att("aria-label", sure ? "recorder.delete.again" : "recorder.delete.of", of)),
                 ].join("");
             const facts = [say.time(take.seconds), NAMES[/** @type {keyof typeof NAMES} */ (take.format)] ?? take.format, sayBytes(take.bytes), STATE_WORDS[/** @type {keyof typeof STATE_WORDS} */ (live ? "recording" : take.state)]].filter(Boolean);
-            return `<li><span class="rc-name" translate="no">${esc(take.name)}</span><span class="rc-len">${esc(joined(facts, "recorder.facts"))}</span><span class="rc-acts">${keys}</span></li>`;
+            // the line itself is no word of the app: its authors wrote it, so a translator leaves it alone
+            const owes = live || !take.credits?.length ? "" : `<span class="rc-owes">${html("recorder.credit")} <q translate="no">${esc(joined(take.credits, "kit.problems"))}</q> ${r?.caps.clipboard ? key("credit", html("recorder.credit.copy"), att("aria-label", "recorder.credit.copy.of", of)) : ""}</span>`;
+            const ears = take.phones ? `<span class="rc-owes">${html("recorder.phones")}</span>` : "";
+            return `<li><span class="rc-name" translate="no">${esc(take.name)}</span><span class="rc-len">${esc(joined(facts, "recorder.facts"))}</span><span class="rc-acts">${keys}</span>${ears}${owes}</li>`;
           })
           .join("")
       : `<li class="rc-none">${html("recorder.takes.none")}</li>`;

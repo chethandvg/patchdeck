@@ -14,7 +14,8 @@
 //   32), worked once a move, on the half that completes it, in the order the controller sends them. Pickup:
 //   an absolute control takes over the screen's only once it comes near the screen's value or crosses it.
 //   guess: what a control is, from what it sent while the person moved it in Map mode. route: what a message
-//   does to a kind of screen control, or why it cannot. Jog: a jog wheel nudges a playing deck and moves a
+//   does to a kind of screen control, or why it cannot. Keybed: a MIDI keyboard's notes, sustain pedal and pitch wheel, for
+//   what plays notes (play-keys.js). Jog: a jog wheel nudges a playing deck and moves a
 //   paused one. lightsOut: the messages that set the controller's lights. Ports: the controller's input and
 //   output in a MIDIAccess.
 
@@ -40,6 +41,63 @@ export const RELATIVE = Object.freeze({
 export const FORMS = /** @type {const} */ (["absolute", "twos", "sign", "offset"]);
 /** The relative forms in the order a guess tries them: the most used first. */
 const GUESSED = /** @type {const} */ (["twos", "offset", "sign"]);
+
+/**
+ * How loud a MIDI velocity (1 to 127) plays, as an amplitude from 0 to 1: its square, (v / 127)². It is the curve the
+ * General MIDI and DLS documents recommend (40 · log10(v / 127) dB): 127 is full, 64 is 12 dB under it.
+ * @param {number} v
+ */
+export const loudnessOf = (v) => (v / 127) ** 2;
+/** How far a pitch wheel turned to its end bends a note, in semitones (General MIDI's own range). */
+export const BEND_SEMITONES = 2;
+/** The control change of the sustain pedal: down from 64 on. */
+const SUSTAIN = 64;
+
+/**
+ * A MIDI keyboard's messages as what they do to notes:
+ *   { act: "on", id, note, velocity }   a key struck: `id` names it (its channel and note), `velocity` an amplitude (loudnessOf)
+ *   { act: "off", id }                  its note ends: the key let go, or with the sustain pedal down once the pedal is up
+ *   { act: "bend", semitones }          the pitch wheel, 0 at rest
+ * A key struck again while the pedal holds its note ends that note first. Nothing for any other message.
+ */
+export class Keybed {
+  /** @type {Map<string, boolean>} the notes that sound -> whether only the pedal still holds them */
+  #notes = new Map();
+  /** @type {Set<number>} the channels whose pedal is down */
+  #pedals = new Set();
+
+  /**
+   * @param {Message} m
+   * @returns {({ act: "on", id: string, note: number, velocity: number } | { act: "off", id: string } | { act: "bend", semitones: number })[]}
+   */
+  take({ type, channel, number, value }) {
+    if (type === "bend") return [{ act: "bend", semitones: (abs14(value) - 0.5) * 2 * BEND_SEMITONES }];
+    const id = `${channel} ${number}`;
+    if (type === "note" && value) {
+      const again = this.#notes.has(id);
+      this.#notes.set(id, false);
+      return [...(again ? [{ act: /** @type {const} */ ("off"), id }] : []), { act: "on", id, note: number, velocity: loudnessOf(value) }];
+    }
+    if (type === "note") {
+      if (this.#notes.get(id) !== false) return []; // not struck here, or let go already
+      if (this.#pedals.has(channel)) {
+        this.#notes.set(id, true);
+        return [];
+      }
+      this.#notes.delete(id);
+      return [{ act: "off", id }];
+    }
+    if (number !== SUSTAIN) return [];
+    if (value >= 64) {
+      this.#pedals.add(channel);
+      return [];
+    }
+    this.#pedals.delete(channel);
+    const kept = [...this.#notes].filter(([one, pedal]) => pedal && one.startsWith(`${channel} `)).map(([one]) => one);
+    for (const one of kept) this.#notes.delete(one);
+    return kept.map((one) => ({ act: "off", id: one }));
+  }
+}
 
 /** The most ticks of one message that still look like an endless knob in Map mode (larger values are a fader's), and the most steps one message moves a slider. */
 export const MOST_TICKS = 15;
@@ -350,8 +408,8 @@ export function lightsOut(was, now) {
 
 /**
  * The controller's ports in a MIDIAccess: the input with the remembered name, or else the first one there;
- * the output with the same name, for the lights. It follows the ports as they are plugged in and out, and
- * sends "change".
+ * the output with the same name, for the lights. Every other input is listened to as well (a MIDI keyboard beside the
+ * controller), and its messages say so and from which input they come. It follows the ports as they are plugged in and out, and sends "change".
  */
 export class Ports extends EventTarget {
   /** @type {any} the MIDIInput listened to */
@@ -361,8 +419,8 @@ export class Ports extends EventTarget {
 
   /**
    * @param {any} access A MIDIAccess.
-   * @param {{ want?: string, listen: (data: Uint8Array, t: number) => void }} options The remembered input's name,
-   *   and who hears its messages.
+   * @param {{ want?: string, listen: (data: Uint8Array, t: number, own: boolean, from: string) => void }} options The remembered input's
+   *   name, and who hears the messages (`own`: from the controller itself, not another input; `from`: the input's id).
    */
   constructor(access, { want = "", listen }) {
     super();
@@ -396,11 +454,9 @@ export class Ports extends EventTarget {
   #pick() {
     const inputs = this.inputs;
     const input = inputs.find((p) => p.name === this.want) ?? inputs[0] ?? null;
-    if (input !== this.input) {
-      if (this.input) this.input.onmidimessage = null;
-      this.input = input;
-    }
-    if (input) input.onmidimessage = (/** @type {any} */ e) => this.listen(e.data, e.timeStamp);
+    if (this.input && !inputs.includes(this.input)) this.input.onmidimessage = null;
+    this.input = input;
+    for (const p of inputs) p.onmidimessage = (/** @type {any} */ e) => this.listen(e.data, e.timeStamp, p === this.input, p.id);
     this.output = input ? ([...this.access.outputs.values()].find((p) => p.name === input.name && p.state !== "disconnected") ?? null) : null;
     this.dispatchEvent(new Event("change"));
   }

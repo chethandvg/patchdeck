@@ -332,11 +332,8 @@ export async function recvisRun(name, type, launch, h) {
     const sr = await page.evaluate(() => window.patchdeck.sound.ctx.sampleRate);
     const result = async (path, t) => compareTake({ wav: path, capture, firstFrame: t.first, seed: t.seed, pieceFrames, sampleRate: sr });
     const L = await result(longWav, long);
-    // the capture may have one gap where the context's clock jumped (Chromium, at the resume after the 1 s pause): no block
-    // was rendered there, by the engine or by the capture, and compareTake finds every frame of the take on each side of it
-    // by its engine frame (clockJump); any other gap leaves frames missing, and the take is not compared
-    const captured = capture.gaps === 0 || (capture.gaps === 1 && L.clockJump > 0);
-    say(`the ${longFormat === 'f32' ? 'float' : '16-bit'} take of 65 s (seeks, pauses, crossfader, master and EQ, levels 6 to 5 and back, a 1 s pause, a busy page) equals what the speakers got, ${longFormat === 'f32' ? 'bit for bit' : 'as signal-core\'s writer makes it, piece by piece'}`, L.headerOk && L.differ === 0 && L.compared === 2 * L.frames && L.frames >= 65 * sr && captured && L.peak > 0.05, L);
+    // (where the context's clock jumped, compareTake asks that the engine's origin moved by just as much: else nothing is compared)
+    say(`the ${longFormat === 'f32' ? 'float' : '16-bit'} take of 65 s (seeks, pauses, crossfader, master and EQ, levels 6 to 5 and back, a 1 s pause, a busy page) equals what the speakers got, ${longFormat === 'f32' ? 'bit for bit' : 'as signal-core\'s writer makes it, piece by piece'}`, L.headerOk && L.differ === 0 && L.compared === 2 * L.frames && L.frames >= 65 * sr && L.peak > 0.05, L);
     const S = await result(shortWav, short);
     say(`the ${shortFormat === 'f32' ? 'float' : '16-bit'} take of 12 s equals what the speakers got, ${shortFormat === 'f32' ? 'bit for bit' : 'as signal-core\'s writer makes it, piece by piece'}`, S.headerOk && S.differ === 0 && S.compared === 2 * S.frames && S.frames >= 12 * sr && S.peak > 0.05, S);
     const F = await result(fullWav, full);

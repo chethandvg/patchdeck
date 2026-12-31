@@ -10,20 +10,25 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { KIT_TEXT } from '@chethandvg/design-system/text.js';
 import init, { key_name } from '@chethandvg/track-analysis/web';
-import en from '../../src/text/en.json' with { type: 'json' };
+import app from '../../src/text/en.json' with { type: 'json' };
+import guide from '../../src/text/guide/en.json' with { type: 'json' };
+import lessons from '../../src/text/lessons/en.json' with { type: 'json' };
 import { att, both, choices, html, says, t, words } from '../../src/text.js';
 import { KINDS } from '../../src/free.js';
 import { controlWords, idOf, kindWords, moduleWords, typeOf } from '../../src/names.js';
 import { kindOf } from '../../src/rig.js';
 import { fraction, sayBars, sayBeats, sayBpm, sayKey, sayLoopBeats, sayShort } from '../../src/units.js';
 import { READER_KEYS, readerReason, unreadable } from '../../src/unreadable.js';
-import { bareWords, codeJoins, codeWords, fillPage, keyUse, keysOf, looseWords, nameUse, openNames, tableProblems } from '../text-check.mjs';
+import { because, plain, whyOf } from '../../src/why.js';
+import { astray, bareWords, codeJoins, codeWhys, codeWords, fillPage, keyUse, keysOf, looseWords, nameUse, openNames, tableProblems } from '../text-check.mjs';
 
 const root = new URL('../../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
 const under = (dir, ending) => readdirSync(new URL(dir, root)).filter((f) => f.endsWith(ending)).map((f) => `${dir}/${f}`);
-const PAGES = ['index.html', 'screen.html'];
-const SOURCES = Object.fromEntries([...under('src', '.js'), ...under('src/modules', '.js'), ...PAGES].map((f) => [f, read(f)]));
+const PAGES = ['index.html', 'screen.html', 'guide.html'];
+/** Every text: the app's table, and the lessons' and the guide's beside it. */
+const en = { ...app, ...lessons, ...guide };
+const SOURCES = Object.fromEntries([...under('src', '.js'), ...under('src/modules', '.js'), ...under('src/link', '.js'), ...under('src/event', '.js'), ...under('src/lessons', '.js'), ...under('src/guide', '.js'), ...PAGES].map((f) => [f, read(f)]));
 /** The design system's sources, by the names scripts/text.mjs gives them. */
 const KIT_SOURCES = Object.fromEntries(under('node_modules/@chethandvg/design-system/src', '.js').map((f) => [f.replace('node_modules/@chethandvg/', ''), read(f)]));
 
@@ -38,6 +43,12 @@ test('the table and the code hold the same keys: none unused, none missing; one 
     assert.deepEqual(keyUse({ 'a.b': 'x' }, { [name]: text }).unused, ['a.b'], `named only here, it is not used: ${text}`);
   }
   for (const [name, text] of [['a.js', 'x = { y: "a.b" }; // http://a'], ['a.js', 'x = "//" + `a.b`;'], ['a.html', '<p data-t="a.b"></p>']]) assert.deepEqual(keyUse({ 'a.b': 'x' }, { [name]: text }).unused, [], text);
+});
+
+test("the lessons' table and the guide's are asked for only where they are there: in src/lessons/ and src/guide/; a key asked for elsewhere, or that stands in both tables, is found", () => {
+  assert.deepEqual([astray(app, lessons, SOURCES), astray(app, guide, SOURCES, 'src/guide/')], [[], []]);
+  assert.deepEqual(astray(app, lessons, { ...SOURCES, 'src/main.js': 'tell(t("lessons.stop"));' }), ['"lessons.stop" is a key of the table of src/lessons/, asked for outside it']);
+  assert.deepEqual(astray({ ...app, 'lessons.stop': 'Stop' }, lessons, SOURCES), ['"lessons.stop" stands in both tables']);
 });
 
 test('every call gives the {names} its text fills (and n for a count), and no other; a name misspelt on either side is found, a call whose values are not written out is left alone', () => {
@@ -72,7 +83,7 @@ test('every call gives the {names} its text fills (and n for a count), and no ot
 });
 
 test('the table is in order; keys out of order, a "|", an empty text, a count without the plural forms of its language and a {n} in a text that is no count are refused, and a translation that lacks a key, has one more or fills another name', () => {
-  assert.deepEqual(tableProblems(en, 'en'), []);
+  assert.deepEqual([tableProblems(app, 'en'), tableProblems(lessons, 'en'), tableProblems(guide, 'en')], [[], [], []]);
   const found = (table, like, lang = 'en') => tableProblems(table, lang, like).join('\n');
   assert.match(found({ b: 'x', a: 'y' }), /"a" stands after "b"/);
   assert.match(found({ a: 'one|two' }), /holds a "\|"/);
@@ -107,6 +118,28 @@ test('no text is joined in code and no word is written in it; a join or a word p
   const lines = (found) => found.map((f) => Number(/^planted\.js:(\d+):/.exec(f)?.[1]));
   assert.deepEqual(lines(codeJoins(planted)), [1, 2]);
   assert.deepEqual(lines(codeWords(planted)), [5, 9]);
+  // every other way to put texts together, and what is none: a number added, markup, a format's signs, an address, a list of keys
+  const joins = ['x = said + " " + t("a.b");', 'x = t("a.b") + ". " + said;', 'x = (t("a.b") + ", ") + `${said}`;', 'said += " " + t("a.b");', 'said += t("a.b"), x = t("a.b") + t("a.c");', 'x = [t("a.b"), said].join(" ");', 'x = names.map((n) => t("a.b", { n })).join(", ");', 'x = [t("a.b"), said].filter(Boolean).join("");', 'x = t("a.b").concat(" ", said);', 'x = `${t("a.b")}${t("a.c")}`;'];
+  const none = ['x = i + 1; x += 1;', 'x = "<b>" + t("a.b") + "</b> " + said;', 'x = value + ":" + t("a.b");', 'x = names.map((n) => t("a.b")).join("|");', 'x = parts.join(" "); x = [a, b].join();', 'x = [t("a.b"), said].join("\\n");', 'x = "a" + "b " + said;', 'x = [1, 2].concat(more);', 'x = joined([t("a.b"), said]);'];
+  assert.deepEqual(lines(codeJoins({ 'planted.js': [...joins, ...none].join('\n') })), [1, 2, 3, 4, 5, 5, 6, 7, 8, 9, 10]);
+});
+
+test("no error is shown in its own words: its reason comes from the table (src/why.js); one planted in the code is found, in each way it could be shown, and only it", () => {
+  assert.deepEqual(codeWhys(SOURCES), []);
+  const shown = ['tell(t("load.failed", { why: String(err?.message ?? err) }));', 'this.#say(err.message);', 'announce(joined([t("a.b"), e.message]));', 'p.say.textContent = error.message;', 'throw new Error(t("load.refused"));', 'x = Object.assign(new TypeError(joined([a, b])), { code: 1 });'];
+  const none = ['tell(err?.plain ? err.message : t("a.b", { why: whyOf(err) }));', 'console.warn("Patchdeck:", err.message);', 'hooks.problem = String(err?.message ?? err);', 'throw new Error("the worker stopped");', 'throw because(t("load.refused"));', 'say(heardWords(last.message));', 'postMessage({ words: err.message });'];
+  assert.deepEqual(codeWhys({ 'planted.js': [...shown, ...none].join('\n') }).map((f) => Number(/^planted\.js:(\d+):/.exec(f)?.[1])), [1, 2, 3, 4, 5, 6]);
+  // the words themselves: the table's where the error says it carries them, else by the browser's name for it, never its own
+  const quiet = console.warn;
+  console.warn = () => {};
+  try {
+    assert.equal(whyOf(because('the deck refused the track')), 'the deck refused the track');
+    assert.equal(whyOf(plain('No sound here.')), 'No sound here.');
+    assert.equal(whyOf(new DOMException('The request is not allowed by the user agent', 'NotAllowedError')), t('why.allowed'));
+    for (const err of [new TypeError('x is undefined'), 'a text', undefined, { name: 'toString' }]) assert.equal(whyOf(err), t('why.unknown'));
+  } finally {
+    console.warn = quiet;
+  }
 });
 
 test('the pages hold the table\'s words, put in by scripts/text.mjs: the text of data-t and the attribute of data-t-x, the rest of the page as it is', () => {
@@ -118,7 +151,7 @@ test('the pages hold the table\'s words, put in by scripts/text.mjs: the text of
 });
 
 test('no style sheet draws a word of its own, and one that does is found', () => {
-  for (const sheet of [...under('src', '.css'), ...under('src/modules', '.css')]) assert.deepEqual(looseWords(read(sheet)), [], sheet);
+  for (const sheet of [...under('src', '.css'), ...under('src/modules', '.css'), ...under('src/event', '.css'), ...under('src/lessons', '.css'), ...under('src/guide', '.css')]) assert.deepEqual(looseWords(read(sheet)), [], sheet);
   assert.deepEqual(looseWords('a::after { content: "New"; } b::before { content: "\\200B"; } c::after { content: attr(data-n) "+"; } d { align-content: start; }'), ['New']);
 });
 

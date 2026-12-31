@@ -1,0 +1,42 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+   SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
+/* The body colour editor (theme-editor.js): a panel after the desk that holds to the window's lower edge while the page scrolls, at
+   most half as high as the window; in a low window beside the desk, which keeps the rest of the width (data-pd-side, main.js, fit).
+   Every colour, size and time is a token of the kit. */
+@layer sheets {
+  .pd-th { position: sticky; inset-block-end: calc(var(--dj-thick) + 6px); z-index: 7; margin: 0 8px calc(var(--dj-thick) + 6px); padding: 10px var(--dj-pad); font-family: var(--dj-font-label); --dj-pad: 14px; }
+  .pd-th-in { display: grid; gap: 10px; align-content: start; max-block-size: calc(var(--pd-vh) * 0.46); overflow: auto; overscroll-behavior: contain; padding: 6px; margin: -6px; } /* the room at its edge: a key's focus ring */
+  :root[data-pd-side] body { display: grid; grid-template-columns: minmax(0, 1fr) min(46%, 340px); align-items: start; }
+  :root[data-pd-side] .pd-th { inset-block: 6px auto; margin: 6px 8px 12px 0; }
+  :root[data-pd-side] .pd-th-in { max-block-size: calc(var(--pd-vh) - 44px); }
+
+  .pd-th-head { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 14px; }
+  .pd-th-head h2 { flex: 1 1 100%; margin: 0; font-family: var(--dj-font-display); font-size: var(--dj-t-2); font-weight: 800; }
+  .pd-th-head h2:focus { outline: none; } /* it takes the focus as the panel opens, so that it is read first; it is no control */
+  .pd-th-head label { flex: 1 1 160px; }
+  .pd-th :is(select, input):focus-visible { outline: var(--dj-stroke-2) solid var(--dj-focus); outline-offset: 2px; box-shadow: 0 0 0 calc(var(--dj-stroke-2) * 2 + 2px) var(--dj-focus-2); }
+  .pd-th-part { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px 24px; align-items: end; }
+  /* a slider, over it the colours it runs through, beside it its number */
+  .pd-th-one { display: grid; grid-template-columns: minmax(0, 1fr) 84px; gap: 4px 12px; align-items: end; }
+  .pd-th-strip { grid-column: 1; block-size: 8px; border-radius: 4px; border: var(--dj-stroke) solid var(--dj-ink-3); }
+  .pd-th-one > dj-knob { grid-column: 1; min-inline-size: 0; }
+  .pd-th-one > input { grid-column: 2; }
+  .pd-th-one > input, .pd-th-code input { box-sizing: border-box; inline-size: 100%; min-block-size: var(--dj-target); padding: 0 8px; border: var(--dj-stroke) solid var(--dj-line); border-radius: var(--dj-r-2); background: var(--dj-well); color: var(--dj-ink); font-family: var(--dj-font-num); font-size: var(--dj-t-1); }
+  .pd-th-code { max-inline-size: 160px; }
+  .pd-th-name input { inline-size: 100%; }
+  .pd-th-name input:read-only { color: var(--dj-ink-2); }
+  .pd-th-say, .pd-th-note { margin: 0; font-size: var(--dj-t-1); line-height: 1.45; overflow-wrap: anywhere; }
+  .pd-th-say { min-block-size: 2lh; } /* two lines held, so that the sliders stay where they are when a rule is said */
+  .pd-th-note { grid-column: 1 / -1; color: var(--dj-ink-2); }
+  .pd-th .pd-key[aria-disabled="true"] { color: var(--dj-ink-2); background: transparent; box-shadow: none; cursor: default; }
+  /* on a wide page the panel is low: its name, the colour, Close and the parts in one row, the words and the keys in the last */
+  @container pd-page (min-width: 900px) {
+    :root:not([data-pd-side]) .pd-th { max-inline-size: 1640px; margin-inline: auto; inline-size: calc(100% - 40px); box-sizing: border-box; }
+    :root:not([data-pd-side]) .pd-th-in { grid-template-columns: minmax(0, 1fr) auto; column-gap: 24px; align-items: end; }
+    :root:not([data-pd-side]) .pd-th-head { flex-wrap: nowrap; }
+    :root:not([data-pd-side]) .pd-th-head h2 { flex: 0 1 11rem; align-self: center; }
+    :root:not([data-pd-side]) .pd-th-head label { flex: 0 1 220px; }
+    :root:not([data-pd-side]) .pd-th-part { grid-column: 1 / -1; }
+    :root:not([data-pd-side]) .pd-th-say { align-self: center; }
+  }
+}

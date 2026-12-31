@@ -247,7 +247,7 @@ test('Match brings a track to the target at a deck\'s rate of 1: at another rate
     const gaps = [0.94, 1.06].map((r) => at[r] - at[1]);
     t.diagnostic(`a matched track at the master: ${at[1].toFixed(3)} LUFS at a rate of 1, ${at[0.94].toFixed(3)} at 0.94 (${gaps[0].toFixed(3)} LU), ${at[1.06].toFixed(3)} at 1.06 (${gaps[1].toFixed(3)} LU)`);
     assert.ok(Math.abs(at[1] - MATCH_TARGET_LUFS) < 0.05, `at a rate of 1: ${at[1]} LUFS`);
-    // the README and patchdeck:MATCH state this: under half a loudness unit either way at plus or minus 6 %
+    // docs/how-it-is-verified.md and patchdeck:MATCH state this: under half a loudness unit either way at plus or minus 6 %
     assert.ok(gaps.every((g) => Math.abs(g) < 0.5), `at 0.94 and 1.06: ${gaps} LU from the rate of 1`);
   } finally {
     close();

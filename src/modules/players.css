@@ -10,6 +10,8 @@
   .pp .dj-cell { min-block-size: calc(var(--dj-target) + 12px); }
   .pp .dj-key.dj-cell .dj-cap { padding-inline: 2px; font-size: var(--dj-t-1); }
   .pp-foot dj-knob { flex: 1 1 140px; min-inline-size: 120px; }
+  .pp-made { display: flex; flex-wrap: wrap; gap: 10px; flex: 1 1 100%; }
+  .pp-made[hidden], .pp-own[hidden] { display: none; }
   .pp-own { flex: 1 1 100%; margin: 0; font-family: var(--dj-font-num); font-size: var(--dj-t-1); font-stretch: 87.5%; line-height: 1.45; color: var(--dj-ink-2); }
   @container dj-module (min-width: 600px) {
     .pp dj-grid { --cols: 8; }

@@ -8,8 +8,12 @@
 //                                entry with the forms its language has, and {n} only in one (a count; a number that is a
 //                                label is {number}); with `like` (the English table), the same keys and the same {names}
 //   keyUse(table, files, kit)    keys nothing uses, and keys used that the table does not hold
+//   astray(table, late, files, home)   keys of a table fetched only when it is asked for (the lessons', the guide's) that a
+//                                source outside its folder holds, and keys that stand in both tables
 //   nameUse(table, files, kit)   calls whose values do not match the {names} of their text (and n for a count)
-//   codeJoins(files)             texts put together in code ("${said} ${t("x")}") instead of through joined() or a key
+//   codeJoins(files)             texts put together in code ("${said} ${t("x")}", said + " " + t("x"), [t("x"), said].join(". "))
+//                                instead of through joined() or a key
+//   codeWhys(files)              an error's own message shown to the person instead of its reason in the table's words (src/why.js)
 //   codeWords(files)             words written in the code itself (two or more in a row) rather than taken from the table
 //   openNames(texts)             texts on a page that still show a {name}
 //   looseWords(css)              words a style sheet would draw itself (content: "...")
@@ -48,7 +52,7 @@ export function tableProblems(table, lang, like) {
 }
 
 /** Every node of a parsed source, its comments left out (the parser gives none). @param {any} node @returns {Generator<any>} */
-function* nodesOf(node) {
+export function* nodesOf(node) {
   if (Array.isArray(node)) for (const one of node) yield* nodesOf(one);
   else if (node && typeof node === 'object') {
     if (typeof node.type === 'string') yield node;
@@ -56,7 +60,7 @@ function* nodesOf(node) {
   }
 }
 /** The text of a node that is one whole text: "x", or `x` with nothing filled in; else undefined. @param {any} node @returns {string | undefined} */
-const textOf = (node) => (node?.type === 'Literal' && typeof node.value === 'string' ? node.value : node?.type === 'TemplateLiteral' && !node.expressions.length ? node.quasis[0].value.cooked : undefined);
+export const textOf = (node) => (node?.type === 'Literal' && typeof node.value === 'string' ? node.value : node?.type === 'TemplateLiteral' && !node.expressions.length ? node.quasis[0].value.cooked : undefined);
 
 /**
  * The whole texts a key can be: "x", or a choice between whole texts (a ? "x" : "y", a || "x", a ?? "x", nested); else
@@ -144,6 +148,21 @@ export function keyUse(table, files, kit = {}) {
     for (const key of asked) if (!Object.hasOwn(table, key) && !Object.hasOwn(kit, key)) missing.set(key, name);
   }
   return { unused: Object.keys(table).filter((key) => !used.has(key)), missing: [...missing].map(([key, name]) => `${key} (${name})`) };
+}
+
+/**
+ * A part of the app that is fetched only when it is asked for has a table of its own (the lessons', the guide's), so a source
+ * outside its folder that holds one of its keys would show the key itself; and a key that stands in the app's table too would
+ * never show that part's text.
+ * @param {Record<string, unknown>} table @param {Record<string, unknown>} late That part's table.
+ * @param {Record<string, string>} files Each source's text by its path.
+ * @param {string} [home] Its folder.
+ * @returns {string[]}
+ */
+export function astray(table, late, files, home = 'src/lessons/') {
+  const outside = Object.fromEntries(Object.entries(files).filter(([path]) => !path.startsWith(home)));
+  const unused = new Set(keyUse(late, outside).unused);
+  return [...Object.keys(late).filter((key) => !unused.has(key)).map((key) => `"${key}" is a key of the table of ${home}, asked for outside it`), ...Object.keys(late).filter((key) => Object.hasOwn(table, key)).map((key) => `"${key}" stands in both tables`)];
 }
 
 /**
@@ -239,17 +258,66 @@ export function bareWords(texts, data = []) {
 export const keysOf = (texts) => new Set(texts.flatMap(({ text }) => [...text.matchAll(/⟦([\w.-]+)⫶/g)].map((m) => m[1])));
 
 /** Calls whose result is words: the table's (t, text, html, att, joined, both, says) and what is made of it or says a number. */
-const WORD_CALLS = new Set(['t', 'text', 'html', 'att', 'joined', 'both', 'says', 'list', 'num', 'fraction', 'sayBeats', 'whyNot', 'sourceWords']);
+const WORD_CALLS = new Set(['t', 'text', 'html', 'att', 'joined', 'both', 'says', 'list', 'num', 'fraction', 'sayBeats', 'whyNot', 'whyOf', 'sourceWords']);
 const givesWords = (/** @type {any} */ node) => node?.type === 'CallExpression' && node.callee.type === 'Identifier' && WORD_CALLS.has(node.callee.name);
 /** The line of a node in its source. @param {string} text @param {any} node */
-const lineOf = (text, node) => text.slice(0, node.start).split('\n').length;
+export const lineOf = (text, node) => text.slice(0, node.start).split('\n').length;
 
 /**
- * Texts put together in code: a template literal that sets words (a call of WORD_CALLS) beside something else with only
- * spaces or signs between them, as `${said} ${t("control.map.next")}` or `${deck} ${num(k + 1)}`. Another language may join
- * them otherwise or turn them round: joined() joins through the table, and a key ("{deck} {number}") says the order. Markup
- * (a template with a tag, or an attribute: `${name}="${value}"`) is no join, nor is a colon with no space (it parts a
- * format, as a choice's "value:label").
+ * The parts of a text put together, in order: its own texts as strings, everything filled in as nodes. A template literal, a
+ * sum with + (its brackets and templates opened).
+ * @param {any} node @returns {any[]}
+ */
+function partsOf(node) {
+  const own = textOf(node);
+  if (own !== undefined) return [own];
+  if (node?.type === 'ParenthesizedExpression') return partsOf(node.expression);
+  if (node?.type === 'TemplateLiteral') return node.quasis.flatMap((/** @type {any} */ q, /** @type {number} */ i) => [q.value.cooked ?? '', ...(node.expressions[i] ? [node.expressions[i]] : [])]);
+  if (node?.type === 'BinaryExpression' && node.operator === '+') return [...partsOf(node.left), ...partsOf(node.right)];
+  return [node];
+}
+/** Only spaces and signs, as stand between two texts that are joined; not a colon alone (it parts a format, as a choice's "value:label") nor an attribute's "=". @param {string} between */
+const signs = (between) => between !== ':' && !between.includes('=') && /^[\s\p{P}\p{S}]+$/u.test(between);
+
+/**
+ * Whether a text of these parts (partsOf) sets words beside something else with only spaces or signs between them, or two words
+ * with nothing; `more`: they are added to a text that stands there already, so words among them are beside it. Markup (a text
+ * with a tag) is no join. @param {any[]} list @param {boolean} [more]
+ */
+function setsWords(list, more = false) {
+  if (list.some((p) => typeof p === 'string' && /[<>]/.test(p))) return false;
+  if (more) return list.some(givesWords);
+  let before = null;
+  let between = '';
+  for (const p of list) {
+    if (typeof p === 'string') {
+      between += p;
+      continue;
+    }
+    if (before && (between ? signs(between) && (givesWords(before) || givesWords(p)) : givesWords(before) && givesWords(p))) return true;
+    [before, between] = [p, ''];
+  }
+  return false;
+}
+
+/** What a list holds that is joined to one text: the items written out, or what each of a map gives. @param {any} node @returns {any[]} */
+function itemsOf(node) {
+  if (node?.type === 'ParenthesizedExpression') return itemsOf(node.expression);
+  if (node?.type === 'ArrayExpression') return node.elements;
+  const called = node?.type === 'CallExpression' && node.callee.type === 'MemberExpression' ? node.callee : null;
+  if (called?.property.name === 'map') {
+    const [give] = node.arguments;
+    return give?.type === 'ArrowFunctionExpression' && give.body.type !== 'BlockStatement' ? [give.body] : [];
+  }
+  // what is taken out of a list or put in another order is still that list
+  return ['filter', 'slice', 'reverse', 'sort'].includes(called?.property.name) ? itemsOf(called.object) : [];
+}
+
+/**
+ * Texts put together in code: words (a call of WORD_CALLS) set beside something else with only spaces or signs between them,
+ * as `${said} ${t("control.map.next")}`, `${deck} ${num(k + 1)}`, said + ". " + t("x"), said += t("x"), t("x").concat(said) or
+ * [t("x"), said].join(". "). Another language may join them otherwise or turn them round: joined() joins through the table,
+ * and a key ("{deck} {number}") says the order. Markup is no join, nor a list joined with a sign of a format ("|", a line's end).
  * @param {Record<string, string>} files Each source's text by its name (pages are passed over).
  * @returns {string[]}
  */
@@ -257,13 +325,50 @@ export function codeJoins(files) {
   const out = [];
   for (const [name, text] of Object.entries(files)) {
     if (name.endsWith('.html')) continue;
-    for (const node of nodesOf(parseAst(text))) {
-      if (node.type !== 'TemplateLiteral' || node.expressions.length < 2 || node.quasis.some((q) => /[<>]/.test(q.value.cooked ?? ''))) continue;
-      const joins = node.quasis.slice(1, -1).some((q, i) => {
-        const between = q.value.cooked ?? '';
-        return between && between !== ':' && !between.includes('=') && /^[\s\p{P}\p{S}]+$/u.test(between) && (givesWords(node.expressions[i]) || givesWords(node.expressions[i + 1]));
-      });
+    for (const [node, [up]] of withParents(parseAst(text))) {
+      let joins = false;
+      if (node.type === 'AssignmentExpression' && node.operator === '+=') joins = setsWords(partsOf(node.right), true);
+      else if (node.type === 'TemplateLiteral' || (node.type === 'BinaryExpression' && node.operator === '+')) {
+        // a sum is read once, whole: not again from the sums inside it
+        joins = !(up?.type === 'BinaryExpression' && up.operator === '+') && !(up?.type === 'AssignmentExpression' && up.operator === '+=') && setsWords(partsOf(node));
+      } else if (node.type === 'CallExpression' && node.callee.type === 'MemberExpression') {
+        const called = node.callee.property.name;
+        const by = node.arguments.length ? textOf(node.arguments[0]) : ',';
+        joins = (called === 'concat' && givesWords(node.callee.object)) || (called === 'join' && by !== undefined && !/[|\n<>]/.test(by) && (by === '' || signs(by)) && itemsOf(node.callee.object).some(givesWords));
+      }
       if (joins) out.push(`${name}:${lineOf(text, node)}: ${text.slice(node.start, node.end).slice(0, 100)} joins texts in code: use joined() or a key of the table`);
+    }
+  }
+  return out;
+}
+
+/** The names an error goes by where it is caught. */
+const ERRORS = /^(e|ex|err|error|cause)$/;
+/** The calls that speak to the person, by the name of the method or function, beside WORD_CALLS. */
+const SPEAKS = new Set(['tell', 'say', 'announce']);
+/** The name a call goes by: t(...), this.#say(...), list.tell(...). @param {any} node */
+const calledBy = (node) => (node.callee.type === 'Identifier' ? node.callee.name : (node.callee.property?.name ?? ''));
+
+/**
+ * Errors that speak to the person in their own words. An Error's message is English for the console (codeWords passes over
+ * it), and a browser's own is whatever the browser says: neither may be shown. So this finds an error's `message` inside a
+ * call that says words (WORD_CALLS, SPEAKS) or put into a textContent, but where the error is asked first whether its message is
+ * for the person (`err?.plain ? err.message : ...`, `err.worded`); and an Error made from words of the table without saying so (src/why.js:
+ * plain, because), whose words would then never be shown. The table's reason for any error is whyOf(err).
+ * @param {Record<string, string>} files Each source's text by its name (pages are passed over).
+ * @returns {string[]}
+ */
+export function codeWhys(files) {
+  const out = [];
+  for (const [name, text] of Object.entries(files)) {
+    if (name.endsWith('.html') || name.endsWith('src/why.js')) continue;
+    for (const [node, up] of withParents(parseAst(text))) {
+      const line = () => `${name}:${lineOf(text, node)}: ${text.slice(node.start, node.end).slice(0, 80)}`;
+      if (node.type === 'NewExpression' && /Error$/.test(node.callee.name ?? '') && node.arguments.some(givesWords)) out.push(`${line()} holds words of the table and does not say so: use plain() or because() (src/why.js)`);
+      if (node.type !== 'MemberExpression' || node.computed || node.property.name !== 'message' || node.object.type !== 'Identifier' || !ERRORS.test(node.object.name)) continue;
+      const asked = up.some((n, i) => n.type === 'ConditionalExpression' && n.consequent === [node, ...up][i] && /\.(plain|worded)\b/.test(text.slice(n.test.start, n.test.end)));
+      const shown = up.some((n) => (n.type === 'CallExpression' && (WORD_CALLS.has(calledBy(n)) || SPEAKS.has(calledBy(n)))) || (n.type === 'AssignmentExpression' && n.left.property?.name === 'textContent'));
+      if (shown && !asked) out.push(`${line()} shows an error in its own words: say why with whyOf() (src/why.js)`);
     }
   }
   return out;
@@ -294,8 +399,8 @@ function* withParents(node, up = []) {
 
 /**
  * Words written in the code itself: a string or a part of a template with two words or more in a row, which the table does
- * not reach. Passed over: what goes to the console, an Error's message (it reaches hooks.problem, the console, or a code
- * the page says in its own words, as the engine's refusals do), a file's own data (DATA_KEYS: a schema's title and
+ * not reach. Passed over: what goes to the console, an Error's message (it reaches hooks.problem and the console, never the
+ * person: codeWhys sees to that), a file's own data (DATA_KEYS: a schema's title and
  * description, a take's notes), import paths, property names and styles written as CSS; in markup only the text between
  * tags and the words of aria-label, title, placeholder and alt count.
  * @param {Record<string, string>} files Each source's text by its name (pages are passed over).
