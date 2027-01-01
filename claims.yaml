@@ -274,6 +274,11 @@ claims:
     level: T
     statement: "The computer's keys and a MIDI keyboard play one part at a time, and no note sticks when they go to another."
     tests: [tests/unit/instrument.test.mjs, tests/unit/control.test.mjs, tests/browser/play.mjs]
+  - id: patchdeck:INSTRUMENT-EVEN
+    version: 1.0.0
+    level: T
+    statement: "The instruments the app makes are as loud as each other under the same hand: on the real engine in Node the loudest 0.4 s of six notes and a chord came within 0.5 dB of -17 LUFS for all thirteen (of themselves they were 11 dB apart). No pad is more than 1 dB louder than the kick in its loudest 0.1 s, none more than 6.5 dB quieter, and none reaches the limiter. The recorded instruments were measured the same way, by hand."
+    tests: [tests/unit/loudness.test.mjs]
   - id: patchdeck:INSTRUMENT-CREDIT
     version: 2.0.0
     level: T

@@ -19,7 +19,7 @@ import { MADE, NOTES, ZONE_STRIDE } from '@chethandvg/web-audio-kit/table.js';
 import { TABLE, engineLimits } from '../../src/device.js';
 import { KINDS, addModule, addable, fromSaved, itemWords, toSaved } from '../../src/free.js';
 import { creditsHeard, stepSounds } from '../../src/instrument.js';
-import { DRUM_NAMES, FAMILY_NAMES, PACK_CACHE, Packs, SOUNDS, SOUND_NAMES, isMade, madeInfo, wantAgain, whyNot } from '../../src/instruments.js';
+import { DRUM_NAMES, FAMILY_NAMES, PACK_CACHE, Packs, SOUNDS, SOUND_NAMES, evened, isMade, madeInfo, wantAgain, whyNot } from '../../src/instruments.js';
 import { followLoop, hzOfNote, paint } from '../../src/kinds.js';
 import { Keybed, Ports, decode, loudnessOf } from '../../src/midi.js';
 import { PlayKeys } from '../../src/play-keys.js';
@@ -248,7 +248,7 @@ test('a sound is loaded when it is chosen: the old one plays on until the new on
     engine.send = (list, o) => (sent.push(...[list].flat().map((one) => `${one.control} ${one.value}`)), send.call(engine, list, o));
     assert.ok(m.press(60, 0, 0.5));
     engine.send = send;
-    assert.deepEqual(sent, ['velocity 0.5', `note_on ${sound.noteHz(60)}`]);
+    assert.deepEqual(sent, [`velocity ${0.5 * evened('organ-synth', 60)}`, `note_on ${sound.noteHz(60)}`], 'as hard as it was struck, made as loud as the others');
     await until(() => m.sounds, 2000, 'the note');
     // another one on its way: the organ plays on, also the note that is held
     MadeWorker.ms = 300;

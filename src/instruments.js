@@ -100,6 +100,47 @@ export const DRUM_NAMES = /** @type {Readonly<Record<string, Readonly<Record<str
   })
 );
 
+/**
+ * By how many decibels each instrument is turned, so that all are as loud as each other under the same hand: of themselves
+ * they are up to 19 dB apart. Measured, not chosen (the design folder's sound-quality/even.mjs plays each on the engine):
+ * the loudest 0.4 s of its first notes and a chord, by the broadcast standard (ITU-R BS.1770), come to -17 LUFS at the
+ * usual level. A kit's drums have a number each: its loudest 0.1 s comes to -12 LUFS, or its peak to -4 dBFS.
+ * @type {Readonly<Record<string, number | Readonly<Record<number | "rest", number>>>>}
+ */
+export const EVENED = Object.freeze({
+  "fluid-piano": 4,
+  "organ-synth": -3.5,
+  "harmonium-synth": -4,
+  "fluid-nylon-guitar": 1,
+  "fluid-steel-guitar": 2.5,
+  "pluck-synth": -0.5,
+  "harp-synth": 0.5,
+  "fluid-sitar": 4.5,
+  "sitar-synth": 3.5,
+  "tanpura-synth": 2,
+  "fluid-violin": 1.5,
+  "fluid-cello": 2.5,
+  "fluid-strings": 5.5,
+  "fluid-bass": 4.5,
+  "bass-synth": -2.5,
+  "fluid-flute": -0.5,
+  "voice-synth": -3.5,
+  "vcsl-marimba": 1,
+  "vcsl-vibraphone": 5,
+  "bars-synth": 4,
+  "bells-synth": -6,
+  "chimes-synth": -0.5,
+  "kalimba-synth": 0,
+  "vcsl-drum-kit": { rest: 12, 39: 11.5, 46: 10.5, 49: 10.5, 51: 11.5 },
+  "vcsl-hand-drums": { rest: 12, 65: 9.5, 67: 9.5, 72: 10, 73: 9 },
+  "tabla-synth": 5,
+});
+/** The gain of a note of instrument `id` that makes it as loud as the others. @param {string} id @param {number} note */
+export const evened = (id, note) => {
+  const db = EVENED[id] ?? 0;
+  return 10 ** ((typeof db === "number" ? db : (db[note] ?? db.rest)) / 20);
+};
+
 /** Whether the engine makes this instrument (else it is a recorded pack). @param {string} id */
 export const isMade = (id) => MADE.some((m) => m.id === id);
 

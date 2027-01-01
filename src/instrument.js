@@ -23,7 +23,7 @@
 
 import { bandOf, clamp } from "@chethandvg/design-system/core.js";
 import { KEY_CODES } from "@chethandvg/web-audio-kit/keys.js";
-import { DRUM_NAMES, SOUNDS, madeInfo } from "./instruments.js";
+import { DRUM_NAMES, SOUNDS, evened, madeInfo } from "./instruments.js";
 import { KEYS, OCTAVES, hzOfNote, keyboard } from "./kinds.js";
 import { bands, define, send } from "./rig.js";
 import { chordsOf, fits, isFlat, leadKey, notesFrom, strum, tonesOf } from "./scales.js";
@@ -144,6 +144,7 @@ define("instrument", {
       return note <= info.keys[1] ? note : null;
     };
     module.keyOf = (/** @type {number} */ note) => note;
+    module.evened = (/** @type {number} */ note) => (module.info ? evened(module.info.id, note) : 1);
     keyboard(module, rig, (note) => {
       const tuning = tuningOf(module, rig);
       const { key } = tuning;

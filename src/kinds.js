@@ -27,7 +27,8 @@ export const timeOf = (v) => 0.005 + v * v * 2;
 
 /**
  * The built-in sounds by number, as the engine makes them (web-audio-kit's KIT), each with the
- * frequency its light takes its colour from and how fast it dies away on the demo desk (seconds).
+ * frequency its light takes its colour from, how fast it dies away on the demo desk (seconds), and the decibels it is
+ * turned by on the pads, so that no pad is far louder than the kick (tests/unit/loudness.test.mjs).
  * The first eight are what a phone shows first.
  */
 export const PAD_SOUNDS = [
@@ -35,18 +36,18 @@ export const PAD_SOUNDS = [
   { name: t("sound.snare"), hz: 1800, decay: 0.16 },
   { name: t("sound.hat"), hz: 9000, decay: 0.06 },
   { name: t("sound.clap"), hz: 1200, decay: 0.14 },
-  { name: t("sound.tom"), hz: 120, decay: 0.3 },
-  { name: t("sound.rim"), hz: 2600, decay: 0.05 },
-  { name: t("sound.shaker"), hz: 7000, decay: 0.09 },
-  { name: t("sound.voice"), hz: 400, decay: 0.8 },
-  { name: t("sound.bass"), hz: 80, decay: 0.45 },
+  { name: t("sound.tom"), hz: 120, decay: 0.3, db: -4 },
+  { name: t("sound.rim"), hz: 2600, decay: 0.05, db: 1.9 },
+  { name: t("sound.shaker"), hz: 7000, decay: 0.09, db: -2 },
+  { name: t("sound.voice"), hz: 400, decay: 0.8, db: -2 },
+  { name: t("sound.bass"), hz: 80, decay: 0.45, db: -1.5 },
   { name: t("sound.stab"), hz: 500, decay: 0.3 },
-  { name: t("sound.cowbell"), hz: 800, decay: 0.2 },
-  { name: t("sound.bell"), hz: 3200, decay: 0.9 },
-  { name: t("sound.sub"), hz: 40, decay: 0.6 },
-  { name: t("sound.zap"), hz: 5000, decay: 0.12 },
-  { name: t("sound.crash"), hz: 6000, decay: 1.4 },
-  { name: t("sound.air"), hz: 12000, decay: 0.7 },
+  { name: t("sound.cowbell"), hz: 800, decay: 0.2, db: -1.5 },
+  { name: t("sound.bell"), hz: 3200, decay: 0.9, db: -2 },
+  { name: t("sound.sub"), hz: 40, decay: 0.6, db: -1 },
+  { name: t("sound.zap"), hz: 5000, decay: 0.12, db: -4.5 },
+  { name: t("sound.crash"), hz: 6000, decay: 1.4, db: -7 },
+  { name: t("sound.air"), hz: 12000, decay: 0.7, db: -4 },
 ];
 /** Pads in a bank; bank 1 holds the built-in sounds, bank 2 the person's own (engine sounds 16 to 31). */
 export const PADS = 16;
@@ -237,6 +238,8 @@ define("synth", {
  *                             finger's and a computer key's is 1)
  *   lift(key, only)           it is let go; with `only`, just where the key still holds that very note
  *   silence()                 every key held is let go
+ * A kind whose sounds are not equally loud of themselves says by what each key's is made so: `evened(key)`, a gain (the
+ * instrument's, instruments.js). Only the engine gets it: the note, its light and a guest keep how hard the key was struck.
  * @param {any} module @param {import("./rig.js").Rig} rig
  * @param {(key: number) => number | null} hzOf What a key plays now, in Hz; null for nothing.
  */
@@ -258,7 +261,7 @@ export function keyboard(module, rig, hzOf) {
     const n = { hz, f: axis(hz), level: 0, age: -wait, wait, held: true, velocity, order: (pressed += 1) };
     notes.set(key, n);
     module.pressedAt = at;
-    rig.sound?.note(module, hz, true, velocity);
+    rig.sound?.note(module, hz, true, velocity * (module.evened?.(key) ?? 1));
     return n;
   };
   module.lift = (/** @type {number} */ key, /** @type {unknown} */ only) => {

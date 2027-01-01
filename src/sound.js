@@ -1291,7 +1291,8 @@ export class Sound {
     const count = module.type === "pads" ? PADS : DRUM_ROWS.length;
     for (let n = 0; n < count; n += 1) {
       const frames = this.page.eng_kit(n, this.ctx.sampleRate);
-      const x = new Float32Array(this.page.memory.buffer, this.page.eng_made_ptr(), frames).slice();
+      const gain = module.type === "pads" ? 10 ** ((PAD_SOUNDS[n].db ?? 0) / 20) : 1;
+      const x = new Float32Array(this.page.memory.buffer, this.page.eng_made_ptr(), frames).map((v) => v * gain);
       this.envelopes.set(`${module.id}|${n}`, envelopeOf(x, this.ctx.sampleRate));
       this.#loadSound(module, n, { sampleRate: this.ctx.sampleRate, channels: [x] });
     }
@@ -1428,7 +1429,7 @@ export class Sound {
   }
 
   /**
-   * A note of the synth or an instrument starts, as loud as `velocity` (0 to 1), or is let go; a note is known by its
+   * A note of the synth or an instrument starts, as loud as `velocity` (0 to 4, 1 a quarter of full scale), or is let go; a note is known by its
    * frequency.
    * @param {Module} module
    * @param {number} hz
