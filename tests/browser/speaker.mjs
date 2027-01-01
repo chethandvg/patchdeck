@@ -40,19 +40,20 @@ const WATCH = () => {
  * @param {any} h The runner's helpers.
  */
 export async function speakerRun(name, type, launch, h) {
-  const { check, ready, until, sleep, wavOf, shot, URL_ } = h;
+  const { check, ready, until, sleep, wavOf, shot, setupOf, URL_ } = h;
   const say = (what, ok, detail = '') => check(name, `speaker: ${what}`, ok, typeof detail === 'string' ? detail : JSON.stringify(detail));
   const fake = FAKE[name];
   const server = await relay();
   const browser = await type.launch({ ...launch, ...(fake.args && { args: [...(launch.args ?? []), ...fake.args] }), ...(fake.firefoxUserPrefs && { firefoxUserPrefs: { ...launch.firefoxUserPrefs, ...fake.firefoxUserPrefs } }) });
   const errors = [];
-  const open = async (path) => {
+  const open = async (n) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     await context.addInitScript(WATCH);
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(`${URL_}${path}`);
+    await page.goto(URL_);
     await ready(page);
+    await page.evaluate((setup) => { document.getElementById('first').hidden = true; document.getElementById('frame').inert = false; if (setup) window.patchdeck.useSetup(setup, { take: true }); }, n ? setupOf(n) : null);
     return page;
   };
   /** Mounts one side's part alone, above the desk. */
@@ -62,9 +63,9 @@ export async function speakerRun(name, type, launch, h) {
     await part.load();
     const el = document.createElement(want);
     const box = Object.assign(document.createElement('div'), { id: 'part' });
-    box.style.cssText = 'padding:12px';
+    box.style.cssText = 'padding:12px; position:fixed; z-index:99; inset:0; overflow:auto; background:var(--dj-body)';
     box.append(el);
-    document.querySelector('.pd-main').prepend(box);
+    document.querySelector('.pd').append(box);
     window.said = [];
     el.mount({ [give]: window[give], rig: p.rig, sound: p.sound, say: (text) => window.said.push(text) });
     window.part = el;
@@ -83,10 +84,10 @@ export async function speakerRun(name, type, launch, h) {
     return { a, b, apart: a.line - b.line, start: a.began - b.began, said: a.own + b.own };
   };
   try {
-    const host = await open('?level=6');
+    const host = await open(7);
     await host.setInputFiles('pd-tracks input[name="pick"]', { name: 'Garden.wav', mimeType: 'audio/wav', buffer: Buffer.from(wavOf(120, (t) => 0.3 * Math.sin(2 * Math.PI * 220 * t) * (0.6 + 0.4 * Math.sin(t)) + 0.05 * Math.sin(2 * Math.PI * 3511 * t))) });
-    await host.click('#start button');
-    await until(host, () => !!window.patchdeck.sound && !window.patchdeck.sound.pending && window.patchdeck.tracks.list.size === 1, null, 30000);
+    await host.evaluate(() => window.patchdeck.startSound());
+    await until(host, () => !!window.patchdeck.sound && !window.patchdeck.sound.pending && [...window.patchdeck.tracks.list.values()].some((e) => e.name === 'Garden.wav'), null, 30000);
     const invite = await host.evaluate(async (url) => {
       const p = window.patchdeck;
       const { Host } = await p.link();
@@ -95,7 +96,7 @@ export async function speakerRun(name, type, launch, h) {
       return one.link;
     }, server.url);
     await until(host, () => window.host.finding.open === 1);
-    const guest = await open('?level=1');
+    const guest = await open(0);
     await guest.evaluate(async ([href, url]) => {
       const p = window.patchdeck;
       const { Guest } = await p.link();
@@ -117,13 +118,14 @@ export async function speakerRun(name, type, launch, h) {
 
     await key(host, 'pick').focus();
     const offered = await key(host, 'pick').evaluate((s) => [...s.options].map((o) => o.textContent));
+    await key(host, 'pick').evaluate((s) => { s.value = [...s.options].find((o) => /Garden/.test(o.textContent)).value; s.dispatchEvent(new Event('change', { bubbles: true })); });
     const began = await host.evaluate(() => performance.now());
     await key(host, 'send').click();
     await until(host, () => window.part.speakers.sound !== null, null, 30000);
     const packed = await host.evaluate((t) => Math.round(performance.now() - t), began);
     await until(guest, () => window.part.speaker.have === 1, null, 30000);
     const sent = await host.evaluate((t) => ({ ms: Math.round(performance.now() - t), bytes: window.part.speakers.sound.bytes, seconds: window.part.speakers.seconds, rate: window.part.speakers.sound.rate }), began);
-    say('a track of the Library is read, packed, sent and held by the guest', offered.length === 1 && offered[0] === 'Garden.wav' && sent.seconds > 119, { packed, ...sent, ofSamples: +(sent.bytes / (sent.seconds * sent.rate * 4)).toFixed(3) });
+    say('a track of the Library is read, packed, sent and held by the guest', offered.some((x) => /Garden/.test(x)) && sent.seconds > 119, { packed, ...sent, ofSamples: +(sent.bytes / (sent.seconds * sent.rate * 4)).toFixed(3) });
 
     await until(guest, () => window.guest.clock.error() < 8, null, 20000);
     await key(host, 'play').click();
@@ -160,53 +162,35 @@ export async function speakerRun(name, type, launch, h) {
     const check_ = await host.evaluate(() => ({ mics: window.mics.map((t) => t.readyState), found: window.part.speakers.found, words: window.part.parts.heard.textContent }));
     say('the check opens the microphone by its press alone, closes it, and says that nothing was heard rather than guess', before === 0 && check_.mics.length === 1 && check_.mics[0] === 'ended' && check_.found[0].late === null && /did not hear/.test(check_.words) && (await guest.evaluate(() => window.part.speaker.add)) === null, check_);
 
-    // --- the delay tool, on the guest's own page, in Settings ---
+    // --- the delay tool, on the guest's own page, where its loudness is ---
     const delays = () => guest.evaluate(() => ({ row: window.patchdeck.row.outputOffsetMs, kept: localStorage.getItem('web-audio-kit.outputOffsetMs'), how: JSON.parse(localStorage.getItem('patchdeck.offsetHow') ?? '{}').how ?? '' }));
-    await guest.locator('#settings > summary').click();
-    await guest.locator('#delay [name="open"]').click();
-    const box = guest.locator('#delay dialog');
-    await until(guest, () => /late/.test(document.querySelector('#delay [name="figures"]').textContent), null, 10000);
+    await guest.evaluate(() => { document.getElementById('part').hidden = true; const d = document.querySelector('#sheet-volume pd-delay').closest('dialog'); d.dispatchEvent(new CustomEvent('pd-opens')); d.showModal(); });
+    await guest.locator('#sheet-volume pd-delay [name="open"]').click();
+    const box = guest.locator('#sheet-volume pd-delay dialog');
+    await until(guest, () => /late/.test(document.querySelector('#sheet-volume pd-delay [name="figures"]').textContent), null, 10000);
     for (const by of [10, 10, -1]) await box.locator(`[data-by="${by}"]`).click();
     const set = await delays();
     say('the delay tool: its steps hold at once for the whole page and are kept', set.row === 19 && set.kept === '19' && set.how === 'hand', set);
     await box.locator('[name="none"]').click();
     await box.locator('[name="click"]').click();
-    await until(guest, () => !document.querySelector('#delay [name="tap"]').disabled, null, 5000);
+    await until(guest, () => !document.querySelector('#sheet-volume pd-delay [name="tap"]').disabled, null, 5000);
     // a person that taps once a second, a little unevenly
     await guest.evaluate(async () => {
-      const tap = document.querySelector('#delay [name="tap"]');
+      const tap = document.querySelector('#sheet-volume pd-delay [name="tap"]');
       const from = performance.now() + 1500;
       for (let i = 0; i < 20 && !tap.disabled; i += 1) {
         await new Promise((go) => setTimeout(go, from + i * 1000 + (i % 3) * 12 - performance.now()));
         tap.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
       }
     });
-    const tapped = await guest.evaluate(() => ({ said: document.querySelector('#delay [name="said"]').textContent, use: document.querySelector('#delay [name="use"]').textContent, shown: !document.querySelector('#delay [name="result"]').hidden }));
+    const tapped = await guest.evaluate(() => ({ said: document.querySelector('#sheet-volume pd-delay [name="said"]').textContent, use: document.querySelector('#sheet-volume pd-delay [name="use"]').textContent, shown: !document.querySelector('#sheet-volume pd-delay [name="result"]').hidden }));
     await shot(box, `${name}-speaker-delay`);
     await box.locator('[name="use"]').click();
     const used = await delays();
     say('taps along with the click give an offset, with their spread said', tapped.shown && /half of them lay within/.test(tapped.said) && used.how === 'tap' && used.row !== 0 && Math.abs(used.row) < 1000, { ...tapped, ...used });
     await box.locator('[name="none"]').click();
     await guest.keyboard.press('Escape');
-    say('Escape closes the tool alone, and the focus is back on its key', await guest.evaluate(() => !document.querySelector('#delay dialog').open && document.querySelector('#settings').open && !!document.activeElement?.closest('#delay [name="open"]')));
-    await guest.locator('#settings > summary').click();
-
-    for (const [w, tall] of [[320, 700], [390, 844], [1280, 800]]) {
-      const out = [];
-      for (const page of [host, guest]) {
-        await page.setViewportSize({ width: w, height: tall });
-        await sleep(300);
-        out.push(await page.evaluate(() => {
-          const el = document.scrollingElement;
-          const least = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dj-target')) || 44;
-          const box = document.querySelector('#part').getBoundingClientRect();
-          return { over: el.scrollWidth - el.clientWidth, small: [...document.querySelectorAll('#part :is(button, select)')].filter((b) => b.getClientRects().length && b.getBoundingClientRect().height < least - 0.5).map((b) => b.getAttribute('name')), past: [...document.querySelectorAll('#part *')].filter((e) => e.getClientRects().length && e.getBoundingClientRect().right > box.right + 1).map((e) => e.localName) };
-        }));
-        await shot(page.locator('#part'), `${name}-speaker-${page === host ? 'host' : 'guest'}-${w}`);
-      }
-      say(`both parts at ${w} px: nothing past the edge, no small target`, out.every((o) => o.over <= 0 && !o.small.length && !o.past.length), out);
-    }
-
+    say('Escape closes the tool alone, and the focus is back on its key', await guest.evaluate(() => !document.querySelector('#sheet-volume pd-delay dialog').open && document.querySelector('#sheet-volume pd-delay').closest('dialog').open && !!document.activeElement?.closest('pd-delay [name="open"]')));
     await host.evaluate(() => { window.part.unmount(); window.host.end(); });
     await until(guest, () => window.guest.state === 'ended', null, 10000);
     const gone = await guest.evaluate(() => ({ on: window.part.speaker.on, voice: window.part.speaker.voice, have: window.part.speaker.have }));

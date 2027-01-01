@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The page's one event (DJ build plan, section 10, M12): it belongs to the page, never to the Event module's element, so another
-// level, another desk or the module switched off or removed drops no guest. The ground of events (src/link/) and the host's
-// screen (screen.js) are fetched when it is started (by Start event, or by the visitor mode: visitor-mode.js), and no server is asked
-// before that.
+// Playing together, as the page has it: one event, which belongs to the page and not to its desk, so another desk drops no guest. The
+// ground of events (src/link/) is fetched when it is started (by Play together: together.js, or by the visitor mode:
+// visitor-mode.js), and no server is asked before that.
 //   start({ event, name, relays })   begins it; relays false: guests join by QR codes alone, and no server at all is asked
 //   end()             ends it and tells the guests; leaving the page does the same (with guests linked, the browser asks first)
 //   on, state, why    whether one runs; "off", "starting", "on"; why it did not start, or that it has ended
@@ -15,8 +14,8 @@
 //   rests             what the last load of a desk took from its guests for now, in words. A module a guest holds that is not on
 //                     the new desk rests: nothing it sent is done, the time it was given runs on, and it is the guest's again
 //                     once the module is back on the desk
-//   spots             where the screen stands: in the module while it is on the desk and on, else in the header's panel (place)
-// Event: "change". What is said aloud: who waits, a time that is over, who left; never a request, a vote or a delay.
+//   picks             what guests may pick for themselves (picks.js); null in the visitor mode, which hands the parts out
+// Events: "change", and the host's own ("played", "picked", "named", "request": link/host.js). Who comes, goes or asks is said by the page (together.js); here only a time that is over.
 
 import { peerConnection } from "../device.js";
 import { moduleWords } from "../names.js";
@@ -25,8 +24,10 @@ import { whyOf } from "../why.js";
 
 /** @typedef {ReturnType<import("../link/host.js").Host["guests"]["slice"]>[number]} GuestInfo A guest as the host lists it. */
 
-/** What an event is made of, each fetched once one is started. */
-const LOAD = Object.freeze({ link: () => import("../link/index.js"), screen: () => import("./screen.js") });
+/** What an event is made of, fetched once one is started. */
+const LOAD = Object.freeze({ link: () => import("../link/index.js") });
+/** The host's events that the page hears too. */
+const PASSED = Object.freeze(["played", "picked", "named", "request"]);
 
 export class PageEvent extends EventTarget {
   /** @type {"off" | "starting" | "on"} */
@@ -37,10 +38,8 @@ export class PageEvent extends EventTarget {
   /** Whether the relays are asked: false for an event by QR codes alone. */
   relays = true;
   rests = "";
-  /** @type {any} the host's screen (screen.js), one for as long as the event runs */
-  screen = null;
-  /** @type {{ module: Element | null, panel: Element | null }} */
-  spots = { module: null, panel: null };
+  /** What guests may pick (picks.js). @type {import("../link/host.js").Host["picks"]} */
+  picks = null;
   /** Other options of the Host than the app's (its relays and links), for the tests and a lesson. @type {Record<string, any>} */
   over = {};
   /** No server is ever asked, whichever key starts it, and the page may go at once: a lesson's practice desk, whose one guest is made in its own page (src/lessons/stand-in.js). */
@@ -48,14 +47,14 @@ export class PageEvent extends EventTarget {
   /** @type {Map<string, GuestInfo>} the guests as they stood at the last change */
   #was = new Map();
   /** @type {Set<string>} guests this host sent away: their going is no news */
-  #sent = new Set();
+  sent = new Set();
   /** @type {Set<string>} takes given to the guests */
   #given = new Set();
   /** @type {Set<string>} modules guests hold that are not on the desk */
   #resting = new Set();
 
   /**
-   * @param {{ rig: import("../rig.js").Rig, row: import("../device.js").Settings, caps: Record<string, any>, base: string, say?: (text: string) => void, load?: { link: () => Promise<any>, screen: () => Promise<any> }, page?: any }} o
+   * @param {{ rig: import("../rig.js").Rig, row: import("../device.js").Settings, caps: Record<string, any>, base: string, say?: (text: string) => void, load?: { link: () => Promise<any> }, page?: any }} o
    *   `base`: the app's address, for the invite; `say`: the page's one live region; `load`, `page`: other ones than the app's, for the tests.
    */
   constructor({ rig, row, caps, base, say = () => {}, load = LOAD, page = globalThis }) {
@@ -65,7 +64,6 @@ export class PageEvent extends EventTarget {
     this.rig = rig;
     rig.addEventListener("change", (e) => {
       if (/** @type {CustomEvent} */ (e).detail.what === "load") this.#loaded();
-      this.place();
     });
   }
 
@@ -83,23 +81,22 @@ export class PageEvent extends EventTarget {
     this.#tell();
   }
 
-  /** Begins the event. @param {{ event: string, name: string, relays?: boolean }} o */
-  async start({ event, name, relays = true }) {
+  /** Begins the event; `picks` false: the page hands the parts out itself. @param {{ event: string, name: string, relays?: boolean, picks?: boolean }} o */
+  async start({ event, name, relays = true, picks = true }) {
     if (this.state !== "off") return;
     const { rig, row, caps, base } = /** @type {any} */ (this);
     if (!caps.peers) return this.#to("off", t("link.why.noway"));
     this.#to("starting");
     if (this.alone) relays = false;
     try {
-      const [{ Host }, { PdHost }] = await Promise.all([/** @type {any} */ (this).load.link(), /** @type {any} */ (this).load.screen()]);
+      const { Host } = await /** @type {any} */ (this).load.link();
       const host = new Host({ rig, row, base, event, name, packs: caps.compress, ...(!relays && { connect: () => peerConnection([]) }), ...this.over });
       Object.assign(this, { host, relays });
-      for (const kept of [this.#was, this.#sent, this.#given, this.#resting]) kept.clear();
+      for (const kept of [this.#was, this.sent, this.#given, this.#resting]) kept.clear();
+      host.picks = picks ? this.picks : null;
       host.addEventListener("change", () => this.#changed());
+      for (const type of PASSED) host.addEventListener(type, (/** @type {any} */ e) => this.dispatchEvent(new CustomEvent(type, { detail: e.detail })));
       await host.start({ relays });
-      this.screen = new PdHost();
-      this.screen.mount(this);
-      this.place();
       this.#watch(true);
       this.#to("on");
     } catch (err) {
@@ -122,9 +119,6 @@ export class PageEvent extends EventTarget {
     this.host = null; // first: of the guests that end with it nobody is said to have left
     host?.end();
     this.rests = "";
-    this.screen?.unmount();
-    this.screen?.remove();
-    this.screen = null;
   }
 
   /** The page goes: the guests are told as it does, and while any is linked the browser asks the person first. @param {Event} e */
@@ -165,15 +159,6 @@ export class PageEvent extends EventTarget {
     this.rests = whose.length ? t("event.rests", { modules: list(whose) }) : "";
   }
 
-  /** Puts the screen where it belongs now, and says so where it moved. */
-  place() {
-    const { screen, spots } = this;
-    const to = this.rig.get("event")?.on && spots.module?.isConnected ? spots.module : spots.panel;
-    if (!screen || !to || screen.parentElement === to) return;
-    to.append(screen);
-    this.#tell();
-  }
-
   /** The guests changed: what is worth saying is said, once. */
   #changed() {
     const { host } = this;
@@ -183,11 +168,9 @@ export class PageEvent extends EventTarget {
     const say = /** @type {(text: string) => void} */ (/** @type {any} */ (this).say);
     for (const g of guests) {
       const was = this.#was.get(g.id);
-      if (g.state === "waiting" && was?.state !== "waiting") say(t("event.waits", { name: g.name }));
       const over = (was?.modules ?? []).filter((m) => m.until !== null && now >= m.until && !g.modules.some((x) => x.id === m.id));
       if (over.length) say(t("event.time.over", { name: g.name, modules: list(over.map((m) => moduleWords(m.id))) }));
     }
-    for (const [id, was] of this.#was) if (was.state !== "waiting" && !this.#sent.has(id) && !guests.some((g) => g.id === id)) say(t("event.left", { name: was.name }));
     this.#was = new Map(guests.map((g) => [g.id, g]));
     this.#tell();
   }
@@ -205,7 +188,7 @@ export class PageEvent extends EventTarget {
   remove(id) {
     const g = this.host?.guests.find((/** @type {GuestInfo} */ x) => x.id === id);
     if (!g) return;
-    this.#sent.add(id);
+    this.sent.add(id);
     this.host?.remove(id);
     /** @type {any} */ (this).say(t(g.state === "waiting" ? "event.turned" : "event.removed", { name: g.name }));
   }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The recorder of level 7 (DESIGN.md section 8): it works the page's Recorder (recorder.js) and shows it.
+// The recorder: it works the page's Recorder (recorder.js) and shows it.
 //   <dj-recorder module="recorder">  Record (a key with a lamp), Marker, the time and the size with the room left,
 //                                    the strip of what was recorded (one column a second of the master's three
 //                                    bands, newest on the right, the markers as ink lines), Format (Exact, 16-bit,
@@ -16,10 +16,10 @@
 import { DjModule, announce, say, slot, surface, tone } from "@chethandvg/design-system";
 import { RECORD_FORMATS, copyText } from "../device.js";
 import { FORMAT_WORDS, STOP_WORDS } from "../recorder.js";
+import { moreKey, moreOf, sheetOf } from "../sheet.js";
 import { att, esc, html, joined, says, t, words } from "../text.js";
 import { sayBytes, sizeWords } from "../units.js";
 import { whyOf } from "../why.js";
-import "./recorder.css";
 
 /** Width of one second of the strip, in CSS px. */
 const COLUMN = 4;
@@ -73,19 +73,13 @@ if (!customElements.get("pd-strip")) customElements.define("pd-strip", PdStrip);
 
 class DjRecorder extends DjModule {
   static label = t("recorder.name");
-  static caption = t("recorder.caption");
-  static ports = "in:top";
+  static ports = "";
 
   build() {
-    return `<div class="rc">
-      <div class="rc-run"><dj-button name="record" ${att("label", "recorder.record")} ${att("aria", "recorder.record.how")} size="l" toggle lamp></dj-button><dj-button name="marker" ${att("label", "recorder.marker")} ${att("aria", "recorder.marker.how")} size="l"></dj-button><dj-readout name="time" ${att("label", "recorder.time")} big></dj-readout></div>
-      <p class="rc-size" name="size"></p>
-      <pd-strip name="strip"></pd-strip>${this.caption}
-      <dj-choice name="format" ${att("label", "recorder.format")} options="${esc(RECORD_FORMATS.map((f) => `${f}:${NAMES[/** @type {keyof typeof NAMES} */ (f)]}`).join("|"))}"></dj-choice>
-      <p class="rc-say" name="say" aria-live="off"></p>
-      <h3 class="rc-head" tabindex="-1">${html("recorder.takes")}</h3>
-      <ul class="rc-takes" name="takes"></ul>
-    </div>`;
+    const more = `<dj-choice name="format" ${att("label", "recorder.format")} options="${esc(RECORD_FORMATS.map((f) => `${f}:${NAMES[/** @type {keyof typeof NAMES} */ (f)]}`).join("|"))}"></dj-choice><p class="pd-say" name="size"></p>`;
+    return `<div class="pf rc"><div class="rc-main"><dj-button class="pd-big" name="record" ${att("label", "recorder.record")} ${att("aria", "recorder.record.how")} toggle lamp></dj-button><dj-readout name="time" ${att("label", "recorder.time")} big></dj-readout><p class="pd-say" name="say" aria-live="off"></p></div><pd-strip name="strip"></pd-strip>
+      <div class="pf-foot"><dj-button name="marker" ${att("label", "recorder.marker")} ${att("aria", "recorder.marker.how")}></dj-button><button type="button" class="pd-cap" data-opens="taken"><span>${html("recorder.takes")}</span></button>${moreKey(this.label)}</div></div>
+      ${sheetOf("taken", t("recorder.takes"), `<div class="pd-roll pd-list"><ul class="rc-takes" name="takes"></ul></div>`)}${moreOf(this.label, more)}`;
   }
 
   /** The page's recorder (main.js gives the rig one). */
@@ -101,7 +95,7 @@ class DjRecorder extends DjModule {
     p.takes.addEventListener("click", (/** @type {MouseEvent} */ e) => this.#take(/** @type {HTMLElement} */ (e.target).closest("button")));
     this.#listen(r);
     this.#list();
-    return [[p.record, p.marker], [p.time, p.size], p.strip, [p.format, p.takes.parentElement]];
+    return [[p.record, p.time], [p.marker, p.size], p.strip, [p.format, p.takes]];
   }
 
   unwire() {
@@ -182,7 +176,7 @@ class DjRecorder extends DjModule {
         await r.remove(take);
         // the hand goes on from where it was: the next take's Delete key (the one before, at the end), else the heading
         const keys = /** @type {HTMLElement[]} */ ([...this.querySelectorAll('button[data-act="delete"]')]);
-        (keys[Math.min(at, keys.length - 1)] ?? /** @type {HTMLElement | null} */ (this.querySelector(".rc-head")))?.focus();
+        (keys[Math.min(at, keys.length - 1)] ?? /** @type {HTMLElement | null} */ (this.querySelector("dialog[name=\"taken\"] h2")))?.focus();
       }
     } catch (err) {
       if (/** @type {any} */ (err)?.name !== "AbortError") this.#tell(t("recorder.notdone", { why: whyOf(err) }));

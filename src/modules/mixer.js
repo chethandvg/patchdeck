@@ -1,25 +1,23 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The crossfader and the master (DESIGN.md section 8), the two mixer modules of levels 1 and 2.
-// Each shows its kind from rig.js and sets its controls; the sound is the engine's (sound.js).
-//   <dj-crossfader module="cross">  A to B, a flat fader; Curve: smooth or sharp
-//   <dj-master module="master">     Level (a gain control in decibels, knob or slider as the person
-//                                   chose), the left and right meters of what everyone hears with their
-//                                   peak marks, the Limiter switch whose lamp is full while the limiter
-//                                   holds the sound down, and for a second after; a line that says the highest
-//                                   level where one is locked (level-limit.js); from level 5
-//                                   (spec.phones) the headphones: the Cue to Master blend, the Phones
-//                                   level and where the headphones are heard (the route, each in words,
-//                                   from the device module), with a word on Bluetooth's delay and the
+// The slider between the songs and the master, each from its kind in rig.js; the sound is the engine's (sound.js).
+//   <dj-crossfader module="cross">  from song A to song B, a flat fader that fills its place; under it two keys: Blend for me
+//                                   (blend.js) and Echo, which works the desk's first effects unit for as long as it is down
+//   <dj-master module="master">     in the sheet of the volume (frame.js): the Volume (a gain control in decibels), the left and
+//                                   right meters of what everyone hears with their peak marks, the Limiter whose lamp is full while
+//                                   it holds the sound down, and for a second after; a line that says the highest level where one
+//                                   is locked (level-limit.js); how the slider blends (the crossfader's curve); the headphones
+//                                   (spec.phones): the blend of what is listened to first with the mix, their level and where they
+//                                   are heard (each in words, from the device module), with a word on Bluetooth's delay and the
 //                                   delay tool (delay.js)
 
 import { BAND_NAMES, DjModule, announce, clamp, follow, gainOf, levelOf, say } from "@chethandvg/design-system";
 import { BLUETOOTH_WORDS, NO_SECOND_OUTPUT, ROUTE_WORDS, askOutputs, audioOutputs } from "../device.js";
-import { att, choices, esc, joined, t } from "../text.js";
+import { sayLine } from "../line.js";
+import { att, choices, esc, html, joined, t } from "../text.js";
 import "../delay.js";
 import "../limit-panel.css";
-import "./mixer.css";
 
 /** Seconds the Limiter's lamp stays full after the limiter last held the sound down; then it goes out slowly. */
 const LIMIT_HOLD = 1;
@@ -45,37 +43,52 @@ export const sayBlend = (v) => sayBetween(v, t("master.blend.cue"), t("master.na
 
 class DjCrossfader extends DjModule {
   static label = t("cross.name");
-  static caption = t("cross.caption");
-  static ports = "in.left:left in.right:right out:bottom";
-
-  /** A cable from deck A's side plugs in on the left, from B's side on the right. */
-  inputPort(input) {
-    return this.state?.spec.left?.includes(input) ? "in.left" : "in.right";
-  }
+  static ports = "";
 
   build() {
-    return `<div class="xf"><div class="xf-run"><span class="xf-end" aria-hidden="true">A</span><dj-fader name="value" ${att("label", "cross.value")} flat step="0.01" fine="0.002" big="0.1" default="0.5" detent></dj-fader><span class="xf-end" aria-hidden="true">B</span></div>${this.caption}
-      <dj-choice name="curve" ${att("label", "cross.curve")} ${choices([["smooth", "cross.curve.smooth"], ["sharp", "cross.curve.sharp"]])}></dj-choice></div>`;
+    return `<div class="xf"><div class="xf-run"><p class="xf-ends" aria-hidden="true"><b>A</b><span>${html("cross.slide")}</span><b>B</b></p><dj-fader name="value" ${att("label", "cross.value")} flat step="0.01" fine="0.002" big="0.1" default="0.5"></dj-fader></div>
+      <div class="xf-quick"><dj-button name="blend" ${att("label", "blend.name")} ${att("aria", "blend.how")} lamp></dj-button><dj-button name="echo" ${att("label", "fx.echo")} ${att("aria", "cross.echo.how")} toggle lamp></dj-button></div></div>`;
   }
 
   wire(p) {
     this.bind(p.value, "value", sayCross);
-    this.bind(p.curve, "curve");
-    return { fader: p.value, curve: p.curve };
+    return { fader: p.value, quick: [p.blend, p.echo] };
+  }
+
+  /** The desk's first effects unit, which the key Echo works. */
+  get #unit() {
+    return this.rig?.get("fx:1");
+  }
+
+  press(name, key) {
+    const unit = this.#unit;
+    if (name === "blend") /** @type {any} */ (this.rig).blend?.press();
+    if (name !== "echo" || !unit) return;
+    if (key.pressed && unit.controls.effect !== "echo") this.rig.set(unit.id, "effect", "echo");
+    this.rig.set(unit.id, "engaged", key.pressed);
+    announce(t(key.pressed ? "cross.echo.on" : "cross.echo.off"));
+  }
+
+  draw() {
+    const { parts: p } = this;
+    const unit = this.#unit;
+    const on = !!unit?.on && !!unit.controls.engaged && unit.controls.effect === "echo";
+    if (p.echo.pressed !== on) p.echo.pressed = on;
+    p.echo.hidden = !unit;
+    p.blend.lamp(/** @type {any} */ (this.rig).blend?.running ? 1 : 0);
   }
 }
 
 class DjMaster extends DjModule {
   static label = t("master.name");
-  static caption = t("master.caption");
-  static ports = "in:top";
+  static ports = "";
   /** @type {string} what the late note says now */
   #late = "";
   #lateAt = -1;
   /** The highest level as its line says it now (rig.js, most). */
   #most = 1;
 
-  /** The headphone section comes and goes with the level (spec.phones); the routes this device offers build it too. */
+  /** The headphone section comes and goes with the desk (spec.phones); the routes this device offers build it too. */
   get key() {
     return this.state?.spec.phones ? `phones|${this.rig?.routes?.join() ?? ""}` : "";
   }
@@ -92,14 +105,16 @@ class DjMaster extends DjModule {
       <div class="ms-sink" name="sinkRow" hidden><dj-choice name="sink" ${att("label", "master.sink")}></dj-choice><dj-button name="find" ${att("label", "master.find")} ${att("aria", "master.find.how")}></dj-button></div></div>`
       : "";
     return `<div class="ms"><dj-knob name="level" ${att("label", "master.level")} scale="gain" bands="all" detent></dj-knob>
-      <dj-meter name="meter" sides ${att("label", "master.meters")}></dj-meter>${this.caption}
+      <dj-meter name="meter" sides ${att("label", "master.meters")}></dj-meter>
       <p class="ms-most" name="most" hidden></p>
-      <dj-button name="limit" ${att("label", "master.limiter")} toggle lamp></dj-button>${phones}</div>`;
+      <dj-button name="limit" ${att("label", "master.limiter")} toggle lamp></dj-button>
+      <dj-choice name="curve" ${att("label", "cross.curve")} ${choices([["smooth", "cross.curve.smooth"], ["sharp", "cross.curve.sharp"]])}></dj-choice>${phones}</div>`;
   }
 
   wire(p) {
     this.bind(p.level, "level", say.gain);
     this.bind(p.limit, "limit");
+    p.curve.addEventListener("input", () => this.rig.set("cross", "curve", p.curve.value));
     this.#most = 1;
     if (!p.route) return { level: p.level, meter: p.meter, limit: p.limit };
     this.bind(p.cueMix, "cueMix", sayBlend);
@@ -136,11 +151,14 @@ class DjMaster extends DjModule {
     p.sink.options = list.map((o, i) => [o.id, o.name || t("master.sink.named", { number: i + 1 })]);
     p.sink.value = this.state.controls.sink ?? "";
     p.sink.hidden = !list.length;
-    if (ask) announce(list.length ? t("master.find.found", { n: list.length }) : t("master.find.none"));
+    if (ask) (list.length ? announce : sayLine)(list.length ? t("master.find.found", { n: list.length }) : t("master.find.none"));
   }
 
   draw(dt) {
     const { state, parts: p } = this;
+    const curve = this.rig.get("cross")?.controls.curve;
+    p.curve.hidden = !curve;
+    if (curve && p.curve.value !== curve) p.curve.value = curve;
     const { most = 1 } = state;
     if (most !== this.#most) {
       this.#most = most;

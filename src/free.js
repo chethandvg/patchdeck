@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The free desk (DESIGN.md section 9: edit mode, more than one of a kind, four decks): the rules for
-// adding, removing and moving modules on a desk of one's own, as functions of a setup (setups.js's
-// form), so they run in Node. Every edit gives a new setup, and the page loads it through Rig.load: the
+// A desk of one's own: the rules for adding, removing and moving its modules (more than one of a kind, up to
+// four decks), as functions of a setup (desks.js's form), so they run in Node. Every edit gives a new setup, and the page loads it through Rig.load: the
 // one path that is tested for no click (sound.js), the silenced-deck pause and a deck's respec.
-//   KINDS          what a free desk takes, per kind: its element, its group on the desk, the settings
+//   KINDS          what a desk takes, per kind: its element, its group on the desk, the settings
 //                  table's limit that holds it, whether it is numbered ("Effects 2") or one to a desk, for a
 //                  player and a source with a letter the words of its key in the empty socket (a key of the text table), and
 //                  whether it only listens to the sound it takes (the looper records the players, the recorder
@@ -33,13 +32,13 @@
 //                    a player (pads, drum machine, synth, instrument) feeds what takes the other players' sound, else the
 //                    master, and the looper records it too;
 //                    the looper records the players and feeds what takes their sound, else the master;
-//                    the recorder and the visuals take the master; the controller and the event take no sound; the Space module comes with
+//                    the recorder and the visuals take the master; the controller takes no sound; the Space module comes with
 //                    none, and the person picks the sounds it places (placeSound);
 //                    the list is then put in the order of the sound (rig.js, arrange)
 //   removeModule   (rig.js) the flow closes around a module that leaves; a deck or an outside input takes its strip
 //   moveModule     a grip's move: past a neighbour of its group it neither feeds nor takes from; the sound
 //                  never changes (decks and strips stand by their letter, so they do not move)
-//   freeOf         the free desk made from a level's desk: decks of the full form, the headphones on
+//   retouch        something of a module's spec changed (tucked: on the desk, with no place in the row of parts)
 //   toSaved, fromSaved   a desk as a file (SETUP_SCHEMA; only what differs from a new module of its kind), and back, every
 //                  left-out control at its default; what this app or device cannot run left out with why, every problem in words
 
@@ -51,13 +50,12 @@ import { PRESETS } from "./picture.js";
 import { HEADS, LINES, STILL, STRIP_KINDS, arrange, controlsOf, inputsOf, kindOf, numberOf, removeModule, rewire } from "./rig.js";
 import { check, same } from "./schema.js";
 import { CHORDS, SCALES } from "./scales.js";
-import { FREE, LEVELS, setupOf } from "./setups.js";
 import { blocksAtPeak, blocksNeeded } from "./sound.js";
 import { joined, t } from "./text.js";
 
 /**
  * @typedef {import("./rig.js").Spec} Spec
- * @typedef {{ level?: number, name?: string, skill?: string, modules: Spec[] }} Setup
+ * @typedef {{ name?: string, modules: Spec[] }} Setup
  * @typedef {{ tag: string, group: "deck" | "strip" | "mix" | "play" | "watch", limit?: string, numbered?: boolean, one?: boolean, needs?: "tabSound", add?: import("./text.js").TextKey }} Kind
  *   `needs`: what the browser must be able to do for it (device.js, capabilities).
  * @typedef {{ type: string, id: string, deck?: string, head?: string, n: number, ok: boolean, why: { limit: string, held: number } | null }} Item
@@ -86,7 +84,6 @@ export const KINDS = Object.freeze({
   mic: { tag: "dj-mic", group: "mix", limit: "talkovers", numbered: true },
   line: { tag: "dj-line", group: "deck", limit: "inputs", add: "edit.add.line" },
   space: { tag: "dj-space", group: "watch", limit: "spaces", one: true }, // its limit holds the sounds it places
-  event: { tag: "dj-event", group: "watch", one: true },
   tab: { tag: "dj-tab", group: "deck", limit: "inputs", needs: "tabSound", add: "edit.add.tab" },
 });
 
@@ -239,7 +236,7 @@ export function addModule(setup, type, { deck } = {}) {
   } else if (KINDS[type]?.group === "play") {
     const id = idOf(type, { n: freeNumber(list, type) });
     const players = list.filter(isPlayer).map((m) => m.id);
-    // the players' sound goes where the other players' goes (level 7: the second effects unit), else to the master
+    // the players' sound goes where the other players' goes (the second effects unit), else to the master
     list = feed(list, readerOf(list, players[0]) ?? out, id);
     if (listens(type)) specs = [{ id, type, in: players }];
     else {
@@ -312,27 +309,7 @@ export function overLimit(need, limits, first) {
 }
 
 /**
- * The levels of `levels` (setups.js) this device holds, counted as the Add list counts (overLimit, decks first), and the
- * words for those it does not ("Level 7 needs 4 decks, and this device holds 2 at most."): the level choice offers only
- * the first, and the page says the second.
- * @param {Setup[]} levels @param {Record<string, number>} limits
- * @returns {{ held: number[], words: string }}
- */
-export function levelsHeld(levels, limits) {
-  const held = [];
-  const left = [];
-  for (const setup of levels) {
-    const over = overLimit(blocksNeeded(setup), limits, "decks");
-    const level = /** @type {number} */ (setup.level);
-    const words = over && limitWords(over);
-    if (!over) held.push(level);
-    else left.push(words ? t("level.needs", { level, ...words }) : t("level.needs.engine", { level }));
-  }
-  return { held, words: joined(left, "kit.sentences.stopped") };
-}
-
-/**
- * What the Add list offers on `setup`: each kind a free desk takes, a part of a strip once for each deck that lacks it,
+ * What the Add list offers on `setup`: each kind a desk takes, a part of a strip once for each deck that lacks it,
  * with whether this device holds the change it would make (overOf). A kind the desk has one of (the crossfader, the
  * master) is left out while the desk has it. `why` names the settings table's limit that turns an item away and how
  * many it holds: the page says it in words, before the engine would refuse. An outside input takes a deck's letter: with
@@ -411,13 +388,6 @@ export function removable(setup, id, limits) {
   const why = overOf(setup, next, limits);
   return { ok: !why, why };
 }
-
-/**
- * What the page says when the sound engine could not follow a change of the desk (it had no room for it): at Free a
- * module can be removed; a level has no Remove keys (edit mode is the free desk's), so there it is the level again.
- * @param {boolean} free The desk in use is the free desk.
- */
-export const unfollowedWords = (free) => t(free ? "app.unfollowed.free" : "app.unfollowed.level");
 
 /**
  * What a Remove key says when its module stays (removable): "Effects stays: the sound engine on this device has no room
@@ -516,27 +486,8 @@ export function problemsOf({ modules }) {
   return out;
 }
 
-/**
- * The free desk made from a level's desk: the same modules, the decks in their full form (a free desk's decks have
- * every key), the headphones on for the channels and the master, and the made-up tracks of the demo left out; the
- * players in the order the desk shows them, the drum machines first (each runs across the desk, the others side by
- * side under it). A module of a kind the free desk does not take leaves, its flow closed around it (removeModule).
- * @param {Setup} setup
- * @returns {Setup}
- */
-export function freeOf(setup) {
-  const players = setup.modules.filter((m) => KINDS[m.type]?.group === "play");
-  const shown = [...players.filter((m) => m.type === "drums"), ...players.filter((m) => m.type !== "drums")];
-  /** @type {Setup} */
-  let free = {
-    ...FREE,
-    modules: setup.modules
-      .map((m) => (KINDS[m.type]?.group === "play" ? shown[players.indexOf(m)] : m))
-      .map(({ id, type, deck, in: from, left, right, on, controls }) => ({ id, type, ...(deck && { deck }), ...(from !== undefined && { in: from }), ...(left && { left, right }), ...((type === "channel" || type === "master") && { phones: true }), ...(on !== undefined && { on }), ...(controls && { controls }) })),
-  };
-  for (const m of setup.modules) if (!Object.hasOwn(KINDS, m.type)) free = removeModule(free, m.id) ?? free;
-  return { ...free, modules: /** @type {Spec[]} */ (arrange(free.modules)) };
-}
+/** The setup with something of one module's spec changed (its place in the row of parts: `tucked`). @param {any} setup @param {string} id @param {Record<string, any>} change */
+export const retouch = (setup, id, change) => ({ ...setup, modules: setup.modules.map((/** @type {any} */ m) => (m.id === id ? Object.fromEntries(Object.entries({ ...m, ...change }).filter(([, v]) => v !== undefined)) : m)) });
 
 /** The file form of a setup, and the one version of it this app writes and reads (docs/file-formats.md, "The three files"). */
 export const FORMAT = "patchdeck.setup";
@@ -546,9 +497,6 @@ export const CONTROL_VALUE = Object.freeze({ type: ["number", "boolean", "string
 /** A module's id, in a schema. */
 export const MODULE_ID = Object.freeze({ type: "string", maxLength: 24, pattern: "^[a-z]+(:[A-Z0-9]+)?$" });
 const LIST = { type: "array", maxItems: 16, items: { type: "string", pattern: "^[a-z]+(:[A-Z0-9]+)?$" } };
-/** The highest level of setups.js: a saved level's desk names its level. */
-const TOP_LEVEL = Math.max(...LEVELS.map((s) => /** @type {number} */ (s.level)));
-
 /**
  * The JSON Schema of a saved setup (draft 2020-12): written to schema/setup.schema.json by scripts/schema.mjs. What
  * it cannot say (one master, ids once, inputs that are on the desk, the order of the sound, what a device holds)
@@ -559,7 +507,7 @@ export const SETUP_SCHEMA = Object.freeze({
   $id: "https://github.com/chethandvg/patchdeck/schema/setup.schema.json",
   title: "A Patchdeck setup",
   description:
-    "A desk: its modules in the order the sound flows, what each takes its sound from, whether it is on (only false is written), and each control whose value differs from its kind's default (a control left out has that default). Where each module stands follows from its kind, so a setup holds no layout. A level's desk names its level. Version 1 is the form Patchdeck 1.0 keeps: a later version reads every version-1 file as this one does, keeps the meaning of every field and each kind's default for anything left out, adds fields only as optional ones under a new version number, and still reads a kind or a control under the name it has here.",
+    "A desk: its modules in the order the sound flows, what each takes its sound from, whether it is on (only false is written), and each control whose value differs from its kind's default (a control left out has that default). Where each module stands follows from its kind, so a setup holds no layout. A module that is on the desk and has no place in the row of parts says so (tucked). Version 1 is the form Patchdeck 1.0 keeps: a later version reads every version-1 file as this one does, keeps the meaning of every field and each kind's default for anything left out, adds fields only as optional ones under a new version number, and still reads a kind or a control under the name it has here.",
   type: "object",
   required: ["format", "version", "name", "modules"],
   additionalProperties: false,
@@ -567,7 +515,6 @@ export const SETUP_SCHEMA = Object.freeze({
     format: { const: FORMAT },
     version: { const: VERSION },
     name: { type: "string", minLength: 1, maxLength: 80 },
-    level: { type: "integer", minimum: 1, maximum: TOP_LEVEL },
     modules: {
       type: "array",
       minItems: 1,
@@ -580,7 +527,7 @@ export const SETUP_SCHEMA = Object.freeze({
           id: MODULE_ID,
           type: { type: "string", maxLength: 24, pattern: "^[a-z]+$" },
           deck: { enum: LETTERS },
-          form: { enum: [1, 4, 5] },
+          tucked: { type: "boolean" },
           in: LIST,
           left: LIST,
           right: LIST,
@@ -606,27 +553,26 @@ const STEPS = 1e5;
 const written = (v) => (typeof v === "number" ? Math.round(v * STEPS) / STEPS : Array.isArray(v) ? v.map(written) : structuredClone(v));
 
 /**
- * A rig's desk as a file: { format, version, name, level?, modules: [{ id, type, deck?, form?, in?, left?, right?, phones?,
+ * A rig's desk as a file: { format, version, name, modules: [{ id, type, deck?, tucked?, in?, left?, right?, phones?,
  * on?, controls? }] }. Only what differs from a new module of its kind is written: `on` only when it is off, and only the
  * controls whose value is not the kind's default (so a file stays small, and a link and a QR code hold more), a share to
  * five digits (written). The master's
  * headphone route and output, and what the desk is heard on (the Space's choice), stay with the device (the page keeps them), not the desk; a live input's device and whether it is
- * open are no control at all, so a desk that is loaded never opens one. `level`: the level whose desk it is.
+ * open are no control at all, so a desk that is loaded never opens one.
  * @param {import("./rig.js").Rig} rig
- * @param {{ name?: string, level?: number }} [about]
+ * @param {{ name?: string }} [about]
  */
-export function toSaved(rig, { name, level } = {}) {
+export function toSaved(rig, { name } = {}) {
   return {
     format: FORMAT,
     version: VERSION,
-    name: [...(name || rig.name || FREE.name)].slice(0, 80).join(""),
-    ...(level && { level }),
+    name: [...(name || rig.name || t("desk.own"))].slice(0, 80).join(""),
     modules: /** @type {Spec[]} */ (arrange([...rig.modules.values()].map((m) => m.spec))).map((spec) => {
       const m = /** @type {import("./rig.js").Module} */ (rig.get(spec.id));
-      const { id, type, deck, form, left, right, phones } = m.spec;
+      const { id, type, deck, left, right, phones, tucked } = /** @type {Spec & { tucked?: boolean }} */ (m.spec);
       // (a sound the Space no longer places has left its place in the rig, for when it is placed again: it is no part of the desk)
       const controls = Object.fromEntries(Object.entries(controlsOf(m.spec)).filter(([k]) => !DEVICE_CONTROLS.has(k)).map(([k, d]) => [k, written(m.controls[k]), d]).filter(([, v, d]) => !same(v, d)));
-      return { id, type, ...(deck && { deck }), ...(form !== undefined && { form }), ...(m.inputs.length && { in: [...m.inputs] }), ...(left && { left: [...left], right: [...(right ?? [])] }), ...(phones && { phones: true }), ...(!m.on && { on: false }), ...(Object.keys(controls).length && { controls }) };
+      return { id, type, ...(deck && { deck }), ...(tucked && { tucked: true }), ...(m.inputs.length && { in: [...m.inputs] }), ...(left && { left: [...left], right: [...(right ?? [])] }), ...(phones && { phones: true }), ...(!m.on && { on: false }), ...(Object.keys(controls).length && { controls }) };
     }),
   };
 }
@@ -699,17 +645,16 @@ function newestFor(modules, limit) {
  * is off is on, so the desk loads the same over any desk (Rig.load with `take`). What this app cannot run is left out, newest
  * first, the flow closed around it (removeModule), each with why in words (`dropped`): a kind this version does not know,
  * then whatever goes past the limits of this device (`limits`, device.js's engineLimits; overLimit, decks first). The rest
- * must still be whole: a desk with a gap is refused, never loaded. Gives the setup (the free desk's, its level 0; `level` is
- * the level the file names), or the problems in words.
+ * must still be whole: a desk with a gap is refused, never loaded. Gives the setup, or the problems in words.
  * @param {unknown} value
  * @param {Record<string, number>} limits
- * @returns {{ setup: Setup, dropped: Dropped[], level?: number } | { error: string }}
+ * @returns {{ setup: Setup, dropped: Dropped[] } | { error: string }}
  */
 export function fromSaved(value, limits) {
   const say = (/** @type {string[]} */ problems) => ({ error: t("desk.cannot", { why: joined([...new Set(problems)].slice(0, 3), "kit.problems") }) });
   const problems = check(SETUP_SCHEMA, value);
   if (problems.length) return say(problems);
-  const { name, level, modules } = /** @type {{ name: string, level?: number, modules: Spec[] }} */ (value);
+  const { name, modules } = /** @type {{ name: string, modules: Spec[] }} */ (value);
   // one id names one module: a desk that names one twice is refused before anything walks its flow
   const twice = modules.find((m, i) => modules.findIndex((x) => x.id === m.id) !== i);
   if (twice) return say([t("desk.same.name", { module: moduleWords(twice.id) })]);
@@ -737,7 +682,7 @@ export function fromSaved(value, limits) {
   });
   if (bad.length) return say([...bad, ...problemsOf({ modules: filled })]);
   /** @type {Setup} */
-  let setup = { ...FREE, name, modules: arrange(filled) ?? filled };
+  let setup = { name, modules: arrange(filled) ?? filled };
   /** The setup without `id` (the flow closed around it), or null where the rest cannot be put in the order of the sound. @param {string} id */
   const without = (id) => {
     const next = removeModule(setup, id);
@@ -770,19 +715,5 @@ export function fromSaved(value, limits) {
   // a rest with a gap in it is refused: a broken desk is worse than none
   const gaps = problemsOf(setup);
   if (gaps.length) return { error: t("share.rest.broken", { why: joined(gaps.slice(0, 3), "kit.problems") }) };
-  return { setup, dropped, ...(level && { level }) };
-}
-
-/** A module's place on a desk, all but its power and controls: two desks with the same places are the same desk. @param {Spec} m */
-const placeOf = (m) => JSON.stringify([m.type, m.deck ?? null, m.form ?? null, [...inputsOf(m)].sort(), m.left ?? null, m.right ?? null, !!m.phones]);
-
-/**
- * The level a read desk (fromSaved) opens at: the level it names, where this device holds that level (`held`, levelsHeld) and
- * the desk has exactly that level's modules in their places; else 0, Free, where it becomes the person's own desk.
- * @param {{ use: Setup, level?: number }} read @param {number[]} held
- */
-export function openingLevel({ use, level }, held) {
-  if (!level || !held.includes(level)) return 0;
-  const want = new Map(setupOf(level).modules.map((m) => [m.id, placeOf(m)]));
-  return use.modules.length === want.size && use.modules.every((m) => want.get(m.id) === placeOf(m)) ? level : 0;
+  return { setup, dropped };
 }

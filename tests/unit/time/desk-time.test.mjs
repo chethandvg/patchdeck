@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The full rig's time limit. On the real engine (WebAssembly, in Node), level 7 and the heaviest desk the Add list
+// The full rig's time limit. On the real engine (WebAssembly, in Node), desk 7 and the heaviest desk the Add list
 // allows keep the time limit of a block, and the device's warning (warnShare) comes while that still fits. It has a
 // file of its own: package.json's test:time runs this file alone, after the other files (test:side), so the test is
 // found by its file and never by its title (a pattern that matches no title runs nothing and still passes).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { TABLE, engineLimits, tooBusy } from '../../../src/device.js';
+import { TABLE, engineLimits } from '../../../src/device.js';
 import { placeSound, placeable } from '../../../src/free.js';
 import { Packs } from '../../../src/instruments.js';
-import { setupOf } from '../../../src/setups.js';
+import { setupOf } from '../../desks.mjs';
 import { blocksNeeded } from '../../../src/sound.js';
 import { placeName } from '../../../src/space.js';
 import { beatTrack, samplesOf } from '../../beat-track.mjs';
@@ -128,12 +128,12 @@ async function timeDesk(setup, { keep, n = 18750 }) {
 
 const share = (us) => +(us / BLOCK_US).toFixed(3);
 
-test('the full rig of level 7 keeps the time limit of a block: mean, 99th percentile and the slowest block that comes back in every tenth of a pass, the looper playing a layer and recording one; so does the heaviest desk the Add list allows; tooBusy warns while the slowest block of the heaviest desk a row allows, in proportion to its mean, still fits nine tenths of a block', async (t) => {
+test('the full rig of desk 7 keeps the time limit of a block: mean, 99th percentile and the slowest block that comes back in every tenth of a pass, the looper playing a layer and recording one; so does the heaviest desk the app allows; the app warns while the slowest block of the heaviest desk a row allows, in proportion to its mean, still fits nine tenths of a block', async (t) => {
   const runs = [];
   const limits = engineLimits(TABLE.standard, SR);
   let heaviest = fullest(limits);
   for (let next; (next = placeable(heaviest, limits).find((x) => !x.placed && x.ok)); ) heaviest = placeSound(heaviest, next.id, true);
-  for (const [name, setup, keep] of [['level 7 (two decks on Keep key)', setupOf(7), 2], ['level 7, four decks on Keep key', setupOf(7), 4], ['the heaviest desk the Add list allows, four decks on Keep key', heaviest, 4]]) {
+  for (const [name, setup, keep] of [['desk 7 (two decks on Keep key)', setupOf(7), 2], ['desk 7, four decks on Keep key', setupOf(7), 4], ['the heaviest desk the Add list allows, four decks on Keep key', heaviest, 4]]) {
     const m = await timeDesk(setup, { keep });
     t.diagnostic(`${name}: mean ${m.mean.toFixed(1)} µs, p99 ${m.p99.toFixed(1)} µs, the slowest block that comes back in every tenth of a pass ${m.slow.toFixed(1)} µs (each the median of ${PASSES} passes on fresh engines): ${share(m.mean)}, ${share(m.p99)} and ${share(m.slow)} of a block (${BLOCK_US.toFixed(0)} µs); the single largest block of each pass ${m.maxes.map((x) => x.toFixed(1)).join(', ')} µs (their median ${m.max.toFixed(1)}, ${share(m.max)}); refused ${m.refused}`);
     runs.push({ name, m });
@@ -153,7 +153,5 @@ test('the full rig of level 7 keeps the time limit of a block: mean, 99th percen
   for (const [name, row] of Object.entries(TABLE)) {
     t.diagnostic(`${name} row: warns past ${row.warnShare} of a block; four decks on Keep key had their slowest block of a stretch ${ratio.toFixed(2)} times their mean (the slowest of all ${(m.max / m.mean).toFixed(2)} times), so at the warning it would take ${(row.warnShare * ratio).toFixed(2)} of a block`);
     assert.ok(row.warnShare * ratio <= 0.9, `${name}: ${row.warnShare} x ${ratio}`);
-    assert.equal(tooBusy(row.warnShare - 0.01, row), null);
-    assert.match(tooBusy(row.warnShare + 0.01, row), /switch off or remove a module/);
   }
 });

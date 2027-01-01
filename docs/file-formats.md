@@ -33,7 +33,7 @@ Each kind has one JSON form, one JSON Schema (`schema/<kind>.schema.json`, writt
 | A body colour | `patchdeck.theme` (in `$extensions["io.github.chethandvg.patchdeck"]`, beside `version` and `name`) | 1 | `schema/theme.schema.json` (`THEME_SCHEMA`, `src/theme-file.js`) |
 | A controller mapping | `patchdeck.mapping` | `version`: 1 | `schema/mapping.schema.json` (`MAPPING_SCHEMA`, `src/mapping.js`) |
 
-- **A desk:** `format`, `version`, `name` (1 to 80 characters), `level` where it is a level's desk, and `modules` in the order the sound flows, each with `id`, `type`, `deck`, `form`, `in`, `left` and `right` (a crossfader's sides), `phones`, `on` (written only when false) and `controls` (only those that differ from the kind's default). Where a module stands follows from its kind, so a desk holds no layout; the headphones' route and output stay with the device.
+- **A desk:** `format`, `version`, `name` (1 to 80 characters), and `modules` in the order the sound flows, each with `id`, `type`, `deck`, `in`, `left` and `right` (a crossfader's sides), `phones`, `on` (written only when false) and `controls` (only those that differ from the kind's default). Where a module stands follows from its kind, so a desk holds no layout; the headphones' route and output stay with the device.
 - **The Space in a desk:** its `in` lists the sounds it places (the last part of a strip, a player, the looper), and each place that is not a new one's is a control named by the deck's letter or the player ("atA", "atPads2"): six shares from 0 to 1, its side (0.5 straight ahead), height (0.5 level), distance (0.5 is 1 m), movement (none, circle, fly-past), length (1 to 64 beats, seven steps) and size.
 - **A body colour:** the Design Tokens Format (2025.10) with a theme's seeds only, in the group `seed`: `body` and `ink` (colours in oklch), `light` (0 or 1, a light body), `lit`, `rest-l`, `light-c`, `grain`, `drop` (numbers), `radius` and `thick` (dimensions in px), `slow` (a duration) and `spring` (a cubicBezier; left out where the theme's spring is a `linear()` easing, which the format has no type for: the page that opens it keeps its own). `named` names one of the four themes. The ramp is not in it: how frequency becomes colour is a person's choice for their own eyes.
 - **A link:** the app's own address (never a host written in the code), then `#<kind>.<packing>.<data>`: `kind` is `setup`, `theme` or `mapping`; packing `z` is deflate-raw of the compact UTF-8 JSON, `b` the JSON as it is; `data` is base64url without padding. A QR code holds exactly this link.
@@ -44,17 +44,16 @@ Each kind has one JSON form, one JSON Schema (`schema/<kind>.schema.json`, writt
 
 These three are whole files: save one, and **Save and share**, **Open a file or picture** takes it.
 
-**A desk.** Level 2, with the crossfader a quarter of the way over and the limiter off. Everything else is at its default, so it is not written.
+**A desk.** Two songs, with the slider between them a quarter of the way over and the limiter off. Everything else is at its default, so it is not written.
 
 ```json schema=schema/setup.schema.json
 {
   "format": "patchdeck.setup",
   "version": 1,
   "name": "My first blend",
-  "level": 2,
   "modules": [
-    { "id": "deck:A", "type": "deck", "deck": "A", "form": 1 },
-    { "id": "deck:B", "type": "deck", "deck": "B", "form": 1 },
+    { "id": "deck:A", "type": "deck", "deck": "A" },
+    { "id": "deck:B", "type": "deck", "deck": "B" },
     { "id": "cross", "type": "crossfader", "in": ["deck:A", "deck:B"], "left": ["deck:A"], "right": ["deck:B"], "controls": { "value": 0.25 } },
     { "id": "master", "type": "master", "in": ["cross"], "controls": { "limit": false } }
   ]
@@ -100,7 +99,7 @@ These three are whole files: save one, and **Save and share**, **Open a file or 
 
 ## Sizes
 
-(Measured in Node on 22 Dec 2026 with the site's own address, `https://chethandvg.github.io/patchdeck/`, as each link's start; `tests/unit/share.test.mjs`): a level's desk is 291 bytes as a file at level 1 and 3140 at level 7 (the full rig, 30 modules); as a packed link 206 and 595 characters, and its QR code version 10 and version 19, both at error correction M (15 % of the code may be lost). The largest desk the standard row holds (35 modules: the full rig's free desk with everything the Add list still offers, six of its sounds placed), every control off its default (40 seeded sets of values, each control's share with its five digits), is 10714 to 10740 bytes with a name of 80 Kannada characters: a packed link of 2276 to 2327 characters, a QR code of version 40 at M. With a name of 80 characters of 4 bytes each (no name of 80 characters is longer) it is 10822 to 10848 bytes, 2682 to 2740 characters, and version 38 or 39 at L. So every desk this row holds has a QR code: the test asserts it for each of the 80, and that none of their links is longer than 2750 characters. A plain link of one of them is 7351 characters. A QR code is made at M, raised to Q or H where the same version allows, and at L only where M fits no version: version 40 at L holds 2953 bytes of link, so a larger link has no QR code, and the QR key says so (the file and the link still work). A mapping of 64 controls is a packed link of 881 characters (version 24 at M); one QR code holds a mapping of at most 457 controls (version 40 at L); the most a mapping may have, 512, goes as a file and a packed link of 3216 characters.
+(Measured in Node on 1 Jan 2027 with the site's own address, `https://chethandvg.github.io/patchdeck/`, as each link's start; `tests/unit/share.test.mjs`): a desk of one song is 262 bytes as a file, and a full one of 30 modules 3052; as a packed link 195 and 571 characters, and its QR code version 10 and version 19, both at error correction M (15 % of the code may be lost). The largest desk the standard row holds (34 modules, everything the app would still add, six of its sounds placed), every control off its default (40 seeded sets of values), is 10646 to 10681 bytes with a name of 80 Kannada characters: a packed link of 2247 to 2308 characters, a QR code of version 40 at M. With a name of 80 characters of 4 bytes each (no name of 80 characters is longer) it is 10754 to 10789 bytes and 2656 to 2719 characters, and its code is of version 38 or 39 at L. A mapping of 64 joins is a code of version 24, and one code holds up to 457 of them; a larger mapping goes as a file.
 
 ## The messages of an event
 

@@ -13,6 +13,7 @@ import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { KEY_CODES } from '@chethandvg/web-audio-kit/keys.js';
 import { MADE, NOTES, ZONE_STRIDE } from '@chethandvg/web-audio-kit/table.js';
 import { TABLE, engineLimits } from '../../src/device.js';
@@ -24,18 +25,19 @@ import { Keybed, Ports, decode, loudnessOf } from '../../src/midi.js';
 import { PlayKeys } from '../../src/play-keys.js';
 import { Rig } from '../../src/rig.js';
 import { GUITAR, SCALES, chordsOf, fits, keyOfDeck, notesFrom, sayChord, strum, tonesOf } from '../../src/scales.js';
-import { FREE } from '../../src/setups.js';
+import { EMPTY } from '../desks.mjs';
+import { PACKS_LIST, packsFolder } from '../../scripts/packs.mjs';
 import { instruments } from '../../vite.config.js';
 import { install } from '../stand-in-midi.mjs';
 import { MadeWorker, desk, fullest, playInstruments, until } from './node-engine.mjs';
 
-const PACKS = new URL('../../node_modules/@chethandvg/web-audio-kit/instruments/', import.meta.url);
-const manifest = JSON.parse(await readFile(new URL('instruments.json', PACKS), 'utf8'));
+const PACKS = pathToFileURL(`${packsFolder()}/`);
+const manifest = JSON.parse(await readFile(join(PACKS_LIST, 'instruments.json'), 'utf8'));
 const STANDARD = engineLimits(TABLE.standard, 48000);
 const SMALL = engineLimits(TABLE.small, 48000);
 
-/** A desk of the master and what `add` names, on the free desk's own rules. */
-const deskOf = (...add) => add.reduce((s, type) => /** @type {any} */ (addModule(s, type)), { ...FREE, modules: [{ id: 'master', type: 'master', phones: true }] });
+/** A desk of the master and what `add` names, on the desk's own rules. */
+const deskOf = (...add) => add.reduce((s, type) => /** @type {any} */ (addModule(s, type)), structuredClone(EMPTY));
 /** A rig without an engine whose instrument has a made sound at hand, or a recorded one's facts. */
 function playing(id, controls = {}) {
   const rig = new Rig(deskOf('instrument'));
@@ -169,6 +171,12 @@ test('the computer\'s keys play the surface\'s own notes: a cell says the key th
     assert.ok(said.length > 2, id);
     for (const c of said) assert.equal(m.keyAt(KEY_CODES.indexOf(c.by)), c.note, `${id}: ${c.by}`);
   }
+  // where a key is kept to, the lower row plays the bars one after the other and no key is silent between them; the upper row goes on
+  const { rig, m } = playing('organ-synth', { stay: 'own' });
+  assert.equal(m.surface().cells.map((c) => c.by.replace('Key', '')).join(''), 'ZXCVBNMQ');
+  assert.deepEqual([m.keyAt(KEY_CODES.indexOf('KeyS')), m.keyAt(KEY_CODES.indexOf('KeyW')) > m.surface().cells.at(-1).note], [null, true]);
+  rig.set(m.id, 'stay', 'off');
+  assert.equal(m.keyAt(KEY_CODES.indexOf('KeyS')), m.keyAt(0) + 1, 'without a key it is a piano again');
 });
 
 test('the leading deck\'s key: the notes follow it, tuned with it; a deck with no key lets every note play', () => {
@@ -182,7 +190,7 @@ test('the leading deck\'s key: the notes follow it, tuned with it; a deck with n
   deck.deck.track = { ...own, loaded: true, keyInfo: { name: 'Am', tonic: 9, minor: true, confidence: 0.2 } };
   assert.deepEqual([m.tuning().from, m.tuning().key.root, m.tuning().sure], ['deck', 9, 0.2]);
   const plays = () => m.surface().cells.filter((c) => !c.off).map((c) => c.note % 12);
-  assert.deepEqual([...new Set(plays())].sort((a, b) => a - b), [0, 2, 4, 5, 7, 9, 11]);
+  assert.deepEqual([...new Set(plays())].sort((a, b) => a - b), [0, 2, 4, 7, 9], 'the five notes of A minor that rub against nothing in it');
   rig.set('deck:A', 'tempo', 0.6); // 1.6 % faster: 0.275 of a semitone
   assert.ok(Math.abs(m.press(57).hz / hzOfNote(57) - 1.016) < 1e-12, 'in tune with the deck');
   rig.set('deck:A', 'tempo', 1);
@@ -225,7 +233,10 @@ test('a sound is loaded when it is chosen: the old one plays on until the new on
     const value = (control) => sound.blocks.value(block, control);
     const said = [];
     m.told = (text) => said.push(text);
-    assert.deepEqual([m.info, m.loading, m.press(60)], [null, null, null], 'nothing loads by itself, and nothing plays');
+    assert.deepEqual([m.info, m.loading.step, m.press(60)], [null, 'make', null], 'a new one makes its first sound at once, here and with no network');
+    await until(() => m.info && !m.loading, 15000, 'the first sound');
+    assert.deepEqual([m.info.id, m.refused], ['kalimba-synth', '']);
+    said.length = 0;
     rig.set('instrument', 'sound', 'organ-synth');
     assert.equal(m.loading.step, 'make');
     await until(() => m.info && !m.loading, 15000, 'the organ');
@@ -296,6 +307,7 @@ test('Snap: a note\'s sound begins on the frame of the desk\'s beat, and its lig
 test('the fullest desk the Add list allows, both its instruments at their heaviest: made and loaded, eight notes held on each and eight more taking their places, nothing refused', async () => {
   const { engine, rig, close } = await desk(fullest(STANDARD), TABLE.standard, 48000, null, new Packs({ base: PACKS }));
   try {
+    for (const m of rig.modules.values()) if (m.type === 'instrument') rig.set(m.id, 'stay', 'off'); // a whole keyboard: sixteen notes to strike
     const strike = await playInstruments(rig);
     const two = [...rig.modules.values()].filter((m) => m.type === 'instrument');
     assert.equal(two.length, STANDARD.instruments);
@@ -454,7 +466,7 @@ test('one key under two hands: the one that lifts first ends nothing; where the 
   m.info = madeInfo('organ-synth');
   const log = [];
   let tune = 1;
-  /** @type {any} */ (rig).sound = { noteHz: (/** @type {number} */ n) => 440 * 2 ** ((n - 69) / 12) * tune, waits: () => 0, note: (_m, hz, on) => log.push(`${on ? 'on' : 'off'} ${hz.toFixed(1)}`) };
+  /** @type {any} */ (rig).sound = { leadName: () => '', noteHz: (/** @type {number} */ n) => 440 * 2 ** ((n - 69) / 12) * tune, waits: () => 0, note: (_m, hz, on) => log.push(`${on ? 'on' : 'off'} ${hz.toFixed(1)}`) };
   const finger = m.press(60);
   const key = m.press(60);
   m.lift(60, finger);
@@ -565,6 +577,13 @@ test('the build takes the recorded packs with their list and credits where they 
     writeFileSync(join(folder, 'b.flac'), 'ab');
     r = build();
     assert.deepEqual([r.files, r.stopped, r.warned], [['instruments/instruments.json', 'instruments/CREDITS.txt', 'instruments/a.flac', 'instruments/b.flac'], '', '']);
+    const named = process.env.PATCHDECK_PACKS;
+    process.env.PATCHDECK_PACKS = folder;
+    assert.equal(packsFolder(), folder, 'the folder a person names comes first');
+    process.env.PATCHDECK_PACKS = join(folder, 'nowhere');
+    assert.notEqual(packsFolder(), process.env.PATCHDECK_PACKS, 'one without packs is passed over');
+    if (named === undefined) delete process.env.PATCHDECK_PACKS;
+    else process.env.PATCHDECK_PACKS = named;
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

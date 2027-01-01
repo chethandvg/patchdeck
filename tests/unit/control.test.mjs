@@ -14,7 +14,7 @@ import { addModule } from '../../src/free.js';
 import { madeInfo } from '../../src/instruments.js';
 import { PlayKeys } from '../../src/play-keys.js';
 import { Rig } from '../../src/rig.js';
-import { FREE } from '../../src/setups.js';
+import { EMPTY } from '../desks.mjs';
 import { install } from '../stand-in-midi.mjs';
 import { sleep } from './node-engine.mjs';
 
@@ -76,7 +76,7 @@ async function page({ binds = [] } = {}) {
   const keyboard = Object.assign(new EventTarget(), { type: 'input', id: 'a-keyboard', name: 'A keyboard', state: 'connected', onmidimessage: null });
   midi.access.inputs.set('a-keyboard', keyboard);
   const add = (s, type) => /** @type {any} */ (addModule(s, type));
-  const rig = new Rig(['mic', 'pads', 'instrument', 'controller'].reduce(add, { ...FREE, modules: [{ id: 'master', type: 'master', phones: true }] }));
+  const rig = new Rig(['mic', 'pads', 'instrument', 'controller'].reduce(add, structuredClone(EMPTY)));
   const [mic, instrument] = /** @type {any[]} */ (['mic', 'instrument'].map((id) => rig.get(id)));
   rig.set('instrument', 'sound', 'organ-synth');
   instrument.info = madeInfo('organ-synth');

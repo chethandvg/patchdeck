@@ -24,7 +24,7 @@
 // The language is chosen once, here, as the page starts: ?lang=, else the first of the browser's languages that has a table,
 // else English. The page imports this module before any other, so the kit's elements and every module read the right words
 // from the start. ?text=marked is for the tests: it marks what came from the table (the design system's text.js), so a word on
-// the page that did not shows (tests/browser/words.mjs).
+// the page that did not shows (tests/browser/pages.mjs).
 
 import { esc, joined, language, list, num, text, useText } from "@chethandvg/design-system/text.js";
 import en from "./text/en.json" with { type: "json" };

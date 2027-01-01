@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The live inputs of the free desk: the microphone (kind "mic") and the outside input (kind "line").
+// The live inputs of the desk: the microphone (kind "mic") and the outside input (kind "line").
 //   - where they stand on a desk (src/free.js): the microphone takes all the music just before the master, an outside input a
 //     deck's place and letter with its strip; what the Add list says at the limits; what a kept desk holds of them, and what
 //     never (a device, an open input, Talk, Hear);
@@ -13,12 +13,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { INPUTS_KEY, TABLE, captureSession, engineLimits, inputDevices, keepInputs, keptInputs, startFromTap } from '../../src/device.js';
-import { KINDS, addModule, addable, freeOf, fromSaved, inFlowOrder, itemWords, moveModule, problemsOf, toSaved } from '../../src/free.js';
+import { KINDS, addModule, addable, fromSaved, inFlowOrder, itemWords, moveModule, problemsOf, toSaved } from '../../src/free.js';
 import { Inputs, appliedWords, delayWords, whyClosed } from '../../src/inputs.js';
 import { DIP_FALLS, dipDb } from '../../src/kinds.js';
 import { controlWords, idOf, kindWords, moduleWords, typeOf } from '../../src/names.js';
 import { Rig, inputsOf, removeModule } from '../../src/rig.js';
-import { LEVELS, setupOf } from '../../src/setups.js';
+import { DESKS, setupOf } from '../desks.mjs';
 import { across, dbOf, desk, tone, until } from './node-engine.mjs';
 
 const SR = 48000;
@@ -28,29 +28,29 @@ const ins = (s, id) => inputsOf(at(s, id));
 
 // --- on the desk ---------------------------------------------------------------------------------------------------
 
-test('no level holds a live input; the free desk offers both, each once more until the device holds no more, with why in words', () => {
-  for (const { modules } of LEVELS) assert.ok(!modules.some((m) => m.type === 'mic' || m.type === 'line'));
-  let s = freeOf(setupOf(6));
+test('no level holds a live input; the desk offers both, each once more until the device holds no more, with why in words', () => {
+  for (const { modules } of DESKS) assert.ok(!modules.some((m) => m.type === 'mic' || m.type === 'line'));
+  let s = setupOf(6);
   const offer = (type) => addable(s, STANDARD).find((i) => i.type === type);
   assert.deepEqual([offer('mic').ok, offer('line').ok, offer('line').deck], [true, true, 'C']);
-  assert.deepEqual([itemWords(offer('mic')).name, itemWords(offer('line')).name], ['Microphone', 'Outside input C']);
+  assert.deepEqual([itemWords(offer('mic')).name, itemWords(offer('line')).name], ['Voice', 'Another player C']);
   s = addModule(s, 'mic');
-  assert.deepEqual(itemWords(offer('mic')), { name: 'Microphone 2', why: 'This device holds one microphone at most' });
+  assert.deepEqual(itemWords(offer('mic')), { name: 'Voice 2', why: 'This device holds one microphone at most' });
   s = addModule(s, 'line');
-  assert.deepEqual(itemWords(offer('line')), { name: 'Outside input D', why: 'This device holds 2 live inputs at most' });
+  assert.deepEqual(itemWords(offer('line')), { name: 'Another player D', why: 'This device holds 2 live inputs at most' });
   // four letters in use: a fifth source has no place, and the outside input says why
-  let four = freeOf(setupOf(6));
+  let four = setupOf(6);
   four = addModule(addModule(four, 'deck'), 'deck');
   const item = addable(four, STANDARD).find((i) => i.type === 'line');
-  assert.deepEqual([item.ok, itemWords(item)], [false, { name: 'Outside input', why: 'All four letters, A to D, are in use: remove a deck first' }]);
+  assert.deepEqual([item.ok, itemWords(item)], [false, { name: 'Another player', why: 'All four places, A to D, are in use: take a song off first' }]);
   assert.equal(addModule(four, 'line'), null);
   // on a small device, which holds two EQs: with both in use, that is why
-  const small = addable(freeOf(setupOf(6)), engineLimits(TABLE.small, SR)).find((i) => i.type === 'line');
+  const small = addable(setupOf(6), engineLimits(TABLE.small, SR)).find((i) => i.type === 'line');
   assert.deepEqual([small.ok, itemWords(small).why], [false, 'This device holds 2 EQs at most']);
 });
 
 test('the microphone takes all the music just before the master, and whatever is added after it goes through it too; taken out, the flow closes', () => {
-  const before = freeOf(setupOf(6));
+  const before = setupOf(6);
   let s = addModule(before, 'mic');
   assert.deepEqual([ins(s, 'mic'), ins(s, 'master')], [ins(before, 'master'), ['mic']]);
   for (const type of ['drums', 'looper', 'fx', 'deck', 'line']) {
@@ -69,7 +69,7 @@ test('the microphone takes all the music just before the master, and whatever is
 });
 
 test('an outside input takes a free letter with a strip like the other decks, on its side of the crossfader; its strip goes with it; a letter has one source', () => {
-  const before = freeOf(setupOf(6));
+  const before = setupOf(6);
   const s = addModule(before, 'line');
   assert.deepEqual(['line:C', 'eq:C', 'filter:C', 'ch:C'].map((id) => (at(s, id).in ? ins(s, id) : null)), [null, ['line:C'], ['eq:C'], ['filter:C']]);
   assert.deepEqual(at(s, 'cross').left, ['ch:A', 'ch:C']);
@@ -79,16 +79,16 @@ test('an outside input takes a free letter with a strip like the other decks, on
   assert.ok(at(addModule(s, 'deck'), 'deck:D'));
   const noEq = removeModule(s, 'eq:C');
   const eq = addable(noEq, STANDARD).find((i) => i.type === 'eq');
-  assert.deepEqual([eq.id, itemWords(eq, 'EQ').name], ['eq:C', 'EQ for outside input C']);
+  assert.deepEqual([eq.id, itemWords(eq, 'EQ').name], ['eq:C', 'EQ for another player C']);
   assert.deepEqual(ins(addModule(noEq, 'eq', { deck: 'C' }), 'eq:C'), ['line:C']);
   // a letter with two sources, and a source that takes a sound, are refused in words
   const both = { modules: [...s.modules, { id: 'deck:C', type: 'deck', deck: 'C' }] };
   assert.ok(problemsOf(both).some((p) => p === 'letter C names more than one source'));
-  assert.ok(problemsOf({ modules: s.modules.map((m) => (m.id === 'line:C' ? { ...m, in: ['deck:A'] } : m)) }).includes('Outside input C makes its own sound and takes none'));
+  assert.ok(problemsOf({ modules: s.modules.map((m) => (m.id === 'line:C' ? { ...m, in: ['deck:A'] } : m)) }).includes('Another player C makes its own sound and takes none'));
 });
 
 test('a kept desk holds the modules and how they are set, never a device, an open input, Talk or Hear; what a module comes with', () => {
-  const s = addModule(addModule(freeOf(setupOf(6)), 'mic'), 'line');
+  const s = addModule(addModule(setupOf(6), 'mic'), 'line');
   const rig = new Rig(s);
   for (const [id, control, value] of [['mic', 'talk', true], ['mic', 'level', 0.4], ['mic', 'depth', 0.25], ['mic', 'fall', '1'], ['line:C', 'hear', true]]) rig.set(id, control, value);
   rig.get('mic').live = { ...rig.get('mic').live, state: 'open', name: 'A microphone', applied: { deviceId: 'secret-id' } };
@@ -101,9 +101,9 @@ test('a kept desk holds the modules and how they are set, never a device, an ope
   assert.deepEqual([over.get('mic').live.state, over.get('mic').controls.talk, over.get('line:C').controls.hear], ['closed', false, false]);
   // a file that asks for Talk is refused as any control a desk does not hold; how soon is one of three
   at(file, 'mic').controls.talk = true;
-  assert.match(fromSaved(file, STANDARD).error, /Microphone has a control this version does not know \(Talk\)/);
+  assert.match(fromSaved(file, STANDARD).error, /Voice has a control this version does not know \(Talk\)/);
   at(file, 'mic').controls = { fall: '3' };
-  assert.match(fromSaved(file, STANDARD).error, /Microphone has a value its control How soon cannot take/);
+  assert.match(fromSaved(file, STANDARD).error, /Voice has a value its control How soon cannot take/);
   // the engine's own dip is where a new microphone stands
   assert.deepEqual([dipDb(new Rig(s).get('mic').controls.depth), dipDb(0), dipDb(1), new Rig(s).get('mic').controls.fall, DIP_FALLS[0]], [-12, 0, -24, '0.02', 0.02]);
 });
@@ -111,7 +111,7 @@ test('a kept desk holds the modules and how they are set, never a device, an ope
 test('names: ids and words of both kinds and of every control', () => {
   assert.deepEqual([idOf('mic'), idOf('mic', { n: 2 }), idOf('line', { deck: 'B' })], ['mic', 'mic:2', 'line:B']);
   assert.deepEqual(['mic', 'mic:2', 'line:B', 'line', 'mic:B'].map(typeOf), ['mic', 'mic', 'line', '', '']);
-  assert.deepEqual([moduleWords('mic'), moduleWords('line:B'), kindWords('line')], ['Microphone', 'Outside input B', 'Outside input']);
+  assert.deepEqual([moduleWords('mic'), moduleWords('line:B'), kindWords('line')], ['Voice', 'Another player B', 'Another player']);
   for (const type of ['mic', 'line']) for (const name of Object.keys(new Rig({ modules: [{ id: idOf(type, { deck: 'A' }), type, deck: 'A' }] }).get(idOf(type, { deck: 'A' })).controls)) assert.doesNotMatch(controlWords(type, name), /[“”]/, `${type} ${name}`);
   assert.deepEqual([KINDS.mic.tag, KINDS.line.tag], ['dj-mic', 'dj-line']);
 });
@@ -132,10 +132,10 @@ function partAt(x, from, n, hz) {
 const MUSIC = 443;
 const VOICE = 1201.3;
 const sine = (hz, level) => ({ sample: (frame) => level * Math.sin((2 * Math.PI * hz * frame) / SR) });
-/** `make`'s free desk (from level 1's) on the real engine, deck A playing a tone at 0.2, with what is heard of a frequency now. */
+/** `make`'s desk (from desk 1's) on the real engine, deck A playing a tone at 0.2, with what is heard of a frequency now. */
 async function playing(make) {
   const d = await desk(1);
-  d.rig.load(make(freeOf(setupOf(1))));
+  d.rig.load(make(setupOf(1)));
   await d.sound.follow();
   await d.sound.load(d.rig.get('deck:A'), { sampleRate: SR, channels: [tone(MUSIC, 120, 0.2).channels[0]] }, { id: 'a', title: 'A' });
   d.rig.get('deck:A').play(true);
@@ -216,7 +216,7 @@ test('Hear on an outside input leaves the decks alone: a synced deck that was nu
   const d = await desk(6);
   try {
     const { rig, sound } = d;
-    rig.load(addModule(removeModule(freeOf(setupOf(6)), 'deck:D') ?? freeOf(setupOf(6)), 'line'));
+    rig.load(addModule(removeModule(setupOf(6), 'deck:D') ?? setupOf(6), 'line'));
     await sound.follow();
     const grid = { bpm: 120, first_beat: 0, bar_beat: 0 };
     const [a, b] = ['deck:A', 'deck:B'].map((id) => rig.get(id));
@@ -308,7 +308,7 @@ function page(make = (s) => addModule(addModule(s, 'mic'), 'line'), { devices = 
   const said = [];
   const kept = new Map();
   const store = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
-  const rig = new Rig(make(freeOf(setupOf(2))), { makeDeck: () => ({ track: { loaded: false }, playing: false }) });
+  const rig = new Rig(make(setupOf(2)), { makeDeck: () => ({ track: { loaded: false }, playing: false }) });
   const events = new EventTarget();
   const media = new EventTarget();
   const tracks = [];
@@ -346,8 +346,8 @@ test('an input opens by open() alone: a desk that is loaded, in whatever state i
   const p = page();
   p.rig.set('mic', 'talk', true);
   p.rig.load(p.rig.current(), { take: true });
-  p.rig.load(freeOf(setupOf(3)));
-  p.rig.load(addModule(freeOf(setupOf(3)), 'mic'));
+  p.rig.load(setupOf(3));
+  p.rig.load(addModule(setupOf(3), 'mic'));
   await settled();
   assert.deepEqual([p.steps, p.live('mic'), p.inputs.active], [[], 'closed', false]);
   const opening = p.inputs.open('mic');
@@ -355,7 +355,7 @@ test('an input opens by open() alone: a desk that is loaded, in whatever state i
   assert.equal(p.live('mic'), 'opening');
   await opening;
   assert.deepEqual([p.steps.slice(3), p.live('mic'), p.rig.get('mic').live.name, p.rig.get('mic').controls.talk], [['port 0 fed'], 'open', 'The voice', false]);
-  assert.deepEqual(p.said, ['Microphone open. A microphone near the speakers can howl: use headphones, or keep it away from them.']);
+  assert.deepEqual(p.said, ['Voice open. A microphone near the speakers can howl: use headphones, or keep it away from them.']);
   await p.inputs.open('mic');
   assert.equal(p.steps.length, 4, 'open already: nothing more is asked');
   // the howl is told once a visit; Talk that was left on while it was closed (a desk that comes back as it was) is off again before anything is heard
@@ -365,7 +365,7 @@ test('an input opens by open() alone: a desk that is loaded, in whatever state i
   assert.equal(p.rig.get('mic').controls.talk, false);
   await again;
   assert.deepEqual([p.live('mic'), p.rig.get('mic').controls.talk], ['open', false]);
-  assert.deepEqual(p.said.slice(1), ['Microphone closed.', 'Microphone open.']);
+  assert.deepEqual(p.said.slice(1), ['Voice closed.', 'Voice open.']);
 });
 
 test('an open input is closed by its key, a power switch, its removal, another desk, the device unplugged (by its track or by the list) and the page going; the port fades before the capture ends; Talk and Hear go off', async () => {
@@ -443,7 +443,7 @@ test('a device is chosen and another desk loaded in the same moment: the microph
   const choosing = p.inputs.choose('mic', 'usb');
   await settled();
   p.inputs.closeAll();
-  p.rig.load(addModule(freeOf(setupOf(3)), 'mic'));
+  p.rig.load(addModule(setupOf(3), 'mic'));
   await choosing;
   await settled();
   assert.deepEqual([p.steps.filter((s) => s.startsWith('ask')), p.live('mic'), p.inputs.active], [[], 'closed', false]);

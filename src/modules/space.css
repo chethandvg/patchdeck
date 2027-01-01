@@ -1,26 +1,17 @@
 /* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
    SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
-/* The Space module: the desk's sounds, the room from above, the picked sound's place and what the desk is heard on. Every key
-   and control reads its size from --dj-target; the module lays itself out by its own width (the container dj-module). */
+/* Around you: the room from above with the placed sounds in it, and in its sheet the picked sound's place and what the desk is
+   heard on. How the part stands on its face is parts.css. */
 @layer modules {
-  .sp { display: grid; gap: var(--dj-gap) 24px; align-content: start; min-inline-size: 0; }
-  .sp > *, .sp-run > * { min-inline-size: 0; }
-  .sp-sounds, .sp-one, .sp-desk { display: grid; gap: var(--dj-gap); align-content: start; }
+  .sp-run > * { min-inline-size: 0; }
+  .sp-sounds, .sp-one, .sp-desk, .sp-run, .sp-move { display: grid; gap: var(--dj-gap); align-content: start; min-inline-size: 0; }
   .sp :is(.sp-sounds, dj-choice)[hidden] { display: none; }
-  .sp dj-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); }
   .sp .dj-key.dj-cell .dj-cap { font-size: var(--dj-t-1); white-space: normal; text-align: center; }
-  .sp dj-choice[name="sound"] .dj-options { min-block-size: var(--dj-target); } /* it keeps its room with no sound placed */
   .sp-say { margin: 0; font-family: var(--dj-font-num); font-size: var(--dj-t-1); font-stretch: 87.5%; line-height: 1.45; color: var(--dj-ink-2); overflow-wrap: anywhere; }
   .sp-one > .sp-say { color: var(--dj-ink); min-block-size: 2lh; }
   .sp-desk > .sp-say { min-block-size: 4lh; } /* its words change with Heard on: nothing under a hand moves */
-  .sp-run { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: var(--dj-gap) 18px; align-items: start; }
-  .sp-move { display: flex; flex-wrap: wrap; gap: var(--dj-gap) 18px; align-items: start; }
-  .sp-move > dj-choice[name="move"] { flex: 2 1 270px; }
-  .sp-move > dj-knob { flex: 1 1 140px; }
-  .sp-move > dj-choice[name="beats"] { flex: 1 1 100%; }
 
   /* the room: a round floor with room about it for the marks that stand at its edge and their names */
-  .sp-view { padding: 28px 40px 34px; inline-size: 100%; max-inline-size: 420px; margin-inline: auto; }
   .sp-room { container-type: inline-size; position: relative; inline-size: 100%; aspect-ratio: 1; border-radius: 50%; background: var(--dj-well); box-shadow: inset 0 var(--dj-stroke-2) 0 var(--dj-pit); }
   .sp-room canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
   .sp-head { position: absolute; inset: 0; margin: auto; inline-size: 30px; fill: var(--dj-body); stroke: var(--dj-ink-2); stroke-width: 1.5; pointer-events: none; }
@@ -43,12 +34,4 @@
   .sp-mark[aria-pressed="true"] > span { font-weight: 800; }
   .sp-mark[aria-pressed="true"]::before { inline-size: 34px; block-size: 34px; border-width: calc(var(--dj-stroke-2) * 1.5); }
   .sp-mark:focus-visible { outline: var(--dj-stroke-2) solid var(--dj-focus); outline-offset: -2px; box-shadow: 0 0 0 var(--dj-stroke-2) var(--dj-focus-2); }
-
-  /* a wide module: the room on the left with what the desk is heard on under it, the sliders on the right */
-  @container dj-module (min-width: 640px) {
-    .sp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-    .sp-sounds, .sp > .dj-m-caption { grid-column: 1 / -1; }
-    .sp-view { max-inline-size: 460px; }
-    .sp-one { grid-column: 2; grid-row: 2 / span 2; }
-  }
 }

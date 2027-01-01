@@ -15,7 +15,7 @@
 //              something in it changes; `by`: the computer key that plays the cell
 //   tuning()   the key in use: { key, from ("own", "deck" or ""), deck, sure } (key null: every note plays)
 //   press(note, at, velocity), lift(note, only), silence()   a note by its MIDI number (kinds.js, keyboard)
-//   keyAt(i)   the note computer key i plays (KEY_CODES), or null; keyOf(note) the note a MIDI keyboard's plays
+//   keyAt(i)   the note computer key i plays (KEY_CODES), or null: as on a piano, or, where a key is kept to, bar after bar on the row Z X C V B N M; keyOf(note) the note a MIDI keyboard's plays
 //   notes      Map: note -> { hz, f, level, held, order }, as the synth's
 //   bend       the pitch wheel's ratio (1 at rest)
 //   octaves()  the octave shifts that leave something to play
@@ -32,8 +32,10 @@ import { sayNote } from "./units.js";
 
 /** The ways to stay in key. */
 export const STAYS = Object.freeze(["off", "deck", "own"]);
-/** Octaves a grid of notes shows. */
-const GRID_OCTAVES = 3;
+/** The notes that stand beside each other where a key is kept to: a hand on a phone reaches all of them. */
+export const NOTES = 8;
+/** The five-note scale that goes with a song's key: none of its notes rubs against the song, so nobody plays a wrong one. */
+const FIVE = Object.freeze({ major: "majorfive", minor: "minorfive" });
 /** The black keys of an octave from C. */
 const BLACK = new Set([1, 3, 6, 8, 10]);
 /** The keys of the engine's highest quarter tone: a note tuned to a deck stays inside its own key's zone. */
@@ -49,14 +51,16 @@ export function lowestOf([lo, hi]) {
   return best.note;
 }
 
-/** The key the module keeps to now: its own, or the leading deck's (none where that deck has no key). @param {any} module @param {import("./rig.js").Rig} rig */
+/** The key the module keeps to now: its own, or the five notes that go with the leading deck's (its own where that deck has no key). @param {any} module @param {import("./rig.js").Rig} rig */
 function tuningOf(module, rig) {
   const { stay, root, scale } = module.controls;
   const own = { root: Number(root), scale, tune: 1 };
   if (stay === "own") return { key: own, from: "own", deck: "", sure: 1, own };
   if (stay !== "deck") return { key: null, from: "", deck: "", sure: 1, own };
   const { key, deck } = leadKey(rig);
-  return { key, from: key ? "deck" : "", deck, sure: key?.sure ?? 0, own };
+  if (!key) return { key: own, from: "", deck, sure: 0, own };
+  const five = Object.hasOwn(FIVE, key.scale) ? { ...key, scale: FIVE[/** @type {keyof typeof FIVE} */ (key.scale)] } : key;
+  return { key: five, from: "deck", deck, sure: key.sure ?? 0, own };
 }
 
 /** The chords of the key in use, or of the module's own. @param {ReturnType<typeof tuningOf>} tuning */
@@ -76,16 +80,24 @@ function notesOf(info, tuning, chord, octave) {
   if (offer.tuned === "chord") return strum(chordsIn(tuning)[chord]).map((note) => (note === null ? null : note + 12 * octave));
   if (offer.tuned === "drone") return [7, 12, 12, 0].map((step) => low + scale.root + step);
   if (offer.tuned === "scale") return notesFrom(scale, low + scale.root, offer.count ?? 8);
-  if (offer.look === "grid" && key) {
+  if (key) {
     let from = low + key.root;
-    while (from + 12 * (GRID_OCTAVES - 1) > info.keys[1] && from - 12 >= info.keys[0]) from -= 12;
-    return notesFrom(key, from, 100).filter((note) => note < from + 12 * GRID_OCTAVES && note <= info.keys[1]);
+    while (notesFrom(key, from, NOTES).at(-1) > info.keys[1] && from - 12 >= info.keys[0]) from -= 12;
+    return notesFrom(key, from, NOTES);
   }
   return Array.from({ length: KEYS }, (_x, i) => low + i);
 }
 
+/** The computer's keys that stand for white keys of a piano, by their place in KEY_CODES: where a key is kept to, they play the bars one after the other. */
+const WHITE = KEY_CODES.flatMap((_code, i) => (BLACK.has(i % 12) ? [] : [i]));
+/** Whether the notes stand as bars: a key is kept to, and the instrument has no notes of its own. @param {import("./instruments.js").Info} info @param {ReturnType<typeof tuningOf>} tuning */
+const asBars = (info, tuning) => !!tuning.key && !SOUNDS[info.id].tuned;
+
+/** What a new one plays: the engine makes it, so it sounds at once, also without a network. */
+const FIRST_SOUND = "kalimba-synth";
+
 define("instrument", {
-  controls: { sound: "", level: 0.8, octave: 0, snap: "0", stay: "off", root: "0", scale: "major", chord: "0" },
+  controls: { sound: FIRST_SOUND, level: 0.8, octave: 0, snap: "0", stay: "deck", root: "9", scale: "minorfive", chord: "0" },
   setup(module, rig) {
     Object.assign(module, { info: null, loading: null, refused: "", handing: false, bend: 1 });
     const within = (/** @type {number} */ note) => note >= module.info.keys[0] && note <= module.info.keys[1] && (SOUNDS[module.info.id].tuned !== "kit" || Object.hasOwn(DRUM_NAMES[module.info.id], note));
@@ -122,8 +134,14 @@ define("instrument", {
     /** The lowest note of the computer's keys. */
     const lowest = () => lowestOf(module.info.keys) + 12 * module.octave();
     module.keyAt = (/** @type {number} */ i) => {
-      if (!module.info) return null;
-      return SOUNDS[module.info.id].tuned === "kit" ? (Number(Object.keys(DRUM_NAMES[module.info.id])[i]) || null) : lowest() + i;
+      const { info } = module;
+      if (!info) return null;
+      if (SOUNDS[info.id].tuned === "kit") return Number(Object.keys(DRUM_NAMES[info.id])[i]) || null;
+      const tuning = tuningOf(module, rig);
+      if (!asBars(info, tuning)) return lowest() + i;
+      const bar = WHITE.indexOf(i);
+      const note = bar < 0 ? Infinity : /** @type {number} */ (notesFrom(/** @type {any} */ (tuning.key), /** @type {number} */ (notesOf(info, tuning, 0, module.octave())[0]), bar + 1).at(-1));
+      return note <= info.keys[1] ? note : null;
     };
     module.keyOf = (/** @type {number} */ note) => note;
     keyboard(module, rig, (note) => {
@@ -145,16 +163,17 @@ define("instrument", {
       const { look, tuned, up = false } = SOUNDS[info.id];
       const kit = DRUM_NAMES[info.id];
       const low = kit ? 0 : lowest();
+      const bars = asBars(info, tuning);
       const flat = (!!tuning.key || !!tuned) && isFlat(tuning.key ?? tuning.own); // the notes are named as the key they are kept to is
       const cells = notesOf(info, tuning, chordOf(tuning), octave).map((note, i) => {
         const off = !plays(note, tuning);
-        const at = kit ? i : note === null ? -1 : note - low;
+        const at = kit ? i : bars ? WHITE[i] : note === null ? -1 : note - low;
         const name = note === null ? t("instrument.string.none") : kit ? kit[note] : sayNote(note, flat);
         const label = look !== "strings" ? undefined : note === null ? t("instrument.string.muted", { number: i + 1 }) : t("instrument.string", { number: i + 1, note: name });
-        return { note, name, label, off, black: look === "keys" && note !== null && BLACK.has(note % 12), by: KEY_CODES[at] ?? "" };
+        return { note, name, label, off, black: !tuned && !bars && note !== null && BLACK.has(note % 12), by: KEY_CODES[at] ?? "" };
       });
-      const inKey = look === "grid" && tuning.key ? cells.filter((c) => c.note !== null && c.note < /** @type {number} */ (cells[0].note) + 12).length : 0;
-      shown = { by, octave, surface: { look, up, tuned, cols: inKey, cells } };
+      // where a key is kept to, its notes stand beside each other as bars; else there is a keyboard
+      shown = { by, octave, surface: { look: tuned ? look : bars ? "bars" : "keys", up, tuned, cols: cells.length, cells } };
       return shown.surface;
     };
   },

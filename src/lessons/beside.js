@@ -4,7 +4,7 @@
 // Where a lesson's panel stands (index.js): a rule of its own, so that Node reads it too.
 
 /**
- * Beside the desk, in a window wide enough that a laptop's desk keeps its full row there (forms.js, 1240 px, and the panel's
+ * Beside the desk, in a window wide enough that a laptop's desk keeps its full row there (1240 px, and the panel's
  * 24 % at most 400), or so low that under the desk neither would have height (a phone on its side); else under it.
  */
 const BESIDE = Object.freeze({ wide: 1640, low: 560, lowWide: 600 });

@@ -16,7 +16,7 @@
 //     do not change when real sound arrives; a deck's place in its track comes from them too, and a
 //     kind's other readings (the master's level and limiter, the channel's pre-fader light and clip)
 //     from its half's `read`;
-//   - a module whose kind sums more than two inputs (the master at level 6 takes the effects and the
+//   - a module whose kind sums more than two inputs (the master takes the effects and the
 //     three players), and each side of a crossfader that takes more than one deck (four decks: A and C
 //     on its left), get gain blocks in front that sum them two by two (`mix`, sumsOf). Each such gain is
 //     named by its module and what it sums, so a change of the inputs keeps the gains that still sum the
@@ -161,7 +161,7 @@ export const HALVES = {
   },
   // The channel: Gain, then Level, two gain blocks; between them the light of the Gain knob and the
   // Clip sign are read. Switched off, the channel is silent (its Level goes to 0) and sends nothing to
-  // the headphones. From level 5 (spec.phones) its Cue key sends the sound after Gain (after the EQ and
+  // the headphones. With the headphones (spec.phones) its Cue key sends the sound after Gain (after the EQ and
   // the filter, before the Level fader) to the engine's cue mix.
   channel: {
     chain: ["gain", "gain"],
@@ -323,9 +323,9 @@ export const HALVES = {
     },
   },
   // Switched off, the master is silent (its gain goes to 0); the engine's own "off" would pass the sound.
-  // The headphones are the engine output's: from level 5 (spec.phones) the Cue to Master blend, the
+  // The headphones are the engine output's: with the headphones (spec.phones) the Cue to Master blend, the
   // Phones level and the route (Split: the master in mono on the left, the headphones on the right).
-  // Below level 5 the main output is the master in stereo, and the headphones' channels (3 and 4, for a
+  // Without them the main output is the master in stereo, and the headphones' channels (3 and 4, for a
   // four-channel output or a second device) carry the master.
   // A highest level (Rig.most) is held by the limiters too, the headphones' own as well: what boosts the sound before the
   // master never gets past it.
@@ -480,8 +480,9 @@ export function trackOf({ id, title }, { seconds, sampleRate }, { analysis, view
   const start = grid ? grid.first_beat + grid.bar_beat * per : 0; // a bar start in the track
   const t0 = start - bar * Math.ceil(start / bar);
   const beats = (seconds - t0) / per;
-  const columns = analysis ? Math.max(1, Math.round(beats * (grid ? COLUMNS_PER_BEAT : OVERVIEW_PER_SECOND))) : (view?.columns ?? 0);
-  const bands = analysis ? columnsOf(analysis, t0, seconds, columns) : (view ?? NO_TRACK);
+  const drawn = analysis?.peaks.length ? null : (analysis?.view ?? view); // its waveform as measured, else drawn from the analysis's peaks
+  const columns = analysis?.peaks.length ? Math.max(1, Math.round(beats * (grid ? COLUMNS_PER_BEAT : OVERVIEW_PER_SECOND))) : (drawn?.columns ?? 0);
+  const bands = analysis?.peaks.length ? columnsOf(analysis, t0, seconds, columns) : (drawn ?? NO_TRACK);
   return {
     id,
     title,

@@ -19,7 +19,7 @@
 //   rolled(id)              a loop roll held a deck since then, and is let go
 //   struck(id)              a pad was hit, or a key played, on a module since then
 //   was                     what the step's `note` took down as it began
-//   desk                    the desk's other parts: the Library (tracks, list), share, recorder, control, editing,
+//   desk                    the desk's other parts: the Library (tracks, list), share, recorder, control, together,
 //                           event, and on a guest's page guest
 // It sends "step" (another step) and "done" (this one is done).
 
@@ -36,8 +36,8 @@ import { phaseShift } from "../rig.js";
  * @property {any} [share]
  * @property {any} [recorder]
  * @property {any} [control]
- * @property {any} [editing]
- * @property {any} [event] The page's event (event/event.js), with its host's screen.
+ * @property {any} [event] The page's event (event/event.js).
+ * @property {any} [together] What the page shows of it (together.js).
  * @property {any} [guest] On a guest's page: <pd-guest>.
  * @typedef {"low" | "mid" | "high" | "rms"} Band
  */

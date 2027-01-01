@@ -51,6 +51,7 @@ import { Store } from "./store.js";
  * @property {number | null} [lufs] Its loudness in LUFS, once analysed (analysis.js factsOf); null when there was none to measure.
  * @property {number} [form] The form of the analysis its facts came from (analysis.js ANALYSIS_FORM): one of an older form is made again.
  * @property {number} added When it was added (ms since 1970), for the order of the list.
+ * @property {{ sound: (rate: number) => any, file: () => File }} [lent] One of the page's own songs (starters.js): made on the page when it is played, and not kept.
  * @property {any} [handle] A kept file handle (FileSystemFileHandle), where the browser has them.
  * @property {string} [folder] The id of the kept folder it was found in.
  * @property {string} [path] Its path inside that folder.
@@ -252,7 +253,7 @@ export class Tracks extends EventTarget {
   /** @param {string} id @returns {Status} */
   status(id) {
     const e = this.list.get(id);
-    if (!e || this.files.has(id)) return "ready";
+    if (!e || e.lent || this.files.has(id)) return "ready";
     if (e.stored !== undefined) return "stored";
     const folder = this.#folder(e.folder);
     if (folder) return folder.read ? "missing" : folder.refused ? "refused" : "folder";
@@ -262,6 +263,14 @@ export class Tracks extends EventTarget {
   /** @param {string | undefined} id */
   #folder(id) {
     return id === undefined ? undefined : this.folders.find((f) => f.id === id);
+  }
+
+  /** Puts a song of the page's own in the list for this visit, unless the person removed it before. Whether it is there. @param {Entry} entry */
+  lend(entry) {
+    if (this.removed.has(entry.id)) return false;
+    this.list.set(entry.id, entry);
+    this.#changed("add");
+    return true;
   }
 
   /**
@@ -535,6 +544,7 @@ export class Tracks extends EventTarget {
   /** @param {Entry} entry */
   async #keep(entry) {
     this.list.set(entry.id, entry);
+    if (entry.lent) return; // made anew at every visit (starters.js): nothing of it is kept
     // A handle the browser cannot store is left out of what is kept; the track is still kept.
     if ((await this.store.put("tracks", entry.id, entry)) === undefined && entry.handle) await this.store.put("tracks", entry.id, { ...entry, handle: undefined });
   }
@@ -561,6 +571,7 @@ export class Tracks extends EventTarget {
   async note(id, facts) {
     const e = this.list.get(id);
     if (!e || Object.entries(facts).every(([k, v]) => e[/** @type {keyof Entry} */ (k)] === v)) return;
+    if (e.lent) return void (await this.#keep({ ...e, ...facts }), this.#changed("facts"));
     // onto the record as it is kept now: another page may have removed the track, or freed or kept its copy
     const now = await this.#now(id);
     const mine = this.list.get(id);
@@ -626,7 +637,7 @@ export class Tracks extends EventTarget {
     // kept first: what the list shows is what is kept. While a folder is kept, a later read of it must
     // not bring the track back, so its fingerprint is remembered (without a kept folder nothing can).
     // Its analysis goes with it: added again, a track is analysed again.
-    const remember = this.folders.length ? ids.filter((id) => this.list.has(id)) : [];
+    const remember = ids.filter((id) => this.list.get(id)?.lent || (this.folders.length && this.list.has(id)));
     const copies = ids.filter((id) => this.list.get(id)?.stored !== undefined);
     await Promise.all([this.store.remove("tracks", ids), this.store.remove("analysis", ids), this.store.remove("cues", ids), remember.length && this.store.putAll("removed", remember.map((id) => [id, id])), this.#outOfCrates((id) => ids.includes(id))]);
     this.#forget(ids);
@@ -644,9 +655,11 @@ export class Tracks extends EventTarget {
   async clear() {
     const copies = [...this.list.values()].filter((e) => e.stored !== undefined).map((e) => e.id);
     await Promise.all([...["tracks", "folders", "removed", "analysis", "cues"].map((s) => this.store.clear(/** @type {any} */ (s))), this.#outOfCrates(() => true)]);
+    const lent = [...this.list.values()].filter((e) => e.lent).map((e) => e.id); // the page's own songs stay away too
     this.#forget([...this.list.keys()]);
     this.folders = [];
-    this.removed.clear();
+    this.removed = new Set(lent);
+    if (lent.length) await this.store.putAll("removed", lent.map((id) => [id, id]));
     await this.#drop(copies);
     this.#changed("remove");
     return copies.length;
@@ -697,6 +710,8 @@ export class Tracks extends EventTarget {
    * @returns {Promise<File | null>}
    */
   async file(id, ask) {
+    const { lent } = this.list.get(id) ?? {};
+    if (lent) return lent.file();
     const known = this.files.get(id);
     if (known && !this.#fromCopy.has(id)) return known;
     // a kept copy is taken again for each read: another page may have freed it, or removed its track, since (its file

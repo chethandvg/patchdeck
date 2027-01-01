@@ -78,6 +78,8 @@ export class Guest extends EventTarget {
     this.lead = null;
     /** @type {{ module: string, sound: string, keys: [number, number], ring: boolean, release: number, lasts?: number }[]} what each instrument of the host plays now */
     this.instruments = [];
+    /** @type {{ part: string, free: boolean, by: string }[]} what it may pick, and who plays what; empty where the host hands things out itself */
+    this.parts = [];
     /** @type {{ id: number, title: string, by: string, votes: number, mine: number, played: boolean }[]} */
     this.requests = [];
     /** Whether the host takes requests. */
@@ -312,6 +314,11 @@ export class Guest extends EventTarget {
     this.#to("ended", why);
   }
 
+  /** Whether it read the code on the host's screen: it is in the same room. */
+  get near() {
+    return !!this.invite?.near;
+  }
+
   /** This device's key for the event, public half. */
   get pub() {
     return publicOf(this.key);
@@ -383,8 +390,7 @@ export class Guest extends EventTarget {
     place: ({ key, seconds }) => {
       this.place = bytesOf(key);
       this.seconds = seconds;
-      const { secret, host } = /** @type {import("./invite.js").Invite} */ (this.invite);
-      this.back = { link: linkOf(this.link, { secret, host }), name: this.name, key: base64url(this.key), place: key, seconds };
+      this.back = { link: linkOf(this.link, /** @type {import("./invite.js").Invite} */ (this.invite)), name: this.name, key: base64url(this.key), place: key, seconds };
       this.#keep();
     },
     desk: ({ setup }) => {
@@ -393,6 +399,10 @@ export class Guest extends EventTarget {
     },
     set: (m) => {
       if (this.newest.take(m)) this.#tell("set", { module: m.module, control: m.control, value: m.value });
+    },
+    parts: ({ list }) => {
+      this.parts = list;
+      this.#tell("change");
     },
     beat: (m) => {
       this.line.take(m);
@@ -448,6 +458,21 @@ export class Guest extends EventTarget {
     const beat = snap > 0 ? this.hitBeat(snap) : null;
     this.sets.now({ module, control: act, value, ...(beat !== null && { beat }), ...(velocity < 1 && { velocity }) });
     return beat;
+  }
+
+  /** Picks the part it plays; "": none, it only listens. @param {string} part */
+  take(part) {
+    return this.#send("take", { part });
+  }
+
+  /** Calls itself something else, also for the next time this tab comes back. @param {string} name */
+  rename(name) {
+    this.name = plain(name, MOST_NAME) || this.name;
+    if (this.back) {
+      this.back.name = this.name;
+      this.#keep();
+    }
+    return this.#send("hello", { name: this.name });
   }
 
   /** Asks for a track. @param {string} title */

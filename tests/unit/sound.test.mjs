@@ -2,14 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
 // The rig and its sound half on the real engine (WebAssembly, in Node): the engine's blocks follow
-// the rig through levels 1, 2 and 3, the controls arrive, the readings fill module.out, a deck plays
+// the rig through desks 1, 2 and 3, the controls arrive, the readings fill module.out, a deck plays
 // and stops at its end, and changing the level while a deck plays makes no click.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { gainOf } from '@chethandvg/design-system/core.js';
-import { freeOf, levelsHeld, overLimit } from '../../src/free.js';
+import { overLimit } from '../../src/free.js';
 import { Rig } from '../../src/rig.js';
-import { LEVELS, setupOf } from '../../src/setups.js';
+import { DESKS, setupOf } from '../desks.mjs';
 import { HALVES, Sound, TrackDeck, blocksNeeded } from '../../src/sound.js';
 import { TABLE, engineLimits } from '../../src/device.js';
 import { LIGHT_FLOOR_DB, lightOfLevel } from '../../src/levels.js';
@@ -23,7 +23,7 @@ const SR = 48000;
 const blocksOf = (sound, id) => sound.made.get(id)?.blocks ?? [];
 const power = (r) => (r ? r.low ** 2 + r.mid ** 2 + r.high ** 2 : 0);
 
-test('level 1: a deck through the master (gain, limiter) to the output', async () => {
+test('desk 1: a deck through the master (gain, limiter) to the output', async () => {
   const { sound, close } = await desk(1);
   try {
     const [deck] = blocksOf(sound, 'deck:A');
@@ -87,7 +87,7 @@ test('a load the engine does not take in time says so in words and leaves the de
     const late = Object.assign(new Error('the engine did not take the track in 120 s'), { code: 'load-late', values: { seconds: 120 } });
     engine.load = () => Promise.reject(late);
     await assert.rejects(sound.load(deck, tone(440, 1), { id: 'a', title: 'A' }, null, true), { message: 'the sound engine did not take it in 2 min' });
-    assert.deepEqual([deck.deck.track.title, deck.deck.track.loading ?? false], ['No track', false], 'the title does not stay "Reading A"');
+    assert.deepEqual([deck.deck.track.title, deck.deck.track.loading ?? false], ['No song yet', false], 'the title does not stay "Reading A"');
     // the kit's Engine ends the older load of a deck when a newer one begins (host.js, load): replaced
     let replaced;
     engine.load = () => new Promise((resolve) => (replaced = () => resolve({ ok: false, replaced: true })));
@@ -96,7 +96,7 @@ test('a load the engine does not take in time says so in words and leaves the de
     engine.load = async (...of) => (replaced(), await new Promise((r) => setTimeout(r, 20)), take(...of));
     const titles = [];
     const newer = sound.load(deck, tone(880, 1), { id: 'b', title: 'B' }, null, true);
-    await assert.rejects(older, { message: 'another track was loaded onto this deck meanwhile' });
+    await assert.rejects(older, { message: 'another song was picked here meanwhile' });
     titles.push(deck.deck.track.title);
     await newer;
     titles.push(deck.deck.track.title);
@@ -106,7 +106,7 @@ test('a load the engine does not take in time says so in words and leaves the de
   }
 });
 
-test('levels 1 -> 2 -> 1 while a deck plays: the blocks follow and nothing clicks', async (t) => {
+test('desks 1 -> 2 -> 1 while a deck plays: the blocks follow and nothing clicks', async (t) => {
   const { engine, rig, sound, close } = await desk(1);
   try {
     await sound.load(rig.get('deck:A'), tone(440, 120), { id: 'a', title: 'A' });
@@ -140,9 +140,9 @@ test('levels 1 -> 2 -> 1 while a deck plays: the blocks follow and nothing click
     assert.ok(steady > 0.9 * own && steady < 1.1 * own, `the tone plays through (${steady} against ${own})`);
     // A straight 5 ms glide adds at most peak/240 to a step (web-audio-kit's NO-CLICK bound).
     const bound = own + (2 * 0.5) / 240;
-    t.diagnostic(`tone's own step ${own.toFixed(5)}, steady ${steady.toFixed(5)}, level 1 to 2 ${up.toFixed(5)} (${(up / own).toFixed(3)} times), level 2 to 1 ${down.toFixed(5)} (${(down / own).toFixed(3)} times), bound ${bound.toFixed(5)}`);
-    assert.ok(up <= bound, `level 1 to 2: largest step ${up} within ${bound}`);
-    assert.ok(down <= bound, `level 2 to 1: largest step ${down} within ${bound}`);
+    t.diagnostic(`tone's own step ${own.toFixed(5)}, steady ${steady.toFixed(5)}, desk 1 to 2 ${up.toFixed(5)} (${(up / own).toFixed(3)} times), desk 2 to 1 ${down.toFixed(5)} (${(down / own).toFixed(3)} times), bound ${bound.toFixed(5)}`);
+    assert.ok(up <= bound, `desk 1 to 2: largest step ${up} within ${bound}`);
+    assert.ok(down <= bound, `desk 2 to 1: largest step ${down} within ${bound}`);
     assert.equal(engine.x.eng_refused(), 0, 'the engine refused nothing');
   } finally {
     close();
@@ -203,11 +203,11 @@ test('the limiter holds a loud mix under full scale, and the master says it is l
   }
 });
 
-// --- level 3: the channel strip (EQ, filter, channel) ----------------------------------------------
+// --- desk 3: the channel strip (EQ, filter, channel) ----------------------------------------------
 
 const STRIP = { 'eq:A': ['split'], 'filter:A': ['filter'], 'ch:A': ['gain', 'gain'], 'eq:B': ['split'], 'filter:B': ['filter'], 'ch:B': ['gain', 'gain'] };
 
-test('levels 2 -> 3 -> 2 while a deck plays: the strips follow the rig, block by block, and nothing clicks', async (t) => {
+test('desks 2 -> 3 -> 2 while a deck plays: the strips follow the rig, block by block, and nothing clicks', async (t) => {
   const { engine, rig, sound, close } = await desk(2);
   try {
     await sound.load(rig.get('deck:A'), tone(440, 120), { id: 'a', title: 'A' });
@@ -245,10 +245,10 @@ test('levels 2 -> 3 -> 2 while a deck plays: the strips follow the rig, block by
     const bound = own + (2 * largestPeak(x, at3 - 9600, at3)) / 240;
     const up = largestStep(x, at3 - 64, done3 + 960);
     const down = largestStep(x, at2 - 64, done2 + 960);
-    t.diagnostic(`own step ${own.toFixed(5)}, bound ${bound.toFixed(5)}; level 2 to 3 (frames ${at3} to ${done3}) ${up.toFixed(5)} (${(up / bound).toFixed(3)} of the bound), level 3 to 2 (frames ${at2} to ${done2}) ${down.toFixed(5)} (${(down / bound).toFixed(3)})`);
+    t.diagnostic(`own step ${own.toFixed(5)}, bound ${bound.toFixed(5)}; desk 2 to 3 (frames ${at3} to ${done3}) ${up.toFixed(5)} (${(up / bound).toFixed(3)} of the bound), desk 3 to 2 (frames ${at2} to ${done2}) ${down.toFixed(5)} (${(down / bound).toFixed(3)})`);
     assert.ok(own > 0.01, 'the tone plays through');
-    assert.ok(up <= bound, `level 2 to 3: ${up} > ${bound}`);
-    assert.ok(down <= bound, `level 3 to 2: ${down} > ${bound}`);
+    assert.ok(up <= bound, `desk 2 to 3: ${up} > ${bound}`);
+    assert.ok(down <= bound, `desk 3 to 2: ${down} > ${bound}`);
     assert.equal(engine.x.eng_refused(), 0, 'the engine refused nothing');
   } finally {
     close();
@@ -265,18 +265,18 @@ const monoTone = (hz, seconds, level) => ({ sampleRate: SR, channels: [tone(hz, 
  * peak / the 240 frames of a glide); and the loudest sample on the way, over the louder of before
  * and after, in the same bound (and in dB).
  */
-/** Level `level` chosen (0: Free, the free desk made from the desk in use, as on a first visit). */
+/** Level `level` chosen (0: Free, the desk made from the desk in use, as on a first visit). */
 async function change(engine, rig, sound, level) {
   const [m] = await across(engine, async () => {
-    rig.load(level ? setupOf(level) : freeOf(rig.current()));
+    rig.load(level ? setupOf(level) : rig.current());
     await sound.follow();
   });
   return m;
 }
 
-test('every change between levels 1 to 7 and Free while both decks play makes no click and is never louder on the way than before and after', async (t) => {
+test('every change between desks 1 to 7 and Free while both decks play makes no click and is never louder on the way than before and after', async (t) => {
   // Deck A plays 443 Hz at 0.4, deck B 2999.7 Hz at 0.3; the crossfader stands at A only (deck B
-  // plays but is not heard) or in the middle. Each path ends at level 1, where deck B goes. With
+  // plays but is not heard) or in the middle. Each path ends at desk 1, where deck B goes. With
   // the channel's Gain at +3 dB and its Level at 0.4, its two blocks leave together.
   const paths = [
     { cross: 0, levels: [3, 4, 3, 2, 4, 2, 1] },
@@ -285,12 +285,12 @@ test('every change between levels 1 to 7 and Free while both decks play makes no
     { cross: 0.5, levels: [3, 1] },
     { cross: 0.5, levels: [3, 2], channel: { gain: 1, level: 0.4 } },
     { cross: 0.5, levels: [4, 1], channel: { gain: 1, level: 0.4 } },
-    { cross: 0.5, levels: [4, 6, 3, 6, 1] }, // level 6 adds the players, and sums the master's inputs with two gains
-    // levels 5 and 6: the form-5 decks, the effects unit, the headphones; then the players
+    { cross: 0.5, levels: [4, 6, 3, 6, 1] }, // desk 6 adds the players, and sums the master's inputs with two gains
+    // desks 5 and 6: the form-5 decks, the effects unit, the headphones; then the players
     { cross: 0.5, levels: [5, 6, 5, 4, 5, 3, 6, 2, 5, 1] },
     { cross: 0, levels: [6, 1] },
     { cross: 0.5, levels: [5, 2], channel: { gain: 1, level: 0.4 } },
-    // level 7: four decks, the second effects unit, the looper, the watchers; and Free
+    // desk 7: four decks, the second effects unit, the looper, the watchers; and Free
     { cross: 0.5, levels: [6, 7, 0, 7, 5, 0, 3, 7, 1] },
     { cross: 0, levels: [7, 2, 0, 1] },
     { cross: 0.5, levels: [7, 4], channel: { gain: 1, level: 0.4 } },
@@ -323,7 +323,7 @@ test('every change between levels 1 to 7 and Free while both decks play makes no
   t.diagnostic(`worst: step ${worst.step.toFixed(3)} of the bound; loudest ${worst.level.toFixed(3)} of it over before and after (${worst.db.toFixed(2)} dB)`);
 });
 
-test('level 5: the effects unit stands between the crossfader and the master; added it changes nothing heard, it keeps time with the desk\'s one clock (the deck that leads, not the crossfader), and levels 4 -> 5 -> 4 make no click', async (t) => {
+test('desk 5: the effects unit stands between the crossfader and the master; added it changes nothing heard, it keeps time with the desk\'s one clock (the deck that leads, not the crossfader), and desks 4 -> 5 -> 4 make no click', async (t) => {
   const { engine, rig, sound, close } = await desk(4);
   try {
     await sound.load(rig.get('deck:A'), monoTone(443, 240, 0.4), { id: 'a', title: 'A' });
@@ -338,7 +338,7 @@ test('level 5: the effects unit stands between the crossfader and the master; ad
     rig.get('deck:B').play(true);
     await sleep(40);
     const up = await change(engine, rig, sound, 5);
-    t.diagnostic(`level 4 to 5: step ${up.step.toFixed(3)} of the bound, loudest ${up.level.toFixed(3)} of it (${up.db.toFixed(2)} dB)`);
+    t.diagnostic(`desk 4 to 5: step ${up.step.toFixed(3)} of the bound, loudest ${up.level.toFixed(3)} of it (${up.db.toFixed(2)} dB)`);
     assert.ok(up.step <= 1 && up.level <= 1, JSON.stringify(up));
     const [fx] = blocksOf(sound, 'fx:1');
     const b = sound.blocks;
@@ -372,7 +372,7 @@ test('level 5: the effects unit stands between the crossfader and the master; ad
     rig.set('fx:1', 'effect', 'echo');
     await sleep(200);
     const down = await change(engine, rig, sound, 4);
-    t.diagnostic(`level 5 to 4 with the echo engaged: step ${down.step.toFixed(3)} of the bound, loudest ${down.level.toFixed(3)} of it (${down.db.toFixed(2)} dB)`);
+    t.diagnostic(`desk 5 to 4 with the echo engaged: step ${down.step.toFixed(3)} of the bound, loudest ${down.level.toFixed(3)} of it (${down.db.toFixed(2)} dB)`);
     assert.ok(down.step <= 1, JSON.stringify(down));
     assert.ok(!sound.made.has('fx:1'));
     assert.equal(engine.x.eng_refused(), 0, 'the engine refused nothing');
@@ -526,28 +526,21 @@ test('the channel: Gain at its top is exactly +3 dB, Level and power arrive, Cli
 
 // --- the device table, the meter's number and the Clip sign -----------------------------------------
 
-test('the level choice offers on each row of the device table the levels it holds, counted as the Add list counts (every limit, not only the decks), and says in words why it leaves one out', () => {
-  /** @type {Record<string, { held: number[], words: string }>} */
-  const offered = {};
-  for (const [name, row] of Object.entries(TABLE)) {
-    const limits = engineLimits(row, SR);
-    offered[name] = levelsHeld(LEVELS, limits);
-    for (const level of offered[name].held) assert.equal(overLimit(blocksNeeded(setupOf(level)), limits), null, `the ${name} row at level ${level}`);
-  }
-  // level 7 (four decks, two effects units, 14 gains) is the standard row's only; its gains are within the row's, which
-  // hold the fullest free desk (desk.test.mjs). The small row holds two decks, one effects unit and 10 gains.
-  assert.deepEqual(offered, {
-    standard: { held: [1, 2, 3, 4, 5, 6, 7], words: '' },
-    small: { held: [1, 2, 3, 4, 5, 6], words: 'Level 7 needs 4 decks, and this device holds 2 decks at most.' },
-  });
+/** The desks (tests/desks.mjs) a row of the device table holds, by their number: counted as the Add list counts, every limit and not only the songs. @param {any} row */
+const heldOn = (row) => DESKS.filter((s) => !overLimit(blocksNeeded(s), engineLimits(row, SR))).map((s) => s.level);
+
+test('each row of the device table holds the desks it should', () => {
+  // the largest (four songs, two effects units, 14 gains) is the standard row's only; its gains are within the row's, which hold
+  // the fullest desk there is (desk.test.mjs). The small row holds two songs, one effects unit and 10 gains.
+  assert.deepEqual(Object.fromEntries(Object.entries(TABLE).map(([name, row]) => [name, heldOn(row)])), { standard: [1, 2, 3, 4, 5, 6, 7], small: [1, 2, 3, 4, 5, 6] });
 });
 
-test('every level a row offers is built whole on every row of the device table, going up one level at a time', async (t) => {
+test('every desk a row holds is built whole on every row of the device table, going up one level at a time', async (t) => {
   for (const [name, row] of Object.entries(TABLE)) {
     const { engine, rig, sound, close } = await desk(1, row);
-    const { held } = levelsHeld(LEVELS, engineLimits(row, SR));
+    const held = heldOn(row);
     try {
-      for (const setup of LEVELS.filter((s) => held.includes(s.level))) {
+      for (const setup of DESKS.filter((s) => held.includes(s.level))) {
         if (setup.level > 1) {
           rig.load(setup);
           await sound.follow();
@@ -616,7 +609,7 @@ test('the Clip sign lights for a short clip between two frames, which the latest
   }
 });
 
-// --- level 5: the headphone cue, and a silenced deck when the strips leave ------------------------------
+// --- desk 5: the headphone cue, and a silenced deck when the strips leave ------------------------------
 
 /** A stereo track: `hzL` at `levelL` on the left, `hzR` at `levelR` on the right. */
 const stereoTones = (hzL, hzR, seconds, levelL, levelR) => ({ sampleRate: SR, channels: [tone(hzL, seconds, levelL).channels[0], tone(hzR, seconds, levelR).channels[0]] });
@@ -637,7 +630,7 @@ const apart = (engine, c1, c2, frames = 9600) => {
   return d;
 };
 
-/** Level 5 with deck A (443 Hz left at 0.4, 997 Hz right at 0.2) and deck B (2999.7 Hz at 0.3) playing; the crossfader at A only. */
+/** Desk 5 with deck A (443 Hz left at 0.4, 997 Hz right at 0.2) and deck B (2999.7 Hz at 0.3) playing; the crossfader at A only. */
 async function cueDesk() {
   const d = await desk(5);
   await d.sound.load(d.rig.get('deck:A'), stereoTones(443, 997, 60, 0.4, 0.2), { id: 'a', title: 'A' });
@@ -649,14 +642,14 @@ async function cueDesk() {
   return d;
 }
 
-test('level 5: Cue sends a channel\'s sound after Gain to the headphones; Split is the master in mono on the left and the headphones in mono on the right', async (t) => {
+test('desk 5: Cue sends a channel\'s sound after Gain to the headphones; Split is the master in mono on the left and the headphones in mono on the right', async (t) => {
   const { engine, rig, sound, close } = await cueDesk();
   try {
     const [trimB] = blocksOf(sound, 'ch:B');
     const fresh = [rig.get('master').controls.route, sound.blocks.value(0, 'route'), rmsOf(engine, 0), rmsOf(engine, 1)];
-    t.diagnostic(`a fresh device at level 5: route ${fresh[0]} (engine ${fresh[1]}), left ${fresh[2].toFixed(5)}, right ${fresh[3].toFixed(5)}`);
-    assert.ok(fresh[0] === 'master' && fresh[1] === 0, 'a fresh device starts with Master only: going up to level 5 leaves the speakers as they were');
-    assert.ok(Math.abs(fresh[2] / (0.4 / Math.SQRT2) - 1) < 0.01 && Math.abs(fresh[3] / (0.2 / Math.SQRT2) - 1) < 0.01, 'the master in stereo, as at level 4');
+    t.diagnostic(`a fresh device at desk 5: route ${fresh[0]} (engine ${fresh[1]}), left ${fresh[2].toFixed(5)}, right ${fresh[3].toFixed(5)}`);
+    assert.ok(fresh[0] === 'master' && fresh[1] === 0, 'a fresh device starts with Master only: going up to desk 5 leaves the speakers as they were');
+    assert.ok(Math.abs(fresh[2] / (0.4 / Math.SQRT2) - 1) < 0.01 && Math.abs(fresh[3] / (0.2 / Math.SQRT2) - 1) < 0.01, 'the master in stereo, as at desk 4');
     rig.set('master', 'route', 'split'); // chosen on purpose
     rig.set('master', 'cueMix', 0); // the headphones: the cue only
     rig.set('ch:B', 'cue', true);
@@ -687,14 +680,14 @@ test('level 5: Cue sends a channel\'s sound after Gain to the headphones; Split 
     await sound.follow();
     rig.load(setupOf(4));
     await sound.follow();
-    assert.deepEqual([sound.blocks.value(trimB, 'cue'), sound.blocks.value(0, 'route'), sound.blocks.value(0, 'blend')], [0, 0, 1], 'below level 5: no cue, the master in stereo, the headphones\' channels carry the master');
+    assert.deepEqual([sound.blocks.value(trimB, 'cue'), sound.blocks.value(0, 'route'), sound.blocks.value(0, 'blend')], [0, 0, 1], 'below desk 5: no cue, the master in stereo, the headphones\' channels carry the master');
     assert.equal(engine.x.eng_refused(), 0);
   } finally {
     close();
   }
 });
 
-test('level 5: a Cue key, the blend, the Phones level, the route and levels 4 and 5 make no click on any of the four channels', async (t) => {
+test('desk 5: a Cue key, the blend, the Phones level, the route and desks 4 and 5 make no click on any of the four channels', async (t) => {
   const { engine, rig, sound, close } = await cueDesk();
   try {
     const steps = [
@@ -710,8 +703,8 @@ test('level 5: a Cue key, the blend, the Phones level, the route and levels 4 an
       ['Phones back to 0 dB', async () => rig.set('master', 'phones', 0.5)],
       ['Cue A on', async () => rig.set('ch:A', 'cue', true)],
       ['Cue B off', async () => rig.set('ch:B', 'cue', false)],
-      ['level 4', async () => (rig.load(setupOf(4)), await sound.follow())],
-      ['level 5', async () => (rig.load(setupOf(5)), await sound.follow())],
+      ['desk 4', async () => (rig.load(setupOf(4)), await sound.follow())],
+      ['desk 5', async () => (rig.load(setupOf(5)), await sound.follow())],
     ];
     let worst = 0;
     for (const [what, act] of steps) {
@@ -729,7 +722,7 @@ test('level 5: a Cue key, the blend, the Phones level, the route and levels 4 an
   }
 });
 
-test('level 5: a deck cued and on the master is heard in line with itself at the default blend, through the master\'s limiter', async (t) => {
+test('desk 5: a deck cued and on the master is heard in line with itself at the default blend, through the master\'s limiter', async (t) => {
   // The master's limiter delays it by its look-ahead (1.5 ms); the engine delays the cue mix as much. Without
   // that, a deck cued and heard in the master cancelled in the headphones at 333 Hz and 1000 Hz.
   for (const hz of [333.3333, 666.6667, 1000]) {
@@ -759,7 +752,7 @@ test('level 5: a deck cued and on the master is heard in line with itself at the
 
 test('going down to a level without the strips pauses a playing deck its strip had silenced; one only quieter plays on', async (t) => {
   // Deck A 443 Hz at 0.4, deck B 2999.7 Hz at 0.3, both playing, the crossfader in the middle. Deck B's strip
-  // silences it (each way in turn); going from level 3, or from level 6 with its effects unit, headphones and
+  // silences it (each way in turn); going from desk 3, or from desk 6 with its effects unit, headphones and
   // players, down to 2 must not let it be heard.
   const ways = [
     ['its Level at 0', (rig) => rig.set('ch:B', 'level', 0), true],
@@ -778,7 +771,7 @@ test('going down to a level without the strips pauses a playing deck its strip h
       await sound.follow();
       await sleep(250);
       const found = silencedDecks(rig, setupOf(2)).map((m) => m.id);
-      assert.deepEqual(silencedDecks(rig, setupOf(4)), [], 'the strip stays at level 4');
+      assert.deepEqual(silencedDecks(rig, setupOf(4)), [], 'the strip stays at desk 4');
       const before = rmsOf(engine, 0);
       let paused = /** @type {string[]} */ ([]);
       const [m] = await across(engine, async () => {
@@ -788,14 +781,14 @@ test('going down to a level without the strips pauses a playing deck its strip h
       await sleep(250);
       const after = rmsOf(engine, 0);
       const rise = dbOf(after / before);
-      t.diagnostic(`deck B silenced by ${how}: the mix ${dbOf(before).toFixed(2)} dBFS at level ${top}, ${dbOf(after).toFixed(2)} dBFS at level 2 (${rise >= 0 ? '+' : ''}${rise.toFixed(2)} dB); deck B ${rig.get('deck:B').deck.playing ? 'plays' : 'paused'}; step ${m.step.toFixed(3)} of the bound, loudest on the way ${m.level.toFixed(3)} of it`);
+      t.diagnostic(`deck B silenced by ${how}: the mix ${dbOf(before).toFixed(2)} dBFS at level ${top}, ${dbOf(after).toFixed(2)} dBFS at desk 2 (${rise >= 0 ? '+' : ''}${rise.toFixed(2)} dB); deck B ${rig.get('deck:B').deck.playing ? 'plays' : 'paused'}; step ${m.step.toFixed(3)} of the bound, loudest on the way ${m.level.toFixed(3)} of it`);
       assert.deepEqual([found, paused], pauses ? [['deck:B'], ['deck:B']] : [[], []], how);
       assert.equal(rig.get('deck:B').deck.playing, !pauses, how);
       assert.equal(rig.get('deck:A').deck.playing, true);
       if (pauses) {
         assert.ok(Math.abs(rise) < 0.1, `${how}: the mix moved ${rise} dB`);
         assert.ok(m.step <= 1 && m.level <= 1, `${how}: step ${m.step}, level ${m.level} of the bound`);
-      } else assert.ok(rise > 0.5, `${how}: deck B is heard at level 2 (${rise} dB)`);
+      } else assert.ok(rise > 0.5, `${how}: deck B is heard at desk 2 (${rise} dB)`);
       assert.equal(engine.x.eng_refused(), 0);
     } finally {
       close();
@@ -803,7 +796,7 @@ test('going down to a level without the strips pauses a playing deck its strip h
   }
 });
 
-test('going down from level 5 with a loop and Keep key on: below form 5 the deck leaves its loop and plays on, Keep key stays (as the tempo does), and nothing clicks', async (t) => {
+test('a song that repeats with its key kept goes on so through every change of the desk around it, with no click', async (t) => {
   // Deck A 443 Hz at +4 % with Keep key and a loop of a beat; deck B 2999.7 Hz; the crossfader in the middle.
   const gridded = (bpm, seconds) => ({ peaks: new Float32Array(3 * Math.ceil(seconds * 10)), pps: 10, tempo: { grid: { bpm, first_beat: 0, bar_beat: 0 } }, key: null });
   const { engine, rig, sound, close } = await desk(5);
@@ -823,10 +816,9 @@ test('going down from level 5 with a loop and Keep key on: below form 5 the deck
     const block = () => blocksOf(sound, 'deck:A')[0];
     const engineOf = () => ({ loop: sound.blocks.value(block(), 'loop'), keep: sound.blocks.value(block(), 'keep') });
     assert.deepEqual(engineOf(), { loop: 1, keep: 1 });
-    let said = { paused: /** @type {string[]} */ ([]), left: /** @type {string[]} */ ([]) };
-    for (const [n, left] of [[4, ['deck:A']], [1, []], [5, []]]) {
+    for (const n of [4, 1, 5]) {
       const m = await across(engine, async () => {
-        said = rig.load(setupOf(n));
+        rig.load(setupOf(n));
         await sound.follow();
       }, [0, 1]);
       const span = [];
@@ -836,15 +828,13 @@ test('going down from level 5 with a loop and Keep key on: below form 5 the deck
       }
       const step = Math.max(...m.map((x) => x.step));
       const louder = Math.max(...m.map((x) => x.level));
-      t.diagnostic(`level ${n}: left ${JSON.stringify(said.left)}; engine ${JSON.stringify(engineOf())}; deck A at beats ${span[0].toFixed(2)} to ${span.at(-1).toFixed(2)}; step ${step.toFixed(3)}, louder ${louder.toFixed(3)} of the bound`);
-      assert.deepEqual(said.left, left, `level ${n}: the decks that left their loop`);
-      assert.deepEqual(engineOf(), { loop: 0, keep: 1 }, `level ${n}: the loop off, Keep key kept`);
-      assert.equal(a.loop.on, false);
-      assert.ok(span.every((v, i) => i === 0 || v > span[i - 1]), `level ${n}: the deck plays on, out of its loop: ${span.map((v) => v.toFixed(2)).join(' ')}`);
+      t.diagnostic(`desk ${n}: engine ${JSON.stringify(engineOf())}; deck A at beats ${span[0].toFixed(2)} to ${span.at(-1).toFixed(2)}; step ${step.toFixed(3)}, louder ${louder.toFixed(3)} of the bound`);
+      assert.deepEqual(engineOf(), { loop: 1, keep: 1 }, `desk ${n}: both stay`);
+      assert.equal(a.loop.on, true);
+      assert.ok(span.every((v) => v >= loop.from * 2 - 0.01 && v <= loop.to * 2 + 0.01), `desk ${n}: it stays in its loop (at 120 beats a minute a second is two beats): ${span.map((v) => v.toFixed(2)).join(' ')}`);
       assert.ok(step <= 1 && louder <= 1, `level ${n}: step ${step}, louder ${louder} of the bound`);
     }
-    // back at level 5 the loop's keys bring it back (Loop goes back into the last loop)
-    assert.ok(a.loopOn(true) && a.loop.from === loop.from && a.loop.to === loop.to);
+    assert.ok(a.loop.from === loop.from && a.loop.to === loop.to, 'the same loop');
     assert.equal(engine.x.eng_refused(), 0);
   } finally {
     close();

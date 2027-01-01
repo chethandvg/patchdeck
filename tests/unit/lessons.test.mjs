@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The lessons (src/lessons/): the table's own form (every text there, every control one of its desk, every kind of the free desk
-// taught or waiting), the practice tracks (the tempo and the loudness the analysis reads), the practice desk's store, and every
+// The lessons (src/lessons/): the table's own form (every text there, every control one of its desk, every kind of the desk
+// taught or waiting), the practice desk's store, and every
 // lesson walked on the real engine (WebAssembly, in Node). A walk goes step by step: with nothing done for longer than a bar the
 // step does not pass; with a wrong hand (the same move on another deck, the slider at its other end, another key) it does not
 // pass; with the move Show me makes, done by the rig and with no element or click, it passes. What only a page has (the
@@ -13,23 +13,23 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import init from '@chethandvg/track-analysis/web';
-import { analyzeChannels } from '@chethandvg/track-analysis/worker';
 import { TABLE, engineLimits } from '../../src/device.js';
 import { Packs } from '../../src/instruments.js';
-import { LESSONS, NEEDS, WAITS, deskOf, withoutLesson } from '../../src/lessons/table.js';
-import { PRACTICE, RATE, makeTrack, practiceFiles } from '../../src/lessons/music.js';
+import { LESSONS, NEEDS, PATHS, WAITS, deskOf, withoutLesson } from '../../src/lessons/table.js';
 import { NOWHERE, practiceGuest, practiceHost } from '../../src/lessons/stand-in.js';
 import { FLOOR, Walk } from '../../src/lessons/walk.js';
+import './no-page.mjs';
+import { Blend } from '../../src/blend.js';
 import { PageEvent } from '../../src/event/event.js';
-import { KINDS, placeSound } from '../../src/free.js';
+import { Picks } from '../../src/event/picks.js';
+import { KINDS, addModule, overLimit, placeSound } from '../../src/free.js';
 import { Guest } from '../../src/link/guest.js';
 import { inviteOf } from '../../src/link/invite.js';
 import { PracticeStore, practiceStorage, practising } from '../../src/practice.js';
-import { LOOP_BEATS } from '../../src/rig.js';
+import { LOOP_BEATS, removeModule } from '../../src/rig.js';
+import { RATE, STARTERS, makeTrack } from '../../src/starters.js';
 import { blocksNeeded } from '../../src/sound.js';
 import { MOVES, PARTS, PLACE, pickOf, placeName } from '../../src/space.js';
-import { overLimit } from '../../src/free.js';
 import { controlWords, typeOf } from '../../src/names.js';
 import en from '../../src/text/en.json' with { type: 'json' };
 import words from '../../src/text/lessons/en.json' with { type: 'json' };
@@ -41,18 +41,18 @@ const moves = (step) => [step.show ?? []].flat();
 
 const wasm = await compile();
 const page = new WebAssembly.Instance(wasm.module, {}).exports;
-const tracks = PRACTICE.map((track, n) => {
+const tracks = STARTERS.map((track, n) => {
   const x = makeTrack(page, track);
   const channels = [0, 1].map((c) => Float32Array.from({ length: x.length / 2 }, (_, i) => x[2 * i + c]));
   const grid = { bpm: track.bpm, first_beat: 0, bar_beat: 0 };
-  const analysis = /** @type {any} */ ({ tempo: { bpm: track.bpm, grid, readings: [{ bpm: track.bpm, num: 1, den: 1, grid }], chosen: -1 }, key: { name: 'Am', tonic: 9, minor: true, confidence: 0.6 }, peaks: new Float32Array(3 * 10 * Math.ceil(channels[0].length / RATE)), pps: 10 });
+  const analysis = /** @type {any} */ ({ tempo: { bpm: track.bpm, grid, readings: [{ bpm: track.bpm, num: 1, den: 1, grid }], chosen: -1 }, key: { ...track.key, confidence: 0.6 }, peaks: new Float32Array(3 * 10 * Math.ceil(channels[0].length / RATE)), pps: 10 });
   return { about: { id: `practice ${n}`, title: `Practice ${n}` }, decoded: { sampleRate: RATE, channels }, analysis };
 });
 
 test('the table: every lesson has its place, its name and two to five steps of one or two sentences, and every text is there', () => {
   assert.equal(new Set(LESSONS.map((l) => l.id)).size, LESSONS.length);
-  for (const path of [1, 2, 3, 4, 5, 6, 7, 0]) assert.ok(LESSONS.some((l) => l.path === path), `no lesson for path ${path}`);
-  assert.deepEqual(LESSONS.map((l) => l.path || 8), LESSONS.map((l) => l.path || 8).sort((a, b) => a - b), 'the paths stand in their order');
+  for (const path of PATHS.keys()) assert.ok(text(PATHS[path]) && LESSONS.some((l) => l.path === path), `no lesson for path ${path}`);
+  assert.deepEqual(LESSONS.map((l) => l.path), LESSONS.map((l) => l.path).sort((a, b) => a - b), 'the paths stand in their order');
   for (const l of LESSONS) {
     assert.ok(text(l.name) && l.steps.length >= 2 && l.steps.length <= 5, l.id);
     for (const deck of [...Object.keys(l.tracks ?? {}), ...(l.plays ?? []), ...Object.keys(l.set ?? {})]) assert.ok(deskOf(l).modules.some((m) => m.id === deck), `${l.id}: ${deck} is not on its desk`);
@@ -62,7 +62,7 @@ test('the table: every lesson has its place, its name and two to five steps of o
     assert.ok(said, `${name}: no text ${step.say}`);
     const sentences = said.split(/[.!?](?=\s|$)/).filter((s) => s.trim()).length;
     assert.ok(sentences >= 1 && sentences <= 2, `${name}: ${sentences} sentences`);
-    if (step.needs) assert.match(text(NEEDS[step.needs]), /press Skip/);
+    if (step.needs) assert.match(text(NEEDS[step.needs]), /tap Skip/);
     for (const { to } of moves(step)) if (typeof to === 'string' && to.startsWith('lesson.')) assert.ok(text(to), to);
   }
 });
@@ -72,12 +72,12 @@ test('every control a step names is one of its desk (or of a module an earlier s
     const here = new Set(deskOf(l).modules.map((m) => m.id));
     for (const step of l.steps) {
       for (const at of [step.at, ...moves(step).map((m) => m.at)]) {
+        if (at && 'on' in at && at.on === 'sheet-desk') here.add(at.part); // what it puts on the desk
         if (!at || 'on' in at) continue;
-        if ('add' in at) here.add(`${at.add}:1`);
-        else if ('deck' in at) assert.ok(here.has(at.deck), `${l.id}: ${at.deck}`);
+        if ('deck' in at) assert.ok(here.has(at.deck), `${l.id}: ${at.deck}`);
         else {
           assert.ok(here.has(at.module), `${l.id}: ${at.module} is not on its desk`);
-          const own = /^(connect|map|open|remove)$/.test(at.part) ? '' : controlWords(typeOf(at.module), at.part, at.cell);
+          const own = /^(connect|map|open|leaves)$/.test(at.part) ? '' : controlWords(typeOf(at.module), at.part, at.cell);
           assert.doesNotMatch(own, /[“”]/, `${l.id}: ${at.module} has no control ${at.part}`); // a name nobody knows is said in quotation marks
         }
       }
@@ -85,7 +85,7 @@ test('every control a step names is one of its desk (or of a module an earlier s
   }
 });
 
-test('every kind of the free desk has a lesson or waits for one, and none does both; a kind without either is found', () => {
+test('every kind of a desk has a lesson or waits for one, and none does both; a kind without either is found', () => {
   assert.deepEqual(withoutLesson(typeOf), []);
   const taught = new Set(steps.map(({ step }) => ('module' in step.at ? typeOf(step.at.module) : '')));
   assert.deepEqual(WAITS.filter((kind) => taught.has(kind)), []);
@@ -94,36 +94,20 @@ test('every kind of the free desk has a lesson or waits for one, and none does b
   assert.ok(all.length >= 17);
 });
 
-test('a small device holds every lesson but the one of four decks; the standard one holds all', () => {
+test('a small device holds every lesson but those of a third source; the standard one holds all', () => {
   const left = (row) => LESSONS.filter((l) => overLimit(blocksNeeded(deskOf(l)), engineLimits(row, 48000))).map((l) => l.id);
   assert.deepEqual(left(TABLE.standard), []);
-  assert.deepEqual(left(TABLE.small), ['four']);
-});
-
-test('the practice tracks: the analysis reads the tempo and the beats they were made with, and one loudness; each sounds in all three bands', async () => {
-  await init({ module_or_path: readFileSync(new URL('../../node_modules/@chethandvg/track-analysis/pkg/web/track_analysis_wasm_bg.wasm', import.meta.url)) });
-  const part = 45 * RATE; // enough for the tempo, the beats and the loudness
-  const read = tracks.map(({ decoded }) => analyzeChannels(RATE, decoded.channels.map((c) => c.slice(0, part)), undefined, TABLE.standard.analysisSeconds));
-  read.forEach(({ tempo, peaks }, n) => {
-    assert.ok(Math.abs(tempo.bpm - PRACTICE[n].bpm) < 0.05, `track ${n}: ${tempo.bpm} bpm`);
-    const beat = (tempo.grid.first_beat * PRACTICE[n].bpm) / 60;
-    assert.ok(Math.abs(beat - Math.round(beat)) < 0.06, `track ${n}: its beats are ${beat} off`);
-    for (const band of [0, 1, 2]) assert.ok(peaks.values.some((v, i) => i % 3 === band && v > 0.02), `track ${n}, band ${band}`);
-  });
-  assert.ok(Math.abs(read[0].loudness - read[1].loudness) < 1.5, `${read[0].loudness} and ${read[1].loudness} LUFS`);
-  const files = practiceFiles(page);
-  assert.deepEqual(files.map((f) => f.name), ['Practice one.wav', 'Practice two.wav']);
-  assert.ok(files.every((f, n) => f.size === 44 + 4 * tracks[n].decoded.channels[0].length));
+  assert.deepEqual(left(TABLE.small), ['four', 'line', 'tab']); // each needs a third song's place
 });
 
 test("the practice desk's store reads the person's settings, takes nothing else of theirs, and keeps nothing", async () => {
   assert.equal(practising, false);
-  const kept = { settings: { prefs: { theme: 'clay' }, 'desk:free': { mine: true } }, tracks: { a: { id: 'a' } } };
+  const kept = { settings: { prefs: { theme: 'clay' }, 'desk': { mine: true } }, tracks: { a: { id: 'a' } } };
   const written = [];
   const request = (result) => { const r = { result }; setTimeout(() => r.onsuccess?.()); return r; };
   const db = { transaction: (store, mode) => { const tx = { objectStore: () => ({ get: (k) => { setTimeout(() => tx.oncomplete()); return { result: kept[store]?.[k] }; }, put: () => written.push(store) }) }; assert.equal(mode, 'readonly'); return tx; } };
   const store = new PracticeStore(/** @type {any} */ ({ open: () => request(db) }));
-  assert.deepEqual([await store.get('settings', 'prefs'), await store.get('settings', 'desk:free'), await store.get('tracks', 'a'), await store.all('tracks')], [{ theme: 'clay' }, undefined, undefined, []]);
+  assert.deepEqual([await store.get('settings', 'prefs'), await store.get('settings', 'desk'), await store.get('tracks', 'a'), await store.all('tracks')], [{ theme: 'clay' }, undefined, undefined, []]);
   await store.put('settings', 'prefs', { theme: 'olive' });
   await store.putAll('tracks', [['b', { id: 'b' }]]);
   assert.deepEqual([await store.get('settings', 'prefs'), await store.keys('tracks')], [{ theme: 'olive' }, ['b']]);
@@ -150,7 +134,8 @@ async function practice(lesson) {
   const load = (deck, n) => d.sound.load(/** @type {any} */ (d.rig.get(deck)), tracks[n].decoded, tracks[n].about, tracks[n].analysis);
   for (const [deck, n] of Object.entries(lesson.tracks ?? {})) await load(deck, n);
   for (const deck of lesson.plays ?? []) /** @type {any} */ (d.rig.get(deck)).play(true);
-  const state = /** @type {Record<string, any>} */ ({ editing: false });
+  const state = /** @type {Record<string, any>} */ ({});
+  /** @type {any} */ (d.rig).blend = new Blend(d.rig);
   /** @type {any} */ (d.rig).delay = { row: { ...TABLE.standard }, open: false, found: null };
   const p = {
     rig: d.rig, sound: d.sound, load, state,
@@ -159,16 +144,17 @@ async function practice(lesson) {
     share: { opened: false, called: 'Blend', coded: false },
     recorder: { take: /** @type {any} */ (null), markers: /** @type {any[]} */ ([]) },
     control: { ports: /** @type {any} */ (null), binds: /** @type {any[]} */ ([{}]), mapping: false, last: /** @type {any} */ (null) },
-    editing: { editing: () => state.editing },
+    together: { screen: { page: 'home', added: [{ speakers: { open: false, sound: null, word: { on: false }, place: 0, list: [{ have: 0 }] } }] } }, // its phones that play along are only their values here (tests/unit/speaker.test.mjs has them)
     row: TABLE.standard, caps: { peers: true, compress: true, decompress: true }, link: () => import('../../src/link/index.js'),
-    event: new PageEvent({ rig: d.rig, row: TABLE.standard, caps: { peers: true, compress: true }, base: 'https://example.org/patchdeck/', page: new EventTarget(), load: { link: () => import('../../src/link/index.js'), screen: async () => ({ PdHost: Screen }) } }),
-    guest: { guest: /** @type {any} */ (null), over: {} },
+    event: new PageEvent({ rig: d.rig, row: TABLE.standard, caps: { peers: true, compress: true }, base: 'https://example.org/patchdeck/', page: new EventTarget(), load: { link: () => import('../../src/link/index.js') } }),
+    guest: { guest: /** @type {any} */ (null), over: {}, page: 'pick', begin() { (this.guest = new Guest({ link: '', name: 'Ravi', row: TABLE.standard, packs: true, .../** @type {any} */ (this.over) })).join(); } },
     close: () => (over.abort(), p.event.end(), d.close()),
   };
   const over = new AbortController();
+  p.event.picks = new Picks({ rig: p.rig, event: p.event, can: () => false, add: () => '' });
   if (lesson.with) {
     inRealTime(d.engine);
-    if (lesson.with === 'host') await practiceHost(p, over.signal, ['pads']);
+    if (lesson.with === 'host') await practiceHost(p, over.signal), await until(() => p.guest.guest?.parts.length, 5000, 'the friend offers the parts');
     else await practiceGuest(p, over.signal, { inside: lesson.with === 'inside' });
     if (lesson.with === 'inside') await until(() => p.event.counts.inside === 1, 5000, 'the practice guest is in');
   }
@@ -192,16 +178,8 @@ function inRealTime(engine) {
   }, 10);
 }
 
-/** The host's screen, as far as an event and a lesson ask of it; its phones that play along are only their values here (tests/unit/speaker.test.mjs has them). */
-class Screen {
-  added = [{ speakers: { open: false, sound: null, word: { on: false }, place: 0, list: [{ have: 0 }] } }];
-  mount() {}
-  unmount() {}
-  remove() {}
-}
-const phonesOf = (p) => p.event.screen.added[0].speakers;
-/** Pressed twice, and only then: what the second press does. */
-const twice = (name, act) => (p) => (p.state[name] ? act(p) : (p.state[name] = true));
+const phonesOf = (p) => p.together.screen.added[0].speakers;
+const friendOf = (p) => p.event.host?.guests[0];
 
 /** What a control outside the rig does in the stand-ins. */
 const PLACES = {
@@ -209,32 +187,34 @@ const PLACES = {
   'dj-master pd-delay 10': (p) => (p.rig.delay.row.outputOffsetMs += 10),
   'dj-master pd-delay none': (p) => (p.rig.delay.row.outputOffsetMs = 0),
   'dj-master pd-delay close': (p) => (p.rig.delay.open = false),
-  'pd-host in': (p) => p.event.host.guests.filter((g) => g.state === 'waiting').forEach((g) => p.event.host.letIn(g.id)),
-  'pd-host what': (p, to) => (p.state.what = to),
-  'pd-host hand': (p) => p.event.host.guests.forEach((g) => p.event.host.hand(g.id, p.state.what, 5)),
-  'pd-host take': (p) => p.event.host.guests.forEach((g) => p.event.host.takeBack(g.id, 'pads')),
-  'pd-host end': twice('ending', (p) => p.event.end()),
+  'sheet-desk looper': (p) => p.rig.load(addModule(p.rig.current(), 'looper')),
+  'sheet-desk pads': (p) => p.rig.load(addModule(p.rig.current(), 'pads')),
+  'together ': (p) => p.event.start({ event: '', name: 'Asha' }),
+  'pd-together friend': (p) => (p.together.screen.page = 'friend'),
+  'pd-together mute': (p) => friendOf(p) && p.event.host.mute(friendOf(p).id, !friendOf(p).muted),
+  'pd-together back': (p) => friendOf(p) && p.event.host.takeBack(friendOf(p).id, 'pads'),
+  'pd-together end': (p) => p.event.end(),
   'pd-speakers toggle': (p) => Object.assign(phonesOf(p), { open: true, list: [{ have: 0 }, { have: 0 }] }),
   'pd-speakers send': (p) => Object.assign(phonesOf(p), { sound: {}, list: [{ have: 1 }, { have: 1 }] }),
   'pd-speakers play': (p) => Object.assign(phonesOf(p), { word: { on: !phonesOf(p).word.on }, place: 2 }),
-  'pd-guest who': (p, to) => (p.state.who = text(to)),
-  'pd-guest go': (p) => (p.guest.guest = new Guest({ link: '', name: p.state.who, row: p.row, packs: true, .../** @type {any} */ (p.guest.over) })).join(),
-  'pd-guest title': (p, to) => (p.state.title = text(to)),
-  'pd-guest send': (p) => p.guest.guest.request(p.state.title),
-  'pd-guest leave': twice('leaving', (p) => p.guest.guest.leave()),
-  'edit ': (p) => (p.state.editing = !p.state.editing),
+  'pd-guest pads': (p) => (p.guest.guest.take('pads'), (p.guest.page = 'play')),
+  'sheet-wish song': (p, to) => (p.state.title = text(to)),
+  'sheet-wish ask': (p) => p.guest.guest.request(p.state.title),
+  'gu-leave ': (p) => (p.state.leaving = true), // what it did can be undone for a moment: the key beside what is said makes it so
+  'toasts act': (p) => p.state.leaving && p.guest.guest.leave(),
   'tracks sort': (p, to) => (p.list.view.sort = to),
   'tracks fits': (p, to) => (p.list.fits = to),
   'tracks newCrate': () => {},
   'tracks named': (p, to) => (p.state.named = to),
   'tracks saveCrate': (p) => p.state.named && p.tracks.crates.set(p.state.named, {}),
-  'share summary': (p) => (p.share.opened = true),
   'share name': (p, to) => (p.share.called = text(to)),
   'share qr': (p) => (p.share.coded = true),
 };
 const toggle = (control) => (p, m) => p.rig.set(m.id, control, !m.controls[control]);
 /** What each key and grid of a module does, by the rig alone: its kind and its name. */
 const KEYS = {
+  'deck bass': (p, m) => p.rig.set(`eq:${m.spec.deck}`, 'cutLow', !p.rig.get(`eq:${m.spec.deck}`).controls.cutLow),
+  'crossfader blend': (p) => p.rig.blend.press(),
   'deck play': (_p, m) => m.play(),
   'deck cue': (_p, m) => m.cue(),
   'deck sync': (_p, m) => m.sync(),
@@ -268,7 +248,6 @@ const KEYS = {
   'tab open': (_p, m) => (m.live.state = m.live.state === 'open' ? 'closed' : 'open'),
   'tab hear': toggle('hear'),
   'space sounds': (p) => p.rig.load(placeSound(p.rig.current(), 'deck:A', true)),
-  'event start': (p) => p.event.start({ event: 'A party', name: 'Asha' }),
   'controller connect': (p) => (p.control.ports = { input: {} }),
   'controller map': (p) => (p.control.mapping = !p.control.mapping),
 };
@@ -277,19 +256,23 @@ const HELD = {
   'deck faster': (_p, m) => (m.nudge(1), () => m.nudge(0)),
   'pads pads': (_p, m, i) => (m.press(i), () => m.lift(i)),
   'synth keys': (_p, m, i) => (m.press(i), () => m.lift(i)),
-  'instrument keys': (_p, m, i) => { const key = m.keyAt(2 * i) ?? m.keyAt(i); m.press(key); return () => m.lift(key); },
+  'instrument keys': (_p, m, i) => { const key = m.surface().cells[i].note; m.press(key); return () => m.lift(key); },
 };
 
 /** One move, done by the rig: no element, no click. */
 async function move(p, walk, at, { press, hold, to }) {
-  if ('row' in at) return p.load(at.deck, at.row);
-  if ('add' in at) return p.rig.load({ ...p.rig.current(), modules: [...p.rig.current().modules.filter((m) => m.type !== 'master'), { id: 'fx:1', type: 'fx', in: ['deck:A'] }, { id: 'master', type: 'master', in: ['fx:1'] }] });
+  if ('row' in at) {
+    const beside = [...p.rig.modules.values()].some((m) => m.id !== at.deck && m.deck?.playing);
+    await p.load(at.deck, at.row);
+    return beside ? p.rig.get(at.deck).play(true) : undefined; // beside one that plays it starts by itself (main.js, playOn)
+  }
   if ('on' in at) return PLACES[`${at.on} ${at.part ?? ''}`](p, to);
   const m = p.rig.get(at.module);
   const key = `${m.type} ${at.part}`;
   const value = typeof to === 'function' ? to(walk) : to;
   if (at.part === 'power') return p.rig.power(m.id, !m.on);
-  if (at.part === 'remove') return p.rig.remove(m.id);
+  if (at.part === 'leaves') return p.rig.load(removeModule(p.rig.current(), m.id));
+  if (m.type === 'master' && at.part === 'curve') return p.rig.set('cross', 'curve', value); // the key for it stands with the volume
   if (m.type === 'space' && PARTS.includes(at.part)) return p.rig.set(m.id, placeName('deck:A'), (m.controls[placeName('deck:A')] ?? PLACE).map((v, i) => (PARTS[i] === at.part ? (at.part === 'move' ? pickOf(MOVES, MOVES.indexOf(value)) : value) : v)));
   if (p.guest.guest && at.part === 'pads') return p.guest.guest.act(m.id, 'press', at.cell); // a guest's hand: only its hit goes to the host
   if (at.part === 'jog') return m.deck.seek(value * m.deck.track.beats);
@@ -312,7 +295,6 @@ async function move(p, walk, at, { press, hold, to }) {
 const OTHER = {
   'fx engaged': { module: 'fx:1', part: 'effect', to: 'flanger' },
   'fx effect': { module: 'fx:1', part: 'effect', to: 'flanger' },
-  'crossfader curve': null, // it has two values: the other is the one it had
   'pads snap': { module: 'pads', part: 'snap', to: '4' },
   'pads mode': { module: 'pads', part: 'mode', to: 'cues' },
   'drums play': { module: 'drums', part: 'fill', press: true },
@@ -323,7 +305,6 @@ const OTHER = {
   'instrument stay': { module: 'instrument', part: 'stay', to: 'own' },
   'space sounds': { module: 'space', part: 'ears', to: 'phones' },
   'space move': { module: 'space', part: 'move', to: 'fly' },
-  'event start': { module: 'deck:A', part: 'cue', press: true },
   'visuals source': { module: 'visuals', part: 'strength', to: 0.9 },
 };
 
@@ -361,6 +342,7 @@ const PERSON = {
   'controller map': (p) => (p.control.binds = [{ again: true }]), // the key was mapped before: its new mapping takes the place of the old one
   'controller play': (p) => { p.control.last = { t: 5, bind: 0 }; p.rig.get('deck:A').play(true); },
   'library own': (p) => p.tracks.list.set('c', {}),
+  'auto wait': async (p) => { for (let k = 0; k < 2000 && p.rig.get('cross').controls.value < 1; k += 1) await sleep(10); }, // it goes over by itself
   'delay tap': (p) => (p.rig.delay.found = { offset: 40, late: 40, sure: 5 }),
 };
 
@@ -381,7 +363,7 @@ for (const lesson of LESSONS) {
           assert.equal(await p.goes(walk, A_BAR), false, `step ${i + 1} passed as ${JSON.stringify(at)} was put back`);
         }
         for (const own of moves(step)) await move(p, walk, own.at ?? step.at, own);
-        PERSON[`${lesson.id} ${step.say.split('.')[2]}`]?.(p);
+        await PERSON[`${lesson.id} ${step.say.split('.')[2]}`]?.(p);
         assert.equal(await p.goes(walk, 8), true, `step ${i + 1} did not pass: ${JSON.stringify(moves(step))}`);
         walk.go(i + 1);
       }
@@ -403,7 +385,10 @@ test('a step passed over leaves the desk as if it had been done: no later step i
     assert.equal(walk.look(), false, `${walk.lesson.id} ${walk.at + 1}: passed over, it does not count as done`);
     walk.go(walk.at + 1);
   };
-  const mine = (p, walk) => moves(walk.step).reduce((before, own) => before.then(() => move(p, walk, own.at ?? walk.step.at, own)), Promise.resolve());
+  const mine = async (p, walk) => {
+    for (const own of moves(walk.step)) await move(p, walk, own.at ?? walk.step.at, own);
+    await PERSON[`${walk.lesson.id} ${walk.step.say.split('.')[2]}`]?.(p);
+  };
   let walked = 0;
   for (const lesson of LESSONS.filter((l) => l.steps.some((s) => !s.needs))) {
     const last = lesson.steps.length - 1;
@@ -446,9 +431,9 @@ test('a step passed over leaves the desk as if it had been done: no later step i
     }
   }
   // a step that ends with the desk at rest again is not done where nothing before it ever was (a move that could not be made)
-  for (const [id, step] of [['first', 4], ['curve', 3], ['filter', 3], ['sync', 3], ['cues', 4], ['effects', 4], ['looper', 4]]) {
+  for (const [id, step] of [['curve', 3], ['filter', 3], ['sync', 3], ['cues', 4], ['effects', 4], ['looper', 4]]) {
     const lesson = /** @type {any} */ (LESSONS.find((l) => l.id === id));
-    const p = await practice({ ...lesson, ...(id === 'first' && { tracks: { 'deck:A': 0 } }) });
+    const p = await practice(lesson);
     const walk = new Walk(lesson, /** @type {any} */ (p));
     try {
       walk.go(step - 1);
@@ -461,13 +446,14 @@ test('a step passed over leaves the desk as if it had been done: no later step i
   t.diagnostic(`${walked} lessons done at their last step with all before it passed over`);
 });
 
-test('under a locked highest level, the first one offered, the first lesson\'s first step waits for a hand too, and Show me and a hand both pass it', async () => {
+test('under a locked highest level, the first one offered, the first lesson\'s step about the volume waits for a hand too, and Show me and a hand both pass it', async () => {
   const lesson = LESSONS.find((l) => l.id === 'first');
   for (const to of [undefined, 0.08]) {
     const p = await practice(lesson);
     p.rig.most = 0.125;
     const walk = new Walk(lesson, /** @type {any} */ (p));
     try {
+      walk.go(3);
       assert.equal(await p.goes(walk, A_BAR), false, 'the lock holds the level low, and nobody turned it');
       const [own] = moves(walk.step);
       await move(p, walk, walk.step.at, to === undefined ? own : { to });
@@ -542,7 +528,7 @@ test('the way back to a cue point: a tap on the bar elsewhere does not pass for 
     walk.go(2);
     a.deck.seek(100);
     assert.equal(await p.goes(walk, 1), false);
-    assert.ok(Math.abs(walk.landed('deck:A') - (100 * 60) / PRACTICE[0].bpm) < 0.2, `the tap led to ${walk.landed('deck:A')} s`);
+    assert.ok(Math.abs(walk.landed('deck:A') - (100 * 60) / STARTERS[0].bpm) < 0.2, `the tap led to ${walk.landed('deck:A')} s`);
     a.mark(0);
     assert.equal(await p.goes(walk, 1), true);
   } finally {
@@ -551,25 +537,24 @@ test('the way back to a cue point: a tap on the bar elsewhere does not pass for 
   }
 });
 
-test('the practice event asks no server, however it is started; a guest that is turned away comes again; one with the pads plays on the beat, and stops when they are taken back', async () => {
+test('the practice event asks no server, however it is started; its friend reads the code and picks the drums, comes again after it was sent out, plays on the beat, and stops when they are taken back', async () => {
   const had = globalThis.WebSocket;
   const asked = [];
   globalThis.WebSocket = /** @type {any} */ (class { constructor(url) { asked.push(url); } });
   const p = await practice(/** @type {any} */ (LESSONS.find((l) => l.id === 'event')));
   try {
-    await p.event.start({ event: 'A party', name: 'Asha' }); // Start event, not Without internet
+    await p.event.start({ event: '', name: 'Asha' });
     const { host } = p.event;
-    const waits = () => host.guests.find((g) => g.state === 'waiting');
-    await until(waits, 6000, 'the guest at the door');
-    assert.deepEqual([host.finding, asked, waits().name], [null, [], words['lesson.event.guest']]);
-    const first = host.link;
-    p.event.remove(waits().id);
+    const friend = () => host.guests.find((g) => g.state === 'in');
+    await until(friend, 6000, 'the friend is in: it read the code');
+    assert.deepEqual([host.finding, asked, friend().name, friend().role], [null, [], words['lesson.event.guest'], 'listen']);
+    const first = friend().id;
+    p.event.remove(first);
     assert.equal(host.guests.length, 0);
-    await until(waits, 6000, 'the guest again');
-    assert.notEqual(host.link, first, 'it came by the new invite');
-    const { id } = waits();
-    host.letIn(id);
-    host.hand(id, 'pads', 5);
+    await until(friend, 6000, 'the friend again');
+    const { id } = friend();
+    assert.notEqual(id, first);
+    await until(() => p.event.holders().has('pads'), 6000, 'it picks the drums');
     const hits = [];
     host.addEventListener('played', (/** @type {any} */ { detail }) => detail.control === 'press' && hits.push(p.sound.beatOfFrame(p.sound.now())));
     await until(() => hits.length >= 3, 8000, 'three hits');
@@ -578,7 +563,7 @@ test('the practice event asks no server, however it is started; a guest that is 
     host.takeBack(id, 'pads');
     const n = hits.length;
     await sleep(2500);
-    assert.equal(hits.length, n, 'no hit after the pads were taken back');
+    assert.equal(hits.length, n, 'no hit after the drums were taken back');
   } finally {
     p.close();
     globalThis.WebSocket = had;

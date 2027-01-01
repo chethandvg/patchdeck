@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title data-t="app.title">Patchdeck</title>
   <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 -->
-  <meta name="description" data-t-content="app.description" content="A modular DJ desk that runs in the browser. Your tracks are read on your own device and never uploaded.">
+  <meta name="description" data-t-content="app.description" content="Mix songs, play drums and keys, and play together with friends, right in the browser. Free, no account. Your songs stay on your own device.">
   <meta name="theme-color" content="#495339">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
@@ -30,95 +30,79 @@
   <script type="module" src="./src/main.js"></script>
 </head>
 <body>
-  <div class="pd" id="app">
-    <header class="pd-top dj-shell">
-      <h1 class="pd-name" data-t="app.title">Patchdeck</h1>
-      <dj-choice id="level" data-t-label="level.name" label="Level"></dj-choice>
-      <dj-button id="edit" data-t-label="edit.toggle" label="Edit desk" toggle lamp hidden></dj-button>
-      <p class="pd-skill" id="skill"></p>
-      <div class="pd-go">
-        <dj-button id="start" data-t-label="app.start" label="Start sound" size="l" lamp></dj-button>
-        <dj-button id="turn" data-t-label="turn.key" label="Rotate" data-t-aria="turn.key.how" aria="Rotate: turn the desk to landscape" toggle lamp hidden></dj-button>
-        <dj-button id="update" data-t-label="app.update" label="Update" hidden></dj-button>
-        <p class="pd-status" id="status" data-t="app.status">Sound starts with a tap on Start sound, or when you load a track.</p>
-      </div>
-      <p class="pd-first" id="first" hidden><span data-t="lessons.first">New here? The first lesson plays you a track at once and shows you the desk.</span> <button type="button" class="pd-key" data-lesson="first" data-t="lessons.first.go">Start the first lesson</button> <button type="button" class="pd-key" data-t="lessons.first.all">All lessons</button></p>
-      <pd-inputs id="inputs" hidden></pd-inputs>
-      <pd-event id="event" hidden></pd-event>
-      <details class="pd-settings" id="settings">
-        <summary class="dj-label" data-t="settings.name">Settings</summary>
-        <div class="pd-set">
-          <dj-choice id="theme" data-t-label="settings.theme" label="Body colour"></dj-choice>
-          <pd-theme id="theme-edit"></pd-theme>
-          <dj-choice id="controls" data-t-label="settings.controls" label="Controls"></dj-choice>
-          <div class="pd-keys">
-            <dj-button id="pause" data-t-label="settings.motion" label="Pause motion" toggle lamp></dj-button>
-            <dj-button id="learn" data-t-label="settings.learn" label="Learn" data-t-aria="settings.learn.how" aria="Learn: show what each module does" toggle lamp></dj-button>
-            <pd-credits></pd-credits>
-            <pd-delay id="delay"></pd-delay>
-            <pd-limit id="limit"></pd-limit>
-            <pd-lessons id="lessons"></pd-lessons>
-            <pd-visitors id="visitors"></pd-visitors>
-          </div>
-          <p class="pd-system" id="system" data-t="settings.motion.system" hidden>Motion is paused by your system's setting.</p>
-        </div>
-      </details>
-      <pd-help id="help"><a class="pd-key" href="./guide.html" data-t="help.name">Help</a></pd-help>
-      <pd-share id="share"></pd-share>
-      <pd-join id="join"></pd-join>
-      <dj-legend class="pd-legend"></dj-legend>
-    </header>
-    <main class="pd-main">
-      <section class="pd-editbar" id="editbar" data-t-aria-label="edit.bar" aria-label="Edit the desk" hidden>
-        <p class="pd-edit-say" data-t="edit.how">Edit mode. Add a module from the list or a socket; move one by its grip (arrow keys, or drag it onto a neighbour); switch one off or remove it. The music plays on.</p>
-        <details class="pd-add"><summary class="dj-label" data-t="edit.add">Add a module</summary><ul class="pd-add-list" name="add"></ul></details>
-      </section>
-      <dj-stage id="desk" class="pd-desk" cables role="region" data-t-aria-label="app.desk" aria-label="The desk">
-        <pd-waves></pd-waves>
-        <dj-deck module="deck:C"></dj-deck>
-        <div class="pd-strip" data-deck="C">
-          <dj-eq module="eq:C"></dj-eq>
-          <dj-filter module="filter:C"></dj-filter>
-          <dj-channel module="ch:C"></dj-channel>
-        </div>
-        <dj-deck module="deck:A"></dj-deck>
-        <div class="pd-strip" data-deck="A">
-          <dj-eq module="eq:A"></dj-eq>
-          <dj-filter module="filter:A"></dj-filter>
-          <dj-channel module="ch:A"></dj-channel>
-        </div>
-        <div class="pd-mix">
-          <dj-crossfader module="cross"></dj-crossfader>
-          <dj-fx module="fx:1"></dj-fx>
-          <dj-master module="master"></dj-master>
-        </div>
-        <div class="pd-strip" data-deck="B">
-          <dj-eq module="eq:B"></dj-eq>
-          <dj-filter module="filter:B"></dj-filter>
-          <dj-channel module="ch:B"></dj-channel>
-        </div>
-        <dj-deck module="deck:B"></dj-deck>
-        <div class="pd-strip" data-deck="D">
-          <dj-eq module="eq:D"></dj-eq>
-          <dj-filter module="filter:D"></dj-filter>
-          <dj-channel module="ch:D"></dj-channel>
-        </div>
-        <dj-deck module="deck:D"></dj-deck>
-        <div class="pd-play">
-          <dj-drums module="drums"></dj-drums>
-          <dj-pads module="pads"></dj-pads>
-          <dj-synth module="synth"></dj-synth>
-          <dj-looper module="looper"></dj-looper>
-          <dj-instrument module="instrument"></dj-instrument>
-        </div>
-        <div class="pd-watch">
-          <dj-recorder module="recorder"></dj-recorder>
-          <dj-visuals module="visuals"></dj-visuals>
-          <dj-controller module="controller"></dj-controller>
-        </div>
+  <div class="pd" id="app" data-view="upright">
+    <div class="pd-frame" id="frame" inert>
+      <header class="pd-bar">
+        <button type="button" class="pd-cap pd-menu" data-opens="sheet-menu" data-t-aria-label="menu.how" aria-label="Menu: settings, help, share"><span data-icon="menu"><b id="where" data-t="app.title">Patchdeck</b></span></button>
+        <pd-inputs id="inputs" hidden></pd-inputs>
+        <button type="button" class="pd-cap" id="start" hidden><span data-t="app.again">Sound on</span></button>
+        <button type="button" class="pd-cap pd-square" id="turn" data-t-aria-label="turn.key" aria-label="Turn sideways" aria-pressed="false" hidden><span data-icon="turn"></span></button>
+        <button type="button" class="pd-cap" id="together" data-main><span data-t="together.name">Play together</span></button>
+      </header>
+      <dj-stage id="desk" class="pd-stage" role="region" data-t-aria-label="app.desk" aria-label="The desk">
+    <dialog class="pd-sheet" id="sheet-volume" aria-labelledby="sheet-volume-h"><div class="pd-box">
+      <header class="pd-sheet-head"><h2 id="sheet-volume-h" tabindex="-1" data-t="menu.volume">Volume and headphones</h2><button type="button" class="pd-key" data-shuts data-t="sheet.close">Close</button></header>
+      <div class="pd-roll" id="volume"></div>
+    </div></dialog>
       </dj-stage>
+      <footer class="pd-foot"><p class="pd-hint" id="hint" role="note"></p><nav class="pd-dock" id="dock" data-t-aria-label="frame.dock" aria-label="What you play"></nav></footer>
+    </div>
+
+    <section class="pd-first" id="first" aria-labelledby="first-h">
+      <h1 id="first-h" data-t="app.title">Patchdeck</h1>
+      <div class="pd-first-go">
+        <div class="pd-ring"><svg id="ring" viewBox="0 0 252 252" aria-hidden="true"></svg><button type="button" class="pd-cap pd-play" id="first-play" data-main><span data-t="first.play">Play</span></button></div>
+        <p><span id="first-say" data-t="first.ready">Two songs are ready. Tap, and mix them.</span><small data-t="first.free">Free. No account.</small></p>
+      </div>
+      <div class="pd-two"><button type="button" class="pd-cap" id="first-own"><span data-t="first.own">Use my own songs</span></button><button type="button" class="pd-cap" id="first-invite"><span data-t="first.invite">I have an invite</span></button></div>
+    </section>
+
+    <dialog class="pd-sheet" id="sheet-desk" aria-labelledby="sheet-desk-h"><div class="pd-box">
+      <header class="pd-sheet-head"><h2 id="sheet-desk-h" tabindex="-1" data-t="desk.title">Your desk</h2><button type="button" class="pd-key" data-shuts data-t="sheet.close">Close</button></header>
+      <div class="pd-roll"></div>
+    </div></dialog>
+    <dialog class="pd-sheet" id="sheet-songs" aria-labelledby="sheet-songs-h"><div class="pd-box pd-tall">
+      <header class="pd-sheet-head"><h2 id="sheet-songs-h" tabindex="-1" data-t="songs.for.a">Song for A</h2><button type="button" class="pd-key" data-shuts data-t="sheet.close">Close</button></header>
       <pd-tracks id="tracks"></pd-tracks>
-    </main>
+    </div></dialog>
+    <dialog class="pd-sheet" id="sheet-together" aria-labelledby="sheet-together-h"><div class="pd-box">
+      <header class="pd-sheet-head"><h2 id="sheet-together-h" tabindex="-1" data-t="together.name">Play together</h2><button type="button" class="pd-key" data-shuts data-t="sheet.close">Close</button></header>
+    </div></dialog>
+    <dialog class="pd-sheet" id="sheet-join" aria-labelledby="sheet-join-h"><div class="pd-box">
+      <header class="pd-sheet-head"><h2 id="sheet-join-h" tabindex="-1" data-t="join.title">Join a friend</h2><button type="button" class="pd-key" data-shuts data-t="sheet.close">Close</button></header>
+      <div class="pd-roll" id="join-roll"></div>
+    </div></dialog>
+    <dialog class="pd-sheet" id="sheet-menu" aria-labelledby="sheet-menu-h"><div class="pd-box">
+      <header class="pd-sheet-head"><h2 id="sheet-menu-h" tabindex="-1" data-t="app.title">Patchdeck</h2><button type="button" class="pd-key" data-shuts data-t="sheet.close">Close</button></header>
+      <div class="pd-roll pd-menu-list">
+        <button type="button" class="pd-key" data-opens="sheet-volume" data-t="menu.volume">Volume and headphones</button>
+        <pd-help id="help"><a class="pd-key" href="./guide.html" data-t="help.name">Help</a></pd-help>
+        <pd-lessons id="lessons"></pd-lessons>
+        <button type="button" class="pd-key" data-opens="sheet-share" data-t="share.name">Save and share</button>
+        <button type="button" class="pd-key" data-opens="sheet-join" data-t="menu.join">Join a friend</button>
+        <button type="button" class="pd-key" data-opens="sheet-settings" data-t="settings.name">Settings</button>
+        <button type="button" class="pd-key" id="update" data-t="app.update" hidden>Update</button>
+      </div>
+    </div></dialog>
+    <dialog class="pd-sheet" id="sheet-share" aria-labelledby="sheet-share-h"><div class="pd-box">
+      <header class="pd-sheet-head"><h2 id="sheet-share-h" tabindex="-1" data-t="share.name">Save and share</h2><button type="button" class="pd-key" data-shuts data-t="sheet.close">Close</button></header>
+      <div class="pd-roll"><pd-share id="share"></pd-share></div>
+    </div></dialog>
+    <dialog class="pd-sheet" id="sheet-settings" aria-labelledby="sheet-settings-h"><div class="pd-box">
+      <header class="pd-sheet-head"><h2 id="sheet-settings-h" tabindex="-1" data-t="settings.name">Settings</h2><button type="button" class="pd-key" data-shuts data-t="sheet.close">Close</button></header>
+      <div class="pd-roll">
+        <dj-choice id="theme" data-t-label="settings.theme" label="Body colour"></dj-choice>
+        <div class="pd-settings-keys">
+          <pd-theme id="theme-edit"></pd-theme>
+          <dj-button id="pause" data-t-label="settings.motion" label="Pause motion" toggle lamp></dj-button>
+          <pd-limit id="limit"></pd-limit>
+          <pd-visitors id="visitors"></pd-visitors>
+          <pd-credits></pd-credits>
+        </div>
+        <p class="pd-say" id="system" data-t="settings.motion.system" hidden>Motion is paused by your system's setting.</p>
+      </div>
+    </div></dialog>
+    <div class="pd-toasts" id="toasts"></div>
   </div>
 </body>
 </html>

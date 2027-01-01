@@ -18,7 +18,7 @@ import { LIMITER_CEILING_DB, READING_STRIDE } from '@chethandvg/web-audio-kit/ta
 import { kept } from '../../src/analysis.js';
 import { TABLE } from '../../src/device.js';
 import { MATCH_MAX_BOOST_DB, MATCH_TARGET_LUFS, matchGain, matchMove, matchOf, matchSaid, tempoOf } from '../../src/rig.js';
-import { setupOf } from '../../src/setups.js';
+import { setupOf } from '../desks.mjs';
 import { across, desk, largestPeak, until } from './node-engine.mjs';
 
 const SR = 48000;
@@ -123,17 +123,17 @@ test('the rule: a track is brought to the target; a quiet one is turned up by no
 
 test('what Match\'s line says: the decibels to a tenth, a track at the target already, what holds a quiet one below it, and why it cannot be switched on', () => {
   const said = (loudness, peakDbfs = -20, on = true) => matchSaid({ on, ...matchMove({ loudness, peakDbfs }), why: '' });
-  const level = 'Match on: this track is at Match\'s loudness already';
-  assert.equal(said(-8), 'Match on: this track is turned down by 10.0 dB');
-  assert.equal(said(-21), 'Match on: this track is turned up by 3.0 dB');
+  const level = 'This song is as loud as it should be';
+  assert.equal(said(-8), 'This song is turned down by 10.0 dB');
+  assert.equal(said(-21), 'This song is turned up by 3.0 dB');
   assert.deepEqual([said(-18), said(-18.04), said(-17.96)], [level, level, level], 'under a twentieth of a decibel: no "0.0 dB"');
-  assert.deepEqual([said(-18.06), said(-17.94)], ['Match on: this track is turned up by 0.1 dB', 'Match on: this track is turned down by 0.1 dB']);
-  assert.equal(said(-30), 'Match on: this track is quiet. It is turned up by 6.0 dB, the most Match adds');
-  assert.equal(said(-23, -1), 'Match on: this track is quiet. Its peaks let it be turned up by only 0.7 dB');
-  assert.equal(said(-23, 0), 'Match on: this track is quiet. Its peaks reach the limiter: it is not turned up');
-  assert.equal(said(-8, -20, false), 'Match off: each track plays at its own loudness');
-  assert.deepEqual(['track', 'analysis', 'loudness'].map((why) => matchSaid({ on: false, db: 0, held: '', why })), ['Match needs a track on this deck', 'Match needs this track\'s loudness, and the track is still being analysed', 'Match needs this track\'s loudness, and none could be measured']);
-  assert.equal(matchSaid({ on: true, db: 0, held: '', why: 'analysis' }), 'Match on: it starts once this deck has a track whose loudness is known');
+  assert.deepEqual([said(-18.06), said(-17.94)], ['This song is turned up by 0.1 dB', 'This song is turned down by 0.1 dB']);
+  assert.equal(said(-30), 'This song is quiet. It is turned up by 6.0 dB, and no more than that');
+  assert.equal(said(-23, -1), 'This song is quiet. Its loudest moments let it be turned up by only 0.7 dB');
+  assert.equal(said(-23, 0), 'This song is quiet. Its loudest moments are at the top already: it is not turned up');
+  assert.equal(said(-8, -20, false), 'Each song plays as loud as it was made');
+  assert.deepEqual(['track', 'analysis', 'loudness'].map((why) => matchSaid({ on: false, db: 0, held: '', why })), ['Pick a song first', 'It needs this song\'s loudness, and the app is still listening to it', 'It needs this song\'s loudness, and none could be measured']);
+  assert.equal(matchSaid({ on: true, db: 0, held: '', why: 'analysis' }), 'It starts once the loudness of a song here is known');
 });
 
 test('Match on the real engine: refused until the loudness is known; the deck\'s gain is sent on a load, on the switch and when the analysis arrives; it stays on for the next track and at every level', async () => {
@@ -176,7 +176,7 @@ test('Match on the real engine: refused until the loudness is known; the deck\'s
     assert.deepEqual([matchOf(a), gain()], [{ on: true, db: 0, held: '', why: 'loudness' }, 1]);
     assert.equal(a.matching(false), true);
     assert.equal(a.matching(true), false);
-    // down to level 1 (where Match shows too) and up again: the switch stays as it is, as Keep key does
+    // down to desk 1 (where Match shows too) and up again: the switch stays as it is, as Keep key does
     await sound.load(a, loud, { id: 'loud', title: 'Loud' }, la);
     assert.equal(a.matching(true), true);
     rig.load(setupOf(1));

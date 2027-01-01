@@ -3,7 +3,7 @@
 //
 // The Space module (kinds.js, "space"; space.js): sounds at a place.
 //   - a place as the desk holds it, as the engine takes it and as the room from above shows it: there and back;
-//   - on the free desk: which sounds may be placed, the limit of the device in words, what a strip that changes, a deck that
+//   - on the desk: which sounds may be placed, the limit of the device in words, what a strip that changes, a deck that
 //     leaves and an edit elsewhere do to a placed sound, a desk saved and read again, also by a device that places fewer, and
 //     files no page makes;
 //   - in the engine: each placed sound has one block between it and what takes it, the sounds one module takes share a chain and
@@ -15,11 +15,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TABLE, engineLimits, keepPhones, keptEars } from '../../src/device.js';
-import { KINDS, addModule, addable, freeOf, fromSaved, holdsWords, placeSound, placeable, problemsOf, toSaved } from '../../src/free.js';
+import { KINDS, addModule, addable, fromSaved, holdsWords, placeSound, placeable, problemsOf, toSaved } from '../../src/free.js';
 import { refusal } from '../../src/link/roles.js';
 import { controlWords, idOf, moduleWords, typeOf } from '../../src/names.js';
 import { Rig, removeModule } from '../../src/rig.js';
-import { setupOf } from '../../src/setups.js';
+import { setupOf } from '../desks.mjs';
 import { FAR, MOVES, MOVE_BEATS, NEAR, PARTS, PLACE, homeOf, metresOf, movedTo, pickOf, placeName, pointOf, sayHeard, sayPlace, shareOf, spotOf } from '../../src/space.js';
 import { HALVES, blocksAtPeak, blocksNeeded, sumsOf } from '../../src/sound.js';
 import { t } from '../../src/text.js';
@@ -64,10 +64,10 @@ test('a place: a new one is straight ahead at 1 m; metres and shares, a point of
   assert.equal(sayPlace([0, 0.5, 0, 1, 1, 1]), 'behind, inside the head, level; a fly-past in 64 beats');
 });
 
-// --- on the free desk ---------------------------------------------------------------------------------------------
+// --- on the desk ---------------------------------------------------------------------------------------------
 
 test('which sounds may be placed: the end of each strip, the players and the looper, up to what the device places, with why past it; a strip that changes, a crossfader and an effects unit that come leave a sound placed; a source that goes takes its place with it', () => {
-  const free = addModule(freeOf(setupOf(7)), 'space');
+  const free = addModule(setupOf(7), 'space');
   assert.deepEqual(problemsOf(free), []);
   assert.equal(addModule(free, 'space'), null, 'a desk has one');
   assert.deepEqual(placeable(free, STANDARD).map((s) => s.id).sort(), ['ch:A', 'ch:B', 'ch:C', 'ch:D', 'drums', 'looper', 'pads', 'synth']);
@@ -82,14 +82,14 @@ test('which sounds may be placed: the end of each strip, the players and the loo
   assert.deepEqual([turned.ok, holdsWords(turned.why)], [false, `This device holds ${TABLE.standard.spaces} placed sounds at most`]);
   assert.equal(placeable(placeSound(s, 'pads', false), STANDARD).every((x) => x.ok), true, 'one taken back makes room');
   // the strip of deck A loses its channel, then its filter, and gets them back: the sound is the same one, by its letter
-  let strip = placing(freeOf(setupOf(6)), 'ch:A', 'pads');
+  let strip = placing(setupOf(6), 'ch:A', 'pads');
   strip = removeModule(strip, 'ch:A');
   assert.deepEqual(at(strip, 'space').in, ['filter:A', 'pads']);
   strip = addModule(strip, 'channel', { deck: 'A' });
   assert.deepEqual([at(strip, 'space').in, placeName('ch:A'), placeName('filter:A')], [['ch:A', 'pads'], 'atA', 'atA']);
   // without a crossfader the effects unit takes the decks, and a crossfader that comes takes them too: they stay placed
   for (const type of ['fx', 'crossfader']) {
-    let bare = freeOf(setupOf(6));
+    let bare = setupOf(6);
     for (const id of ['cross', 'fx:1']) bare = removeModule(bare, id);
     const next = addModule(placing(bare, 'ch:A', 'ch:B'), type);
     assert.deepEqual([at(next, 'space').in, problemsOf(next)], [['ch:A', 'ch:B'], []], type);
@@ -97,7 +97,7 @@ test('which sounds may be placed: the end of each strip, the players and the loo
   assert.deepEqual(at(removeModule(strip, 'deck:A'), 'space').in, ['pads']);
   assert.deepEqual(at(removeModule(strip, 'pads'), 'space').in, ['ch:A']);
   // on the rig a place stays through all of it, and a new sound comes with a new one
-  const rig = new Rig(placing(freeOf(setupOf(6)), 'ch:A'));
+  const rig = new Rig(placing(setupOf(6), 'ch:A'));
   const place = placeOf({ side: 90, distance: 3 });
   rig.set('space', 'atA', place);
   rig.load(removeModule(rig.current(), 'ch:A'));
@@ -106,8 +106,8 @@ test('which sounds may be placed: the end of each strip, the players and the loo
 });
 
 test('names: the module, each of its controls, and the place of each sound', () => {
-  assert.deepEqual([idOf('space'), typeOf('space'), moduleWords('space'), KINDS.space.tag], ['space', 'space', 'Space', 'dj-space']);
-  const rig = new Rig(placing(addModule(freeOf(setupOf(7)), 'synth'), 'ch:A', 'synth:2'));
+  assert.deepEqual([idOf('space'), typeOf('space'), moduleWords('space'), KINDS.space.tag], ['space', 'space', 'Around you', 'dj-space']);
+  const rig = new Rig(placing(addModule(setupOf(7), 'synth'), 'ch:A', 'synth:2'));
   for (const name of [...Object.keys(rig.get('space').controls), 'sounds', 'sound', ...PARTS]) assert.doesNotMatch(controlWords('space', name), /[“”]/, name);
   assert.deepEqual(['atA', 'atSynth2', 'atZebra', 'ats'].map((name) => controlWords('space', name)), ['Place of A', 'Place of Synth 2', '“atZebra”', '“ats”']);
 });
@@ -129,7 +129,7 @@ test('what can be heard of a place is said for the way out in use: Split sends t
 
 test('a desk with placed sounds is saved and read again; what the desk is heard on stays with the device; a device that places fewer says which it leaves; files no page makes are refused in words', () => {
   const ids = ['ch:A', 'ch:B', 'pads', 'drums', 'synth', 'looper'];
-  const rig = new Rig(placing(addModule(freeOf(setupOf(6)), 'looper'), ...ids));
+  const rig = new Rig(placing(addModule(setupOf(6), 'looper'), ...ids));
   rig.set('space', 'atPads', placeOf({ side: 123.4, distance: 7, move: 'circle', beats: 16, size: 0.3 }));
   rig.set('space', 'turn', 0.7);
   rig.set('space', 'ears', 'phones');
@@ -147,20 +147,20 @@ test('a desk with placed sounds is saved and read again; what the desk is heard 
   assert.deepEqual(Object.keys(at(toSaved(rig), 'space').controls), ['turn']);
   const small = fromSaved(file, { ...STANDARD, spaces: 4 });
   assert.ok('setup' in small, small.error);
-  assert.deepEqual([at(small.setup, 'space').in.length, small.dropped.map((d) => [d.what, d.why])], [4, [['Place of Synth', 'This device holds 4 placed sounds at most'], ['Place of Looper', 'This device holds 4 placed sounds at most']]]);
+  assert.deepEqual([at(small.setup, 'space').in.length, small.dropped.map((d) => [d.what, d.why])], [4, [['Place of Synth', 'This device holds 4 placed sounds at most'], ['Place of Loops', 'This device holds 4 placed sounds at most']]]);
   assert.ok(small.setup.modules.some((m) => m.id === 'synth'), 'the sound itself stays');
   const tamper = (fn) => {
     const copy = structuredClone(file);
     fn(at(copy, 'space'));
     return fromSaved(copy, STANDARD).error ?? 'it loaded';
   };
-  assert.match(tamper((m) => (m.in = ['eq:A'])), /Space places a sound it cannot place/);
-  assert.match(tamper((m) => (m.in = ['master'])), /Space places a sound it cannot place/);
+  assert.match(tamper((m) => (m.in = ['eq:A'])), /Around you places a sound it cannot place/);
+  assert.match(tamper((m) => (m.in = ['master'])), /Around you places a sound it cannot place/);
   assert.match(tamper((m) => (m.in = ['ch:A', 'ch:A'])), /twice/);
-  assert.match(tamper((m) => (m.controls.atPads = [0.5, 0.5])), /Space has a value its control Place of Pads cannot take/);
-  assert.match(tamper((m) => (m.controls.atPads[2] = 1.5)), /Place of Pads cannot take/);
+  assert.match(tamper((m) => (m.controls.atPads = [0.5, 0.5])), /Around you has a value its control Place of Drums cannot take/);
+  assert.match(tamper((m) => (m.controls.atPads[2] = 1.5)), /Place of Drums cannot take/);
   assert.match(tamper((m) => (m.controls.atZebra = [...PLACE])), /does not know \(“atZebra”\)/);
-  assert.match(tamper((m) => (m.controls.ears = 'phones')), /does not know \(Heard on\)/);
+  assert.match(tamper((m) => (m.controls.ears = 'phones')), /does not know \(You listen with\)/);
   // the device keeps what it is heard on
   const kept = new Map();
   const store = /** @type {any} */ ({ getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) });
@@ -170,7 +170,7 @@ test('a desk with placed sounds is saved and read again; what the desk is heard 
 });
 
 test('another desk brings its own places: one the last desk had is not kept for a sound the new one does not place; what the desk is heard on is; within one desk a sound taken back comes again where it was', () => {
-  const rig = new Rig(placing(freeOf(setupOf(6)), 'ch:A'), { limits: STANDARD });
+  const rig = new Rig(placing(setupOf(6), 'ch:A'), { limits: STANDARD });
   const far = placeOf({ side: 173, distance: 16 });
   rig.set('space', 'atA', far);
   rig.set('space', 'ears', 'phones');
@@ -178,7 +178,7 @@ test('another desk brings its own places: one the last desk had is not kept for 
   again(false);
   again(true);
   assert.deepEqual(rig.get('space').controls.atA, far);
-  const other = placing(freeOf(setupOf(6)), 'pads');
+  const other = placing(setupOf(6), 'pads');
   rig.load(other, { take: true });
   assert.deepEqual([rig.get('space').controls.atA, rig.get('space').controls.ears], [undefined, 'phones']);
   again(true);
@@ -186,7 +186,7 @@ test('another desk brings its own places: one the last desk had is not kept for 
 });
 
 test("a guest who plays the Space moves what is placed; it cannot say what the host's desk is heard on, nor place a sound that is not", () => {
-  const rig = new Rig(placing(freeOf(setupOf(6)), 'pads'));
+  const rig = new Rig(placing(setupOf(6), 'pads'));
   const guest = { state: 'in', role: 'play', modules: new Map([['space', null]]), muted: false, record: false };
   const why = (control, value) => refusal({ t: 'set', module: 'space', control, value }, /** @type {any} */ (guest), rig, 0);
   assert.deepEqual([why('atPads', placeOf({ side: 40 })), why('turn', 0.2), why('ears', 'phones'), why('atDrums', [...PLACE]), why('atPads', [2, 0, 0, 0, 0, 0]), why('on', false)], ['', '', 'control', 'control', 'value', '']);
@@ -219,7 +219,7 @@ test('each placed sound has one block, on the way to what takes it; what one mod
 async function playing(make, { b = false, synth = false } = {}) {
   const d = await desk(1);
   d.rig.limits = STANDARD;
-  d.rig.load(make(freeOf(setupOf(6))));
+  d.rig.load(make(setupOf(6)));
   await d.sound.follow();
   for (const [letter, hz] of [['A', 443], ...(b ? [['B', 2999.7]] : [])]) {
     await d.sound.load(d.rig.get(`deck:${letter}`), { sampleRate: SR, channels: [tone(hz, 120, 0.2).channels[0]] }, { id: letter, title: letter });
@@ -395,7 +395,7 @@ test('a desk that places other sounds, opened over one whose places the engine h
   try {
     const from = rig.current();
     const other = new Rig(placing({ ...from, modules: from.modules.filter((m) => m.type !== 'space') }, 'synth', 'ch:A'));
-    const next = addModule(addModule(freeOf(setupOf(6)), 'looper'), 'instrument');
+    const next = addModule(addModule(setupOf(6), 'looper'), 'instrument');
     const to = new Rig(placing(next, 'synth', 'looper', 'instrument'));
     to.set('space', 'atSynth', placeOf({ side: 90, distance: 2 }));
     to.set('synth', 'wave', 'sine');
@@ -430,7 +430,7 @@ test('any desk a device holds can follow any other it holds: 60 random pairs on 
   const pick = (list) => list[Math.floor(rnd() * list.length)];
   /** A desk by the page's own edits: the Add list, and the keys that place a sound. */
   const some = (limits) => {
-    let s = addModule({ ...freeOf(setupOf(1)), modules: [{ id: 'master', type: 'master', phones: true }] }, 'space');
+    let s = addModule({ ...setupOf(1), modules: [{ id: 'master', type: 'master', phones: true }] }, 'space');
     for (let left = 8 + 30 * rnd(); left > 0; left -= 1) {
       const item = pick(rnd() < 0.7 ? addable(s, limits).filter((i) => i.ok) : placeable(s, limits).filter((x) => !x.placed && x.ok));
       if (item) s = item.type ? addModule(s, item.type, { deck: item.deck }) : placeSound(s, item.id, true);

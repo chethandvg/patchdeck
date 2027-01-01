@@ -9,8 +9,8 @@
 import { DjModule, announce } from "@chethandvg/design-system";
 import { MIDI_WORDS, keepMidiKeys } from "../device.js";
 import { moduleWords } from "../names.js";
+import { sayLine } from "../line.js";
 import { att, joined, says, t } from "../text.js";
-import "./played.css";
 
 /** How long a bare click on a key (a screen reader, a switch) holds its note, in ms. */
 const BARE_NOTE_MS = 500;
@@ -30,7 +30,7 @@ export class DjPlayed extends DjModule {
 
   /** The row that says who has the computer's keys and the MIDI keyboard, and gives them. */
   get hands() {
-    return `<div class="ky"><dj-button name="hands" ${att("label", "keys.computer")} ${att("aria", "keys.computer.how")} toggle lamp></dj-button><dj-button name="midi" ${att("label", "keys.midi")} ${att("aria", "keys.midi.how")} toggle lamp></dj-button><p class="ky-say" name="has"></p></div>`;
+    return `<div class="ky"><dj-button name="hands" ${att("label", "keys.computer")} ${att("aria", "keys.computer.how")} toggle lamp></dj-button><dj-button name="midi" ${att("label", "keys.midi")} ${att("aria", "keys.midi.how")} toggle lamp></dj-button><p class="pd-say" name="has"></p></div>`;
   }
 
   /** Joins the grid and the row to the module (called by wire). @param {Record<string, any>} p */
@@ -104,7 +104,7 @@ export class DjPlayed extends DjModule {
     if (name === "hands") keys.give(keys.id === this.state.id ? null : this.state.id);
     else {
       const on = !keys.midi;
-      if (on && !this.#control?.caps.midi) return announce(says(this.label, MIDI_WORDS.none)), this.#who(), true;
+      if (on && !this.#control?.caps.midi) return sayLine(says(this.label, MIDI_WORDS.none)), this.#who(), true;
       keys.useMidi(on);
       keepMidiKeys(on);
       if (on) {

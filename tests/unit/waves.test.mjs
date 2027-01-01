@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// Level 4, Match, on the real engine (WebAssembly, in Node) and the real analysis (track-analysis's
+// Desk 4, Match, on the real engine (WebAssembly, in Node) and the real analysis (track-analysis's
 // WebAssembly build, through its worker's own function): the Tempo fader's speed is exact, a nudge comes
 // back to the very same speed, Sync brings two analysed tracks of different tempos to one tempo with
 // their beats together, the waveform's bar marks fall on the grid's bars, and a track is analysed once.
@@ -14,7 +14,7 @@ import { analyzeChannels } from '@chethandvg/track-analysis/worker';
 import { ANALYSIS_FORM, Analyses, MOST_READINGS, analysisBytes, analysisDue, factsOf, fitsAnalysis, kept, sayFacts, withReading } from '../../src/analysis.js';
 import { TABLE } from '../../src/device.js';
 import { NUDGE, Rig, matchRate, phaseShift, rateOf, tempoBpm, tempoOf } from '../../src/rig.js';
-import { setupOf } from '../../src/setups.js';
+import { setupOf } from '../desks.mjs';
 import { Sound, TrackDeck, trackOf } from '../../src/sound.js';
 import { MATCH, beatTrack, samplesOf, trueOffsetMs } from '../beat-track.mjs';
 import { NodeEngine, compile, sleep, tone } from './node-engine.mjs';
@@ -26,7 +26,7 @@ await init({ module_or_path: readFileSync(new URL('../../node_modules/@chethandv
 /** The analysis of one channel, as the app keeps it. */
 const analyse = (ch, sr) => kept(analyzeChannels(sr, [ch], undefined, MAX), MAX);
 
-/** Level 2 with form-4 decks on the real engine; the engine stops rendering by itself once the desk stands. */
+/** Desk 2 with form-4 decks on the real engine; the engine stops rendering by itself once the desk stands. */
 async function desk() {
   const wasm = await compile();
   const engine = (await NodeEngine.create(wasm, { sampleRate: SR })).run();
@@ -182,15 +182,15 @@ test('Sync: two analysed tracks of 120 and 124 bpm play at one tempo, their beat
     t.diagnostic(`tempo: deck A ${tempoBpm(a).toFixed(9)} bpm, deck B ${tempoBpm(b).toFixed(9)} bpm (off by ${same.toExponential(2)})`);
     t.diagnostic(`beats apart before Sync ${before.truth.toFixed(2)} ms; after it ${after.truth.toFixed(3)} ms by the true beats, ${after.grid.toExponential(2)} ms by the two grids; 30 s later ${later.truth.toFixed(3)} ms`);
     assert.equal(b.controls.sync, true);
-    assert.match(said, /^Sync to deck A, 120\.0 BPM; beats lined up\. The tempos of deck B and deck A are as analysed$/);
+    assert.match(said, /^Same beat as song A, 120\.0 BPM; beats lined up\. The speeds of song B and song A are as the app read them$/);
     assert.ok(same < 1e-9, `tempos ${tempoBpm(a)} and ${tempoBpm(b)}`);
     assert.ok(Math.abs(after.grid) < 0.001, `by the grids ${after.grid} ms`);
     assert.ok(Math.abs(after.truth) < 5, `by the true beats ${after.truth} ms`);
     assert.ok(Math.abs(later.truth - after.truth) < 0.5, `drift over 30 s: ${later.truth - after.truth} ms`);
     // Sync off, then a deck with no grid cannot sync, and says why.
-    assert.equal(await b.sync(false), 'Sync off');
+    assert.equal(await b.sync(false), 'Same beat off');
     await sound.load(a, tone(300, 30, 0.3, 48000), { id: 'c', title: 'C' }).catch(() => {});
-    assert.equal(await b.sync(true), 'Sync needs another deck with a track that has a beat grid');
+    assert.equal(await b.sync(true), 'Same beat needs a second song with a steady beat');
     assert.equal(b.controls.sync, false);
     assert.equal(engine.x.eng_refused(), 0);
   } finally {

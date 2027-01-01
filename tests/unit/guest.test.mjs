@@ -17,11 +17,11 @@ import { WAVE_SLOTS, loopMs, moved, placeAt, playsNow, waveFrom } from '../../sr
 import { farRig } from '../../src/link/far-rig.js';
 import { read, write } from '../../src/link/message.js';
 import { mirror } from '../../src/link/mirror.js';
-import { addModule, freeOf, toSaved } from '../../src/free.js';
+import { addModule, toSaved } from '../../src/free.js';
 import { madeInfo } from '../../src/instruments.js';
 import { PlayKeys } from '../../src/play-keys.js';
 import { Rig } from '../../src/rig.js';
-import { setupOf } from '../../src/setups.js';
+import { setupOf } from '../desks.mjs';
 import { until } from './node-engine.mjs';
 
 /** A guest that is linked to a host's rig in this very page: what it would send is written down, what it hears is given by hand. */
@@ -127,11 +127,13 @@ test('what a hand does shows here at once and goes to the host once: a pad light
 });
 
 test('an instrument on a guest\'s desk has its surface and its lights with no sound loaded, made or recorded, by the host\'s word; its keys go out, softer ones with their strength', async () => {
-  const host = new Rig(addModule(freeOf(setupOf(6)), 'instrument'));
+  const host = new Rig(addModule(setupOf(6), 'instrument'));
+  host.set('instrument', 'stay', 'off'); // a whole keyboard
   const guest = stand(host);
   const rig = farRig(guest);
   mirror(guest, rig);
   const [m, there] = [rig.get('instrument'), host.get('instrument')];
+
   guest.hear();
   assert.equal(m.info, null, 'none chosen');
   there.info = madeInfo('bells-synth');
@@ -196,34 +198,6 @@ test('the light of what is heard: a sine at the middle of each band lights that 
   assert.equal(of[0], -1, 'what stands still is no sound');
   assert.ok(hzAt(0) === 20);
   assert.deepEqual(lightsOf(new Float32Array(bins).fill(-Infinity), of, {}), { low: 0, mid: 0, high: 0 });
-});
-
-test('who comes by an invite first is offered no lesson, whose keys would lead nowhere there: the first visit\'s line waits for their own desk', async () => {
-  const had = Object.fromEntries(['document', 'HTMLElement', 'customElements', 'localStorage'].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
-  const kept = new Map();
-  const line = { hidden: true, querySelectorAll: () => [] };
-  let guest = true;
-  const page = {
-    document: { getElementById: (id) => (id === 'first' ? line : null), documentElement: { hasAttribute: (name) => name === 'data-pd-guest' && guest } },
-    HTMLElement: class {}, customElements: { get() {}, define() {} },
-    localStorage: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) },
-  };
-  for (const [name, value] of Object.entries(page)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
-  try {
-    await import('../../src/lessons.js?by-an-invite');
-    assert.deepEqual([line.hidden, kept.size], [true, 0], 'no line, and no visit is noted');
-    guest = false;
-    await import('../../src/lessons.js?their-own-desk');
-    assert.deepEqual([line.hidden, kept.size], [false, 1]);
-    line.hidden = true;
-    await import('../../src/lessons.js?the-next-time');
-    assert.equal(line.hidden, true);
-  } finally {
-    for (const [name, was] of Object.entries(had)) was ? Object.defineProperty(globalThis, name, was) : delete globalThis[name];
-  }
-  // and the style sheet takes the line and the key in Settings off a guest's page
-  const rule = readFileSync(new URL('../../src/app.css', import.meta.url), 'utf8').split('\n').find((l) => l.includes(':root[data-pd-guest] :is(#level'));
-  for (const id of ['#first', '#lessons']) assert.ok(rule?.includes(`${id},`), id);
 });
 
 test('a recording: fetched when asked, stopped and gone on with, its link broken and mended, saved whole once', async () => {

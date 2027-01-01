@@ -1,55 +1,41 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The page's event (src/event/event.js) and what the host's screen says (said.js), in Node: the real host and guests of src/link/
-// through a relay of the tests' own (tests/relay.mjs), with stand-ins for the browser's links (stand-in-peer.mjs). The screen
-// itself, the header's sign and the marks on the desk are the browser part "event".
+// The page's event (src/event/event.js) and who plays what in it (picks.js), in Node: the real host and friends of src/link/ through a
+// relay of the tests' own (tests/relay.mjs), with stand-ins for the browser's links (stand-in-peer.mjs). What stands on the
+// screens of both is screens.test.mjs and the browser part "event".
 //   - nothing is loaded and nobody is asked before start; without internet not even the STUN server is
-//   - what is said aloud: who waits, a time that is over, who left; not who was sent away by the host
-//   - another desk drops no guest: what one holds that is not on it rests, is said once, and is theirs again when it is back
-//   - leaving the page: the browser asks while guests are linked, and ending tells every guest
-//   - a take given: its two files, whole, to a guest who may record, also one allowed later; given once; one that was deleted
-//     meanwhile ends the guest's fetch instead of leaving it waiting
-//   - the words of a role and a delay, and what can be handed over on every level's desk
+//   - what is said aloud here: a time that is over, and what the host itself did
+//   - another desk drops no friend: what one holds that is not on it rests, is said once, and is theirs again when it is back
+//   - leaving the page: the browser asks while friends are linked, and ending tells every one
+//   - a take given: its two files, whole, to a friend who may record, also one allowed later; given once; one that was deleted
+//     meanwhile ends the fetch instead of leaving it waiting
+//   - what can be picked: a part nobody else has, one more of it where the desk takes one, and one that waits beside the desk; the
+//     letters on the row of parts, and what each does in words
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TABLE, keepEvent, keptEvent, shareLink } from '../../src/device.js';
 import { PageEvent } from '../../src/event/event.js';
-import { delaySaid, handable, holdings, roleSaid } from '../../src/event/said.js';
-import { KINDS, addModule, addable, freeOf, fromSaved, toSaved } from '../../src/free.js';
+import { Picks, badgesOf, doesWords, letterOf, modulesOf } from '../../src/event/picks.js';
+import { addModule } from '../../src/free.js';
 import { Guest } from '../../src/link/guest.js';
 import { refusal } from '../../src/link/roles.js';
-import { moduleWords, typeOf } from '../../src/names.js';
-import { Rig, removeModule } from '../../src/rig.js';
-import { LEVELS, setupOf } from '../../src/setups.js';
+import { PLAYED_KINDS } from '../../src/parts.js';
+import { Rig } from '../../src/rig.js';
+import { setupOf } from '../desks.mjs';
 import { t } from '../../src/text.js';
 import { relay } from '../relay.mjs';
 import { sleep, until } from './node-engine.mjs';
 import { Net } from './stand-in-peer.mjs';
 
-/** The screen, as far as the event asks of it. */
-class Screen {
-  mount(event) {
-    this.event = event;
-  }
-  unmount() {
-    this.gone = true;
-  }
-  remove() {
-    this.parentElement = null;
-  }
-}
-/** A place on the page the screen may stand in. */
-const spot = () => ({ isConnected: true, append(el) { el.parentElement = this; } });
-
-/** An event on level 6's desk with a relay, and guests who join it. */
+/** An event on a desk with everything to play, with a relay, and friends who join it. */
 async function party({ rig = new Rig(setupOf(6)), relays = true } = {}) {
   const server = await relay();
   const net = new Net();
   const loads = [];
   const said = [];
   const page = new EventTarget();
-  const event = new PageEvent({ rig, row: TABLE.standard, caps: { peers: true, compress: true }, base: 'https://example.org/patchdeck/', say: (text) => said.push(text), page, load: { link: () => (loads.push('link'), import('../../src/link/index.js')), screen: async () => (loads.push('screen'), { PdHost: Screen }) } });
+  const event = new PageEvent({ rig, row: TABLE.standard, caps: { peers: true, compress: true }, base: 'https://example.org/patchdeck/', say: (text) => said.push(text), page, load: { link: () => (loads.push('link'), import('../../src/link/index.js')) } });
   event.over = { relays: [server.url], connect: net.connect };
   const before = { loads: [...loads], asked: server.log.length, open: server.open };
   await event.start({ event: 'Garden party', name: 'Asha', relays });
@@ -78,19 +64,19 @@ test('nothing of an event is loaded and no relay is asked before it is started; 
   const p = await party();
   try {
     assert.deepEqual(p.before, { loads: [], asked: 0, open: 0 });
-    assert.deepEqual([p.event.state, p.loads.sort()], ['on', ['link', 'screen']]);
+    assert.deepEqual([p.event.state, p.loads.sort()], ['on', ['link']]);
     await until(() => p.event.host.finding.open === 1, 3000, 'the relay is asked now');
   } finally {
     p.close();
   }
   assert.deepEqual([p.event.state, p.event.why, p.event.host], ['off', t('event.over'), null]);
-  const none = new PageEvent({ rig: new Rig(setupOf(1)), row: TABLE.standard, caps: { peers: false }, base: '', load: { link: () => assert.fail('loaded'), screen: () => assert.fail('loaded') } });
+  const none = new PageEvent({ rig: new Rig(setupOf(1)), row: TABLE.standard, caps: { peers: false }, base: '', load: { link: () => assert.fail('loaded') } });
   await none.start({ event: 'x', name: 'y' });
   assert.deepEqual([none.state, none.why], ['off', t('link.why.noway')]);
   // a file of the app that does not load: said in words, and it can be started again
   const quiet = console.warn;
   console.warn = () => {};
-  const broken = new PageEvent({ rig: new Rig(setupOf(1)), row: TABLE.standard, caps: { peers: true }, base: '', load: { link: async () => { throw new TypeError('Failed to fetch'); }, screen: async () => ({ PdHost: Screen }) } });
+  const broken = new PageEvent({ rig: new Rig(setupOf(1)), row: TABLE.standard, caps: { peers: true }, base: '', load: { link: async () => { throw new TypeError('Failed to fetch'); } } });
   await broken.start({ event: 'x', name: 'y' }).finally(() => (console.warn = quiet));
   assert.deepEqual([broken.state, broken.why], ['off', t('event.failed', { why: t('why.unknown') })]);
 });
@@ -99,7 +85,7 @@ test('without internet no relay and no STUN server is asked', async () => {
   const had = globalThis.RTCPeerConnection;
   const asked = [];
   globalThis.RTCPeerConnection = class { constructor(o) { asked.push(o.iceServers); } };
-  const event = new PageEvent({ rig: new Rig(setupOf(6)), row: TABLE.standard, caps: { peers: true, compress: true }, base: '', page: new EventTarget(), load: { link: () => import('../../src/link/index.js'), screen: async () => ({ PdHost: Screen }) } });
+  const event = new PageEvent({ rig: new Rig(setupOf(6)), row: TABLE.standard, caps: { peers: true, compress: true }, base: '', page: new EventTarget(), load: { link: () => import('../../src/link/index.js') } });
   try {
     await event.start({ event: 'x', name: 'y', relays: false });
     event.host.connect();
@@ -110,14 +96,14 @@ test('without internet no relay and no STUN server is asked', async () => {
   }
 });
 
-test('said aloud: who waits, a time that is over, who left; not whom the host sent away', async () => {
+test('said aloud here: a time that is over, and what the host itself did; who comes and goes is the page\'s to say', async () => {
   const p = await party();
   try {
     const { event, said } = p;
     const ravi = await p.join('Ravi', { role: 'play', modules: [] });
     event.host.hand(ravi.id, 'pads', 0.002); // 120 ms
     assert.deepEqual([...event.holders()].map(([id, who]) => [id, who.map((g) => g.name)]), [['pads', ['Ravi']]]);
-    await until(() => said.includes(t('event.time.over', { name: 'Ravi', modules: 'Pads' })), 3000, 'the time is over');
+    await until(() => said.includes(t('event.time.over', { name: 'Ravi', modules: 'Drums' })), 3000, 'the time is over');
     assert.equal(event.holders().size, 0);
     const dev = await p.join('Dev');
     assert.deepEqual(event.counts, { inside: 1, waiting: 1, away: 0 });
@@ -125,8 +111,8 @@ test('said aloud: who waits, a time that is over, who left; not whom the host se
     event.host.letIn((await p.join('Meera')).id);
     event.takeAllBack();
     ravi.leave();
-    await until(() => said.includes(t('event.left', { name: 'Ravi' })), 3000, 'Ravi left');
-    assert.deepEqual(said, [t('event.waits', { name: 'Ravi' }), t('event.time.over', { name: 'Ravi', modules: 'Pads' }), t('event.waits', { name: 'Dev' }), t('event.turned', { name: 'Dev' }), t('event.waits', { name: 'Meera' }), t('event.back.done'), t('event.left', { name: 'Ravi' })]);
+    await until(() => event.host.guests.length === 1, 3000, 'Ravi left');
+    assert.deepEqual(said, [t('event.time.over', { name: 'Ravi', modules: 'Drums' }), t('event.turned', { name: 'Dev' }), t('event.back.done')]);
     // the host ends it: of the guest still there nobody is said to have left
     said.length = 0;
     event.end();
@@ -144,7 +130,7 @@ test('another desk drops no guest: a module they hold that is not on it rests, i
     const may = () => refusal({ t: 'set', module: 'pads', control: 'level', value: 0.5 }, [...event.host.places.values()][0], rig, performance.now());
     assert.equal(may(), '');
     rig.load(setupOf(3));
-    assert.equal(event.rests, t('event.rests', { modules: 'Pads, Drum machine (Ravi)' }));
+    assert.equal(event.rests, t('event.rests', { modules: 'Drums, Beat (Ravi)' }));
     rig.load(setupOf(4));
     assert.equal(event.rests, '', 'said once');
     assert.equal(may(), 'module', 'nothing it sends is done meanwhile');
@@ -154,33 +140,6 @@ test('another desk drops no guest: a module they hold that is not on it rests, i
     assert.deepEqual([event.rests, may(), event.host.guests[0].modules.map((m) => m.id)], ['', '', ['pads', 'drums']]);
     rig.load(setupOf(3));
     assert.notEqual(event.rests, '', 'and said again when it goes again');
-  } finally {
-    p.close();
-  }
-});
-
-test("the screen stands in the module while that is on the desk and on, else in the header's panel, and is one for the event's whole life", async () => {
-  const desk = addModule(freeOf(setupOf(1)), 'event');
-  const p = await party({ rig: new Rig(desk) });
-  const { event, rig } = p;
-  try {
-    const { screen } = event;
-    const [module, panel] = [spot(), spot()];
-    Object.assign(event.spots, { module, panel });
-    let told = 0;
-    event.addEventListener('change', () => (told += 1));
-    event.place();
-    assert.equal(screen.parentElement, module);
-    rig.power('event', false);
-    assert.equal(screen.parentElement, panel);
-    rig.power('event', true);
-    assert.equal(screen.parentElement, module);
-    rig.load(setupOf(3));
-    assert.equal(screen.parentElement, panel);
-    assert.ok(event.on && event.screen === screen && !screen.gone);
-    assert.equal(told, 4, 'each move is told');
-    event.end();
-    assert.ok(screen.gone && !event.screen);
   } finally {
     p.close();
   }
@@ -235,52 +194,63 @@ test('a take given goes whole, with its played list, to who may record; given on
   assert.equal(p.event.offer('take-3', []), t('event.give.none'));
 });
 
-test('the module: one at most on the free desk, on no level, with no sound; a desk with it is saved and opened, and holds no event', () => {
-  assert.ok(LEVELS.every((l) => l.modules.every((m) => m.type !== 'event')));
-  const limits = Object.fromEntries(['decks', 'splits', 'filters', 'fx', 'gains', 'mixes'].map((k) => [k, 99]));
-  const free = freeOf(setupOf(1));
-  assert.equal(addable(free, { ...limits, ...TABLE.standard }).filter((i) => i.type === 'event').length, 1);
-  const desk = addModule(free, 'event');
-  assert.deepEqual(desk.modules.find((m) => m.type === 'event'), { id: 'event', type: 'event' });
-  assert.equal(addModule(desk, 'event'), null);
-  assert.deepEqual(removeModule(desk, 'event').modules, free.modules, 'it leaves with nothing changed');
-  assert.deepEqual([KINDS.event.one, typeOf('event'), moduleWords('event')], [true, 'event', 'Event']);
-  const saved = toSaved(new Rig(desk));
-  assert.deepEqual(saved.modules.find((m) => m.type === 'event'), { id: 'event', type: 'event' });
-  const read = fromSaved(saved, new Proxy({}, { get: () => Infinity }));
-  assert.deepEqual([read.dropped, read.setup.modules.some((m) => m.id === 'event')], [[], true]);
-});
-
-test('what can be handed over on every level: the modules a guest may work, a deck also with its strip; the words of a role and a delay', () => {
-  for (const level of LEVELS) {
-    const rig = new Rig(level);
-    const things = handable(rig);
-    const at = performance.now();
-    const all = new Set(things.flatMap(([ids]) => ids.split(' ')));
-    for (const id of all) assert.equal(refusal({ t: 'set', module: id, control: 'on', value: true }, { state: 'in', role: 'play', modules: new Map([[id, null]]), muted: false, record: false }, rig, at), id === 'master' ? 'control' : '', `${level.name}: ${id}`);
-    for (const id of ['recorder', 'controller']) assert.ok(!all.has(id));
-    assert.equal(new Set(things.map(([, name]) => name)).size, things.length, 'no two have one name');
+test('what can be picked: a part nobody else has, one more of it where the desk takes one, and one that waits beside the desk; never the songs', async () => {
+  const p = await party({ rig: new Rig(addModule(setupOf(6), 'instrument')) });
+  try {
+    const { event, rig } = p;
+    let room = false;
+    const added = [];
+    const picks = new Picks({ rig, event, can: () => room, add: (type) => (room ? (added.push(type), 'pads:2') : '') });
+    event.host.picks = picks;
+    const offers = () => Object.fromEntries(picks.offers().map((o) => [o.part, [o.free, o.by]]));
+    assert.deepEqual(offers(), { pads: [true, ''], instrument: [true, ''], drums: [true, ''], synth: [true, ''] });
+    const ravi = await p.join('Ravi', {});
+    const dev = await p.join('Dev', {});
+    assert.equal(ravi.take('pads'), true);
+    await until(() => event.holders().has('pads'), 2000, 'Ravi has the drums');
+    assert.deepEqual([offers().pads, offers().drums], [[false, 'Ravi'], [true, '']]);
+    await until(() => dev.parts.find((o) => o.part === 'pads')?.free === false, 2000, 'Dev sees it');
+    // somebody else has them: refused, and nothing changes
+    const why = [];
+    dev.addEventListener('refused', (e) => why.push(e.detail.why));
+    dev.take('pads');
+    await until(() => why.length, 2000, 'the refusal');
+    assert.deepEqual([why, added, event.host.guests.find((g) => g.name === 'Dev').role], [['taken'], [], 'listen']);
+    // picking another lets the first go
+    ravi.take('instrument');
+    await until(() => event.holders().has('instrument'), 2000, 'Ravi has the keys');
+    assert.deepEqual([[...event.holders().keys()], offers().pads], [['instrument'], [true, '']]);
+    // where the desk takes one more, that one is made
+    ravi.take('pads');
+    await until(() => event.holders().has('pads'), 2000, 'the drums again');
+    room = true;
+    assert.equal(offers().pads[0], true);
+    assert.deepEqual([picks.give('pads', dev.id), added], ['pads:2', ['pads']]);
+    for (const no of ['songs', 'deck', 'master', 'recorder', 'mic', '']) assert.equal(picks.give(no, dev.id), '', no);
+    // only listening: nothing is held any more
+    ravi.take('');
+    await until(() => !event.holders().size, 2000, 'Ravi only listens');
+    await until(() => ravi.you.role === 'listen', 2000, 'and is told so');
+  } finally {
+    p.close();
   }
-  assert.deepEqual(handable(new Rig(setupOf(3))).slice(0, 2), [['deck:A eq:A filter:A ch:A', t('event.strip', { deck: 'A' })], ['deck:A', 'Deck A']]);
-  const desk = new Rig(setupOf(6));
-  const g = (role, ...ids) => roleSaid({ role, modules: ids.map((id) => ({ id, until: null })) }, desk);
-  const strip = ['deck:A', 'eq:A', 'filter:A', 'ch:A'];
-  assert.equal(g('play', ...strip, 'pads'), `plays ${t('event.strip', { deck: 'A' })}, Pads`);
-  const has = (...modules) => holdings(desk, modules).map((h) => [h.ids, h.until]);
-  assert.deepEqual(has(...strip.map((id, i) => ({ id, until: 5000 + i }))), [[strip.join(' '), 5000]], 'handed over together');
-  assert.deepEqual(has(...strip.map((id, i) => ({ id, until: i ? 9000 : null }))).map(([ids]) => ids), strip, 'each for a time of its own');
-  assert.deepEqual(has({ id: 'deck:A', until: null }, { id: 'eq:A', until: null }).map(([ids]) => ids), ['deck:A', 'eq:A'], 'not the whole strip');
-  assert.deepEqual([g('listen', 'pads'), g('play'), g('play', 'pads', 'drums'), g('cohost')], [t('event.does.listen'), t('event.does.nothing'), 'plays Pads, Drum machine', t('event.does.cohost')]);
-  assert.deepEqual([null, 0, 40, 40.1, 120, 121].map(delaySaid), [t('event.delay.none'), t('event.delay.short', { ms: 0 }), t('event.delay.short', { ms: 40 }), t('event.delay.some', { ms: 40 }), t('event.delay.some', { ms: 120 }), t('event.delay.long', { ms: 121 })]);
 });
 
-test("the event's names are kept on this device; the share sheet gets the link and no file", async () => {
-  const m = new Map();
-  const store = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) };
-  assert.deepEqual(keptEvent(store), {});
-  keepEvent({ event: 'Garden party', name: 'Asha' }, store);
-  assert.deepEqual(keptEvent(store), { event: 'Garden party', name: 'Asha' });
-  let got = null;
-  await shareLink({ title: 'Garden party', url: 'https://example.org/#event.b.x' }, { share: async (x) => (got = x) });
-  assert.deepEqual(got, { title: 'Garden party', url: 'https://example.org/#event.b.x' });
+test('who plays what, for the row of parts and in words: a letter each, the songs as one part, never the volume', async () => {
+  const p = await party();
+  try {
+    const { event, rig } = p;
+    const songs = modulesOf(rig, 'songs');
+    assert.ok(['deck:A', 'eq:B', 'ch:A', 'cross'].every((id) => songs.includes(id)) && !songs.includes('master'), songs.join());
+    assert.deepEqual(PLAYED_KINDS.map((kind) => modulesOf(rig, kind)), [['pads'], [], ['drums'], ['synth']]);
+    await p.join('Ravi', { role: 'play', modules: ['pads', ...songs] });
+    await p.join('émile', { role: 'cohost' });
+    await p.join('Meera', { role: 'listen' });
+    assert.deepEqual(event.host.guests.map(doesWords), ['Drums, Songs', t('together.does.all'), t('together.does.listen')]);
+    const badges = badgesOf(event);
+    assert.deepEqual([[...badges.keys()].sort(), badges.get('pads').map((b) => [b.letter, b.name])], [['pads', 'songs'], [['R', 'Ravi']]]);
+    assert.deepEqual(['émile', '', '🎧 DJ'].map(letterOf), ['É', '?', '🎧']);
+  } finally {
+    p.close();
+  }
 });

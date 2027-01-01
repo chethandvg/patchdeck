@@ -26,7 +26,7 @@ A module has a name in code, its **kind** (`filter`). One module of a kind on a 
 
 ## 1. The kind: what it is
 
-A kind is taught to the rig once, with `define`. The filter's is in `src/rig.js`; the kinds of the later levels are in `src/kinds.js`.
+A kind is taught to the rig once, with `define`. The filter's is in `src/rig.js`; most other kinds are in `src/kinds.js`.
 
 ```js from=src/rig.js
 define("filter", {
@@ -71,13 +71,12 @@ A module's face is a web component on the design system's frame (`DjModule`), wh
 ```js from=src/modules/strip.js
 class DjFilter extends DjModule {
   static label = t("filter.name");
-  static caption = t("filter.caption");
-  static ports = "in:top out:bottom";
+  static ports = "";
 ```
 
-- `label` is its name, `caption` the sentence that **Learn** shows.
+- `label` is its name.
 - `build` gives the markup: the kit's controls (`<dj-knob>`, `<dj-fader>`, `<dj-button>`, `<dj-choice>`, `<dj-grid>`), never an `<input>` of your own. Write `<dj-knob>` and leave slider or knob to the person.
-- `wire` joins each control to the rig with one line. The value is then right after a loaded file, a guest's move, a hardware knob or a change of level, without more code:
+- `wire` joins each control to the rig with one line. The value is then right after a loaded file, a friend's move or a hardware knob, without more code:
 
 ```js from=src/modules/strip.js
   wire(p) {
@@ -105,7 +104,6 @@ A light longer than 80 px takes the calm light (`state.wide`), never the fast on
 No word is written in code. The filter's stand in `src/text/en.json`:
 
 ```json from=src/text/en.json
-  "filter.caption": "In the middle the sound passes unchanged. Turn it down and the high colours go dark first; turn it up and the low ones do. Edge adds a peak where it cuts.",
   "filter.edge": "Edge",
   "filter.name": "Filter",
 ```
@@ -118,17 +116,17 @@ Then `node scripts/text.mjs --write` puts the table in order. [Languages](how-it
 
 ## 5. Where it may stand
 
-What the free desk takes is one table, `KINDS` in `src/free.js`: the element, the group it stands in, and the column of the device's settings table that says how many the device holds.
+What a desk takes is one table, `KINDS` in `src/free.js`: the element, the group it stands in, and the column of the device's settings table that says how many the device holds.
 
 ```js from=src/free.js
   filter: { tag: "dj-filter", group: "strip", limit: "filters" },
 ```
 
-The Add list, Remove, the grips, saving, sharing and the count of what a device holds follow from this row. A kind that is no part of a strip and no player also needs its rule in `addModule`, in the same file: what it takes its sound from, and what takes its sound.
+The sheet *Your desk*, taking away, saving, sharing and the count of what a device holds follow from this row. A kind that is no part of a strip and no player also needs its rule in `addModule`, in the same file: what it takes its sound from, and what takes its sound.
 
-To put it on a level as well, add it to the level's list in `src/setups.js`, in the order the sound flows:
+Which part of the screen it belongs to, its icon and its name there, are in `src/parts.js`. To put it on a ready desk as well, add it to the desk's list in `src/desks.js`, in the order the sound flows:
 
-```js from=src/setups.js
+```js from=src/desks.js
   { id: `filter:${letter}`, type: "filter", deck: letter, in: `eq:${letter}` },
 ```
 
@@ -138,7 +136,7 @@ Then run `node scripts/schema.mjs`: the schema of a saved desk (`schema/setup.sc
 
 ## 6. Who else may work it
 
-A guest of an event works only what is named in `PLAYABLE` (`src/link/roles.js`). A kind that is left out cannot be reached from another device: that is right for a microphone or a recorder, and has to be decided for each new kind.
+A friend works only what is named in `PLAYABLE` (`src/link/roles.js`). A kind that is left out cannot be reached from another device: that is right for a microphone or a recorder, and has to be decided for each new kind.
 
 ```js from=src/link/roles.js
   filter: { acts: {} },
@@ -154,16 +152,16 @@ A hardware controller needs nothing: it works the control's own element, as a ha
       { say: "lesson.filter.low", at: at("filter:A", "filter"), show: { to: 0.2 }, check: (x) => x.value("filter:A", "filter") < 0.5 && x.hears("filter:A") && x.lost("filter:A", A, "high") > OUT },
 ```
 
-- **The guide:** one row in `MODULES` in `src/guide/table.js`, with its texts in `src/text/guide/en.json`:
+- **The guide:** what belongs to a song is told in its chapter, and the filter's kind is in the list `SONG_KINDS` of `src/guide/table.js`. A part of its own gets a row in `PARTS` there, with its texts in `src/text/guide/en.json`. The beat's:
 
 ```js from=src/guide/table.js
-  { kind: "filter", name: "filter.name", says: "filter.caption", more: ["guide.filter.1"], picture: "beside" },
+  { kinds: ["drums"], name: "drums.name", more: ["guide.drums.1"], picture: "drums" },
 ```
 
 ## 8. Prove it
 
 - **On the real engine, in Node** (`tests/unit/sound.test.mjs`): the filter in the middle gives the same readings as its input, number for number, and turned down it takes a high tone at least 30 dB lower. Write the like for yours. Compare it with something you know, not with its own output.
-- **No click** when it is added, switched and removed: the changes of level, and the walk of edits on the free desk, go through every kind on their desks.
+- **No click** when it is added, switched and removed: the walk of changes goes through every kind.
 - **In a browser:** a part of its own in `tests/browser/`, with a line in `PARTS` (`tests/browser/run.mjs`), if it does anything the shared parts do not reach.
 - **A claim** in `claims.yaml` for each thing you say of it, with the test that holds it.
 

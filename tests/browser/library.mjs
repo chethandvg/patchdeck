@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The Library and offline use (the part "library" of tests/browser/run.mjs), on level 2's desk, the smallest that shows it
-// with two decks. In Chromium and Firefox:
+// The Library and offline use (the part "library" of tests/browser/run.mjs), in the sheet of the songs, with two
+// decks. In Chromium and Firefox:
 //   - a file added through the plain file input gets a kept copy (its row says so, library/<fingerprint> holds its bytes);
 //     with the Keep switch off a file gets none; after a reload, with the network off, the track loads with no file
 //     question and plays: the engine's place moves 0.9 to 1.1 s a second over 2 s; the lock screen's controls name it;
@@ -30,10 +30,8 @@
 //     the new version within 10 s; a tap taken while all is quiet with Play pressed at once after it, before the new
 //     version takes over, loads no page while the deck plays (it moves on by 4.5 s or more), and Update stays and says to
 //     stop first, until a tap once the deck stopped loads the new version.
-// In all three browsers (WebKit: the layout only, with no sound): with the 500 tracks at every size of the runner, at
-// levels 1 and 4 (in Chromium and Firefox with analysed tracks on the decks): no sideways scroll, no target under the
-// least, the Library's own choices and fields included, and on the long form at level 1 the page does not scroll while
-// the list scrolls by itself.
+// In all three browsers (WebKit: with no sound): with the 500 songs the sheet fits on every size of window of fit.mjs, its tools shown
+// and not, and the list scrolls by itself.
 import { rmSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { serve } from '../../scripts/serve.mjs';
@@ -41,6 +39,7 @@ import { TABLE } from '../../src/device.js';
 import { fitOf, matches, order, query } from '../../src/library.js';
 import en from '../../src/text/en.json' with { type: 'json' };
 import { MATCH, beatTrack } from '../beat-track.mjs';
+import { PHONES, WIDE, fitsNow } from './fit.mjs';
 
 const FILES = fileURLToPath(new URL('../results/files', import.meta.url));
 const MIB = 1048576;
@@ -50,6 +49,8 @@ const NAMED = /chrome|firefox|safari|\bedge\b|webkit|android|iphone|\bios\b|appl
 const KEPT = 'test-track.wav';
 const [A, B] = MATCH.map((m) => m.name);
 const SLOW = 'library-100.wav';
+/** The longest the page may stop between two frames, in ms. */
+const MOST_PAUSE_MS = 250;
 /** How many tracks the large library has. */
 const MANY = 500;
 /** The most the page may take, in ms: to show the list (from reading it to its last row drawn), to put it in another order, to answer a keystroke of the search. */
@@ -58,9 +59,12 @@ const MOST = { open: 1000, sort: 150, search: 100 };
 const pick = (page, ...names) => page.setInputFiles('pd-tracks input[name="pick"]', names.map((n) => `${FILES}/${n}`));
 const part = (page, name) => page.locator(`pd-tracks [name="${name}"]`);
 const said = (page) => page.locator('pd-tracks [name="msg"]').textContent();
+/** What the page's one line says now. */
+const line = (page) => page.evaluate(() => document.querySelector('.pd-toast span')?.textContent ?? '');
 /** Waits until the list's message matches `re` (a message comes a moment after what it tells of), and gives it. */
 const told = async (page, re) => (await page.waitForFunction((src) => new RegExp(src).test(document.querySelector('pd-tracks [name="msg"]').textContent), re.source, { timeout: 10000 }), said(page));
-const names = (page) => page.$$eval('pd-tracks li .pd-tr-name', (els) => els.map((e) => e.textContent));
+/** The files of the rows shown, in order; the app's own two songs, which are always there, left out. */
+const names = (page) => page.$$eval('pd-tracks li', (rows) => rows.map((li) => window.patchdeck.tracks.list.get(li.dataset.id)).filter((e) => !e?.lent).map((e) => e.name));
 const idOf = (page, name) => page.evaluate((n) => [...window.patchdeck.tracks.list.values()].find((e) => e.name === n)?.id, name);
 /** The tracks of the list with a kept copy, by name, with its bytes. */
 const kept = (page) => page.evaluate(() => Object.fromEntries([...window.patchdeck.tracks.list.values()].filter((e) => e.stored !== undefined).map((e) => [e.name, e.stored])));
@@ -173,14 +177,8 @@ const timed = (page, name, value) => page.evaluate(async ([n, v]) => {
   document.querySelector('pd-tracks').getBoundingClientRect();
   const work = performance.now() - t0;
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  return { work, drawn: performance.now() - t0, names: [...document.querySelectorAll('pd-tracks li .pd-tr-name')].map((e) => e.textContent) };
+  return { work, drawn: performance.now() - t0, names: [...document.querySelectorAll('pd-tracks li')].map((li) => window.patchdeck.tracks.list.get(li.dataset.id)).filter((e) => !e?.lent).map((e) => e.name) };
 }, [name, value]);
-
-/** The Library's own choices and fields under the least a target may be (the runner's smallTargets measures keys and boxes). */
-const smallFields = (page) => page.evaluate(() => {
-  const min = document.documentElement.hasAttribute('data-dj-touch') ? 56 : 44;
-  return [...document.querySelectorAll('pd-tracks select, pd-tracks input[type="search"], pd-tracks input[type="text"]')].filter((el) => el.getClientRects().length && !el.closest('[hidden]')).map((el) => ({ name: el.getAttribute('name'), r: el.getBoundingClientRect() })).filter(({ r }) => Math.min(r.width, r.height) < min - 0.5).map(({ name, r }) => `${name}: ${Math.round(r.width)}x${Math.round(r.height)}`);
-});
 
 // --- the three hands: each works a key, a box, a choice and a field its own way --------------------------------
 /** A choice's option by the keys: the arrows, from where it stands. */
@@ -242,14 +240,14 @@ async function workAll(page, hand, h) {
   for (const name of [A, B]) await hand.tick(box(name), true);
   await hand.choose(part(page, 'to'), crate);
   await hand.press(part(page, 'toCrate'));
-  out.added = { said: await told(page, /Added \d+ track/), ...(await model()) };
+  out.added = { said: await told(page, /Added \d+ song/), ...(await model()) };
   for (const name of [A, B]) await hand.tick(box(name), false);
   // the list shown; a track taken out by its row's key, one by "Take chosen out"
   await hand.choose(part(page, 'crate'), crate);
   out.inList = await names(page);
   await hand.press(h.rowOf(page, A).locator('button[data-act="out"]'));
   await crates(1, 1);
-  out.afterOut = { said: await told(page, /Took \d+ track/), rows: await names(page) };
+  out.afterOut = { said: await told(page, /Took \d+ song/), rows: await names(page) };
   await hand.tick(box(B), true);
   await hand.press(part(page, 'outChosen'));
   await crates(1, 0);
@@ -281,7 +279,7 @@ async function workAll(page, hand, h) {
   await until(page, () => document.querySelectorAll('pd-tracks li').length === window.patchdeck.tracks.list.size);
   // Fits: the tracks that fit what deck A plays
   await hand.choose(part(page, 'fits'), 'deck:A');
-  out.fits = { rows: await page.$$eval('pd-tracks li', (lis) => lis.map((li) => [li.querySelector('.pd-tr-name').textContent, li.querySelector('.pd-tr-beat').textContent])), said: await part(page, 'fitSay').textContent() };
+  out.fits = { rows: await page.$$eval('pd-tracks li', (lis) => lis.map((li) => [window.patchdeck.tracks.list.get(li.dataset.id), li.querySelector('.pd-tr-beat').textContent]).filter(([e]) => !e.lent).map(([e, beat]) => [e.name, beat])), said: await part(page, 'fitSay').textContent() };
   await hand.choose(part(page, 'fits'), '');
   // the copy of a chosen track freed, then kept again
   await hand.tick(box(SLOW), true);
@@ -302,7 +300,7 @@ async function workAll(page, hand, h) {
  * @param {any} h The runner's helpers.
  */
 export async function libraryRun(name, type, launch, h) {
-  const { check, ready, until, soon, sleep, analysed, rowOf, URL_ } = h;
+  const { check, ready, until, soon, sleep, analysed, rowOf, setupOf, URL_ } = h;
   const say = (what, ok, detail = '') => check(name, `library: ${what}`, ok, typeof detail === 'string' ? detail : JSON.stringify(detail));
   const sound = name !== 'webkit';
   writeFileSync(`${FILES}/${SLOW}`, h.wavOf(40, beatTrack(100)));
@@ -317,20 +315,41 @@ export async function libraryRun(name, type, launch, h) {
     page.on('pageerror', (e) => errors.push(e.message));
     return { context, page };
   };
-  const open = async (page, address = `${URL_}?level=2`) => {
+  const open = async (page, address = URL_) => {
     await page.goto(address);
     await ready(page);
+    await in_(page);
   };
+  /** Past the first screen, with two empty songs on the desk, and the sheet of the songs open with its tools. */
+  const in_ = async (page) => {
+    await page.evaluate((setup) => {
+      document.getElementById('first').hidden = true;
+      document.getElementById('frame').inert = false;
+      window.patchdeck.useSetup(setup, { take: true });
+    }, setupOf(5));
+    await songs(page);
+  };
+  const songs = (page) => page.evaluate(() => {
+    const sheet = document.getElementById('sheet-songs');
+    if (!sheet.open) (sheet.dispatchEvent(new CustomEvent('pd-opens')), sheet.showModal());
+    const tidy = document.querySelector('pd-tracks [name="tidy"]');
+    if (tidy.getAttribute('aria-expanded') !== 'true') tidy.click();
+  });
   /** Starts the sound and waits until the engine follows the desk. */
   const start = async (page) => {
-    await page.click('#start button');
+    await page.evaluate(() => window.patchdeck.startSound());
     await until(page, () => !!window.patchdeck.sound && !window.patchdeck.sound.pending);
   };
   const load = async (page, track, deck) => {
-    await rowOf(page, track).locator(`button[data-act="load"][data-deck="${deck}"]`).click();
+    await h.onto(page, { [deck.slice(-1)]: track });
     await until(page, ([d, title]) => { const t = window.patchdeck.rig.get(d).deck.track; return t.loaded && t.title === title; }, [deck, track.replace(/\.[^.]+$/, '')]);
   };
-  const play = (page, deck) => page.click(`dj-deck[module="${deck}"] dj-button[name="play"] button`);
+  const play = async (page, deck) => {
+    await h.shut(page);
+    await page.evaluate(() => window.patchdeck.frame.show('songs'));
+    await page.click(`dj-deck[module="${deck}"] dj-button[name="play"] button`);
+    await songs(page);
+  };
   const keptAll = (page, n) => copied(page, (want) => [...window.patchdeck.tracks.list.values()].filter((e) => e.stored !== undefined).length === want, n);
   say('browser', true, `${name} ${browser.version()}, Playwright, muted`);
 
@@ -360,10 +379,12 @@ export async function libraryRun(name, type, launch, h) {
       // a later visit, with no network
       await page.reload();
       await ready(page);
+      await in_(page);
       await context.setOffline(true);
       await page.reload();
       await ready(page);
-      const later = await page.$$eval('pd-tracks li', (lis) => Object.fromEntries(lis.map((li) => [li.querySelector('.pd-tr-name').textContent, li.dataset.status])));
+      await in_(page);
+      const later = await page.$$eval('pd-tracks li', (lis) => Object.fromEntries(lis.map((li) => [window.patchdeck.tracks.list.get(li.dataset.id)?.name, li.dataset.status])));
       let asked = 0;
       page.on('filechooser', () => (asked += 1));
       await load(page, KEPT, 'deck:A');
@@ -397,16 +418,18 @@ export async function libraryRun(name, type, launch, h) {
       await page.evaluate(async (i) => (await (await navigator.storage.getDirectory()).getDirectoryHandle('library')).removeEntry(i), await idOf(page, A));
       await page.reload();
       await ready(page);
+      await in_(page);
       await until(page, () => !document.querySelector('pd-tracks [name="msg"]').hidden, null, 10000);
       const lost = { said: await said(page), status: await rowOf(page, A).getAttribute('data-status'), row: await rowOf(page, A).locator('.pd-tr-state').textContent(), listed: (await names(page)).includes(A) };
       await page.reload();
       await ready(page);
+      await in_(page);
       await sleep(500); // a window: the message must not come a second time
       const again = await page.evaluate(() => document.querySelector('pd-tracks [name="msg"]').hidden);
       const [chooser] = await Promise.all([page.waitForEvent('filechooser'), rowOf(page, A).locator('button[data-act="find"]').click()]);
       await chooser.setFiles(`${FILES}/${A}`);
       await keptAll(page, 1);
-      say('a kept copy the browser deleted: the page says so once, the track stays on the list, and Pick file gives it its file and a copy again', /deleted the kept copy of 1 track/.test(lost.said) && lost.status === 'missing' && /Pick the file again/.test(lost.row) && lost.listed && again && (await rowOf(page, A).getAttribute('data-status')) === 'ready', lost);
+      say('a kept copy the browser deleted: the page says so once, the track stays on the list, and Pick file gives it its file and a copy again', /deleted the kept copy of 1 song/.test(lost.said) && lost.status === 'missing' && /Pick the file again/.test(lost.row) && lost.listed && again && (await rowOf(page, A).getAttribute('data-status')) === 'ready', lost);
       await context.setOffline(false);
       await context.close();
 
@@ -451,11 +474,11 @@ export async function libraryRun(name, type, launch, h) {
           await open(p);
           await pick(p, KEPT);
           await keptAll(p, 1);
-          await until(p, () => /1 track/.test(document.querySelector('pd-tracks [name="room"]').textContent));
+          await until(p, () => /1 song/.test(document.querySelector('pd-tracks [name="room"]').textContent));
           words[promised] = { lasting: await part(p, 'lasting').textContent(), state: await part(p, 'lasting').getAttribute('data-lasting'), room: await part(p, 'room').textContent(), panel: await p.locator('pd-tracks').innerText() };
           await c.close();
         }
-        say('the lasting-storage words follow what the browser answers: promised, or not (then it may delete what it stored, some after about a week without a visit)', /has promised to keep them/.test(words.true.lasting) && words.true.state === 'granted' && /has not promised/.test(words.false.lasting) && /about a week without a visit/.test(words.false.lasting) && words.false.state === 'refused' && /Kept here: 1 track, \d+ MiB\./.test(words.true.room), { promised: words.true.lasting, not: words.false.lasting, room: words.true.room });
+        say('the lasting-storage words follow what the browser answers: promised, or not (then it may delete what it stored, some after about a week without a visit)', /has promised to keep them/.test(words.true.lasting) && words.true.state === 'granted' && /has not promised/.test(words.false.lasting) && /about a week without a visit/.test(words.false.lasting) && words.false.state === 'refused' && /Kept here: 1 song, \d+ MiB\./.test(words.true.room), { promised: words.true.lasting, not: words.false.lasting, room: words.true.room });
         const table = Object.entries(en).filter(([key]) => /^(library|tracks)\./.test(key)).flatMap(([key, text]) => (typeof text === 'string' ? [text] : Object.values(text)).filter((x) => NAMED.test(x)).map(() => key));
         const shown = [words.true.panel, words.false.panel].filter((x) => NAMED.test(x)).length;
         say('no word of the Library names a browser, its maker or a system: not in the text table, not on the panel', table.length === 0 && shown === 0, table.join(', ') || `${Object.keys(en).filter((k) => /^(library|tracks)\./.test(k)).length} texts`);
@@ -482,25 +505,25 @@ export async function libraryRun(name, type, launch, h) {
             await p.evaluate(async () => { const t = window.patchdeck.tracks; await t.toCrate(await t.makeCrate('Walk'), [...t.list.keys()]); });
             await part(p, 'crate').selectOption({ index: 1 });
             await rowOf(p, B).locator('input[type="checkbox"]').check();
-            walk = (await h.keyboardWalk(p, 200)).filter((s) => s.where === 'tracks');
+            walk = (await h.keyboardWalk(p, 200)).filter((s) => s.where === 'sheet-songs');
             playing = await p.evaluate(() => window.patchdeck.list.playing('deck:A'));
-            facts = await p.evaluate(() => [...window.patchdeck.tracks.list.values()].map(({ id, name: n, bpm, key, keySure }) => ({ id, name: n, bpm, key, keySure })));
+            facts = await p.evaluate(() => [...window.patchdeck.tracks.list.values()].map(({ id, name: n, bpm, key, keySure, lent }) => ({ id, name: n, bpm, key, keySure, lent: !!lent })));
           }
           await c.close();
         }
         const r = results.mouse;
-        const fits = facts.filter((e) => e.id !== playing.id && fitOf(e, playing)).map((e) => e.name);
+        const fits = facts.filter((e) => !e.lent && e.id !== playing.id && fitOf(e, playing)).map((e) => e.name);
         say('every control of the Library by a mouse does what it says: Keep, a new list, tracks added to it and taken out, Rename, Delete on its second press, the order, the search, Fits, a copy freed and kept again',
-          r.keepOff === false && r.keepOn === true && JSON.stringify(r.added.crates) === '[["Set one",2]]' && /Added 2 tracks to “Set one”/.test(r.added.said) && r.inList.join() === [A, B].join() && r.afterOut.rows.join() === B && /Took 1 track out/.test(r.afterOut.said) && r.afterOutChosen.rows.length === 0 && r.afterOutChosen.library === 3 &&
-          JSON.stringify(r.renamed.crates) === '[["Set two",0]]' && /Press again/.test(r.deleteAsks.key) && r.deleteAsks.crates === 1 && r.deleted.crates.length === 0 && r.deleted.view.crate === '' && r.deleted.rows === 3 && /was deleted\. Its tracks stay/.test(r.deleted.said) &&
-          r.byName.join() === [SLOW, A, B].join() && r.byNameDown.join() === [B, A, SLOW].join() && r.kept.sort === 'name' && r.kept.down === true && r.search.rows.join() === B && r.search.count === '(1 of 3)' &&
-          r.fits.rows.map((x) => x[0]).join() === fits.join() && fits.includes(B) && !fits.includes(SLOW) && r.fits.rows.every((x) => /To fit: /.test(x[1])) && /Tracks that fit deck A/.test(r.fits.said) && /Keep key/.test(r.fits.said) &&
-          !r.freed.kept.includes(SLOW) && r.freed.copies === 2 && /Freed the copy of 1 track/.test(r.freed.said) && r.keptAgain.kept.includes(SLOW) && r.keptAgain.copies === 3 && /Kept on this device/.test(r.keptAgain.row), r);
+          r.keepOff === false && r.keepOn === true && JSON.stringify(r.added.crates) === '[["Set one",2]]' && /Added 2 songs to “Set one”/.test(r.added.said) && r.inList.join() === [A, B].join() && r.afterOut.rows.join() === B && /Took 1 song out/.test(r.afterOut.said) && r.afterOutChosen.rows.length === 0 && r.afterOutChosen.library === 5 &&
+          JSON.stringify(r.renamed.crates) === '[["Set two",0]]' && /Press again/.test(r.deleteAsks.key) && r.deleteAsks.crates === 1 && r.deleted.crates.length === 0 && r.deleted.view.crate === '' && r.deleted.rows === 3 && /was deleted\. Its songs stay/.test(r.deleted.said) &&
+          r.byName.join() === [SLOW, A, B].join() && r.byNameDown.join() === [B, A, SLOW].join() && r.kept.sort === 'name' && r.kept.down === true && r.search.rows.join() === B && r.search.count === '(2 of 5)' &&
+          r.fits.rows.map((x) => x[0]).join() === fits.join() && fits.includes(B) && !fits.includes(SLOW) && r.fits.rows.every((x) => /Fits /.test(x[1])) && /Songs that go with song A/.test(r.fits.said) && /Keep the key/.test(r.fits.said) &&
+          !r.freed.kept.includes(SLOW) && r.freed.copies === 2 && /Freed the copy of 1 song/.test(r.freed.said) && r.keptAgain.kept.includes(SLOW) && r.keptAgain.copies === 3 && /Kept on this device/.test(r.keptAgain.row), r);
         for (const kind of Object.keys(results).filter((k) => k !== 'mouse')) {
           const differs = Object.keys(r).filter((k) => JSON.stringify(results[kind][k]) !== JSON.stringify(r[k]));
           say(`every control of the Library by ${kind === 'keys' ? 'the keys' : 'a finger (a touch screen)'} gives what the mouse gives`, differs.length === 0, differs.map((k) => `${k}: ${JSON.stringify(results[kind][k])}`).join('; ') || `${Object.keys(r).length} steps`);
         }
-        const need = { 'Keep switch': /checkbox\|\|Keep a copy/, 'List': /select\|\|List/, 'New list': /list key\|\|New list/, 'Rename list': /list key\|\|Rename list/, 'Delete list': /list key\|\|Delete list/, 'Sort by': /select\|\|Sort by/, 'Reverse': /checkbox\|\|Reverse/, 'Fits': /select\|\|Fits/, 'Search': /input\|\|Search/, 'Add chosen to': /select\|\|Add chosen to/, 'Add': /list key\|\|Add$/, 'Keep copies': /list key\|\|Keep copies of chosen/, 'Free copies': /list key\|\|Free copies of chosen/, 'Take chosen out': /list key\|\|Take chosen out/, "a row's Take out": /list key\|\|Take .* out of this list/ };
+        const need = { 'Keep switch': /checkbox\|\|Keep a copy/, 'List': /select\|\|List/, 'New list': /\w+\|\|New list/, 'Rename list': /\w+\|\|Rename list/, 'Delete list': /\w+\|\|Delete list/, 'Sort by': /select\|\|Sort by/, 'Reverse': /checkbox\|\|Reverse/, 'Fits': /select\|\|Fits/, 'Search': /input\|\|Search/, 'Add chosen to': /select\|\|Add chosen to/, 'Add': /\w+\|\|Add$/, 'Keep copies': /\w+\|\|Keep copies of chosen/, 'Free copies': /\w+\|\|Free copies of chosen/, 'Take chosen out': /\w+\|\|Take chosen out/, "a row's Take out": /\w+\|\|Take .* out of this list/ };
         const unreached = Object.entries(need).filter(([, re]) => !walk.some((s) => re.test(s.id))).map(([what]) => what);
         const bad = walk.filter((s) => !s.ring || !s.shown).map((s) => s.id);
         say('the keyboard walk reaches every control of the Library, each with its focus ring', unreached.length === 0 && bad.length === 0, unreached.concat(bad).join('; ') || `${walk.length} stops in the Library`);
@@ -574,43 +597,28 @@ export async function libraryRun(name, type, launch, h) {
           await until(page, () => window.libraryOpen.drawn > 0, null, 20000);
           await until(page, (n) => [...window.patchdeck.tracks.list.keys()].filter((id) => window.patchdeck.analyses.state(id)).length >= n, MANY, 20000).catch(() => {});
           await sleep(1500); // a window for what comes after they are queued
-          const queued = await page.evaluate(() => ({ renders: window.libraryOpen.renders, frames: window.libraryOpen.frames, asked: [...window.patchdeck.tracks.list.keys()].filter((id) => window.patchdeck.analyses.state(id)).length }));
+          const queued = await page.evaluate(() => ({ renders: window.libraryOpen.renders, frames: window.libraryOpen.frames, asked: [...window.patchdeck.tracks.list.values()].filter((e) => !e.lent && window.patchdeck.analyses.state(e.id)).length }));
           // at most once a frame from the list's reading on, and the opening's own draws (10, as above)
           say(`${MANY} kept tracks with no analysis, each short enough to analyse: all are asked for, and the list is drawn at most once a frame meanwhile, and 10 times more as it opens (not once a change of an analysis)`, queued.asked === MANY && queued.renders <= queued.frames + 10, queued);
           await seed(page, entries); // as before, for the layouts below
         }
-        say(`${MANY} tracks, three times: the list from its reading to its last row drawn in ${MOST.open} ms or less, each order (name, tempo, key and length, both ways) in ${MOST.sort} ms or less and a search's keystroke in ${MOST.search} ms or less of the page's own work, each with its frame after it in under ${h.MOST_PAUSE_MS} ms, in the order and with the finds library.js gives${name === 'chromium' ? `, and no gap of ${h.MOST_PAUSE_MS} ms or more between two frames` : ''}`,
-          wrong.length === 0 && most.open <= MOST.open && most.sort <= MOST.sort && most.search <= MOST.search && pause < h.MOST_PAUSE_MS && (name !== 'chromium' || most.gap < h.MOST_PAUSE_MS), wrong.join('; ') || `the largest of three: open ${most.open} ms (rows laid out after ${most.laid} ms), a sort ${most.sort} ms (${most.sortDrawn} ms to the frame after), a keystroke ${most.search} ms (${most.searchDrawn} ms to the frame after), the longest gap between frames ${most.gap} ms${name === 'chromium' ? '' : ' (reported)'}; copies ${seeded ? 'kept' : 'not kept here'}`);
+        say(`${MANY} tracks, three times: the list from its reading to its last row drawn in ${MOST.open} ms or less, each order (name, tempo, key and length, both ways) in ${MOST.sort} ms or less and a search's keystroke in ${MOST.search} ms or less of the page's own work, each with its frame after it in under ${MOST_PAUSE_MS} ms, in the order and with the finds library.js gives${name === 'chromium' ? `, and no gap of ${MOST_PAUSE_MS} ms or more between two frames` : ''}`,
+          wrong.length === 0 && most.open <= MOST.open && most.sort <= MOST.sort && most.search <= MOST.search && pause < MOST_PAUSE_MS && (name !== 'chromium' || most.gap < MOST_PAUSE_MS), wrong.join('; ') || `the largest of three: open ${most.open} ms (rows laid out after ${most.laid} ms), a sort ${most.sort} ms (${most.sortDrawn} ms to the frame after), a keystroke ${most.search} ms (${most.searchDrawn} ms to the frame after), the longest gap between frames ${most.gap} ms${name === 'chromium' ? '' : ' (reported)'}; copies ${seeded ? 'kept' : 'not kept here'}`);
       }
-      // --- the four forms with the large library, at levels 1 and 4 ---------------------------------------------
-      for (const level of [1, 4]) {
-        await page.setViewportSize({ width: 1280, height: 900 });
-        await open(page, `${URL_}?level=${level}`);
-        await until(page, (n) => document.querySelectorAll('pd-tracks li').length >= n, MANY, 20000);
-        if (sound) {
-          // analysed tracks on the decks, as a set has them
-          await start(page);
-          await pick(page, A, B);
-          for (const n of [A, B]) await analysed(page, n);
-          await part(page, 'search').fill('match-');
-          await load(page, A, 'deck:A');
-          if (level > 1) await load(page, B, 'deck:B');
-          await part(page, 'search').fill('');
-          await until(page, () => ['deck:A', 'deck:B'].every((d) => { const m = window.patchdeck.rig.get(d); return !m || !!m.deck.track.grid; }));
-        }
-        const rows = await page.locator('pd-tracks li').count();
-        for (const [w, hh] of h.SIZES) {
-          await h.sizeTo(page, w, hh);
-          const m = await page.evaluate(() => { const root = document.documentElement; const list = document.querySelector('pd-tracks'); return { sw: root.scrollWidth, cw: root.clientWidth, sh: root.scrollHeight, ch: root.clientHeight, form: document.getElementById('app').dataset.form, listScrolls: list.scrollHeight > list.clientHeight + 1 && getComputedStyle(list).overflowY === 'auto' }; });
-          const t = await h.smallTargets(page, 'pd-tracks');
-          const fields = await smallFields(page);
-          await h.shot(page, `${name}-library-${level}-${w}x${hh}`);
-          // (a long box takes the long form at level 4 only from 3440 by 1080 on, forms.js)
-          const still = m.form === 'long' && level === 1;
-          say(`${rows} tracks at level ${level}: no sideways scroll at ${w} by ${hh} (${m.form} form${still ? '; the page does not scroll, the list scrolls by itself' : ''})`, m.sw <= m.cw && (!still || (m.sh <= m.ch && m.listScrolls)), `${m.sw} / ${m.cw}; height ${m.sh} / ${m.ch}${still ? `; the list scrolls: ${m.listScrolls}` : ''}`);
-          say(`${rows} tracks at level ${level}: no target of the Library under ${t.min} px at ${w} by ${hh}, its choices and fields included`, t.small.length === 0 && fields.length === 0, [...t.small.slice(0, 6), ...fields].join('; ') || `${t.n} targets`);
+      // --- the sheet with the large library on every window ---------------------------------------------------------
+      await open(page);
+      await until(page, (n) => document.querySelectorAll('pd-tracks li').length >= n, MANY, 20000);
+      const bad = [];
+      let rolls = 0;
+      for (const [width, height] of [...PHONES, ...WIDE]) {
+        await page.setViewportSize({ width, height });
+        for (const tidy of [true, false]) {
+          await page.click('pd-tracks [name="tidy"]');
+          for (const wrong of await fitsNow(page)) bad.push(`${width}x${height}${tidy ? '' : ', its tools'}: ${wrong}`);
+          rolls += await page.evaluate(() => { const box = document.querySelector('#sheet-songs .pd-roll, pd-tracks .pd-roll, pd-tracks .pd-list'); return Number(box.scrollHeight > box.clientHeight); });
         }
       }
+      say(`${MANY} songs: the sheet fits every window, with its tools and without, and the list scrolls by itself`, !bad.length && rolls === 2 * (PHONES.length + WIDE.length), bad.slice(0, 6).join(' | ') || `${rolls} lists that scroll`);
       await context.close();
     }
 
@@ -622,8 +630,9 @@ export async function libraryRun(name, type, launch, h) {
       try {
         const url = `http://127.0.0.1:${server.address().port}/`;
         const { context, page } = await fresh();
-        await open(page, `${url}?level=6`);
+        await open(page, url);
         await until(page, () => !!navigator.serviceWorker.controller, null, 15000);
+        await page.evaluate(() => window.patchdeck.deskSheet.add('drums'));
         await start(page);
         await pick(page, A);
         await analysed(page, A);
@@ -633,36 +642,37 @@ export async function libraryRun(name, type, launch, h) {
         server.root = v2;
         await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
         await until(page, () => !document.getElementById('update').hidden, null, 20000);
-        const offered = { said: await page.textContent('#status'), waits: await page.locator('#update button').getAttribute('aria-disabled') };
+        const offered = { said: await line(page), waits: await page.locator('#update').getAttribute('aria-disabled') };
         let loads = 0;
         page.on('load', () => (loads += 1));
         const [p0, t0] = await placeOf(page, 'deck:A');
-        await page.click('#update button', { force: true }); // the key is marked as not to be used now, and still takes the press: it says why
+        await page.evaluate(() => document.getElementById('update').click()); // the key is marked as not to be used now, and still takes the press: it says why
         await sleep(5000); // the window no page may load in, while the deck plays on
         const [p1, t1] = await placeOf(page, 'deck:A');
-        const tapped = { said: await page.textContent('#status'), loads, moved: +(p1 - p0).toFixed(2), seconds: +((t1 - t0) / 1000).toFixed(2), version: await page.evaluate(() => [...document.scripts].some((s) => /\.v2\./.test(s.src))) };
-        say('a new version arrives while a deck plays: Update says to stop the music first, a tap on it loads no page within 5 s, and the deck\'s place moves on by 4.5 s or more', /waits while music plays/.test(offered.said) && offered.waits === 'true' && /stop the decks/.test(tapped.said) && loads === 0 && !tapped.version && tapped.moved >= 4.5, { offered, tapped });
+        const tapped = { said: await line(page), loads, moved: +(p1 - p0).toFixed(2), seconds: +((t1 - t0) / 1000).toFixed(2), version: await page.evaluate(() => [...document.scripts].some((s) => /\.v2\./.test(s.src))) };
+        say('a new version arrives while a deck plays: Update says to stop the music first, a tap on it loads no page within 5 s, and the deck\'s place moves on by 4.5 s or more', /waits while music plays/.test(offered.said) && offered.waits === 'true' && /stop the songs/.test(tapped.said) && loads === 0 && !tapped.version && tapped.moved >= 4.5, { offered, tapped });
         // the deck stopped, the drum machine alone: it holds the update too
         await play(page, 'deck:A');
         await until(page, h.STANDS, h.waitOn('deck:A'));
-        await page.click('dj-drums dj-button[name="play"] button');
+        await page.evaluate(() => { const d = window.patchdeck.rig.get('drums'); window.patchdeck.rig.set('drums', 'play', !d.controls.play); });
         await until(page, () => window.patchdeck.musicOn());
-        await page.click('#update button', { force: true });
+        await page.evaluate(() => document.getElementById('update').click());
         await sleep(1500); // a window: no page may load in it
-        const drums = { waits: await page.locator('#update button').getAttribute('aria-disabled'), loads, said: await page.textContent('#status') };
-        await page.click('dj-drums dj-button[name="play"] button');
+        const drums = { waits: await page.locator('#update').getAttribute('aria-disabled'), loads, said: await line(page) };
+        await page.evaluate(() => { const d = window.patchdeck.rig.get('drums'); window.patchdeck.rig.set('drums', 'play', !d.controls.play); });
         await until(page, () => !window.patchdeck.musicOn());
-        const quiet = await page.locator('#update button').getAttribute('aria-disabled');
+        const quiet = await page.locator('#update').getAttribute('aria-disabled');
         const t2 = Date.now();
         const loaded = page.waitForEvent('load', { timeout: 10000 });
-        await page.click('#update button');
+        await page.evaluate(() => document.getElementById('update').click());
         await loaded;
         const took = Date.now() - t2;
         await ready(page);
         const now = await page.evaluate(async () => ({ v2: [...document.scripts].some((s) => /\.v2\./.test(s.src)), caches: (await caches.keys()).filter((k) => k.startsWith('patchdeck-')).length }));
-        say('the drum machine alone holds the update as well; once everything has stopped, a tap on Update loads the new version within 10 s', drums.waits === 'true' && drums.loads === 0 && /stop the decks/.test(drums.said) && quiet === 'false' && now.v2 && took <= 10000 && now.caches === 2, { drums, quiet, took, ...now });
+        say('the drum machine alone holds the update as well; once everything has stopped, a tap on Update loads the new version within 10 s', drums.waits === 'true' && drums.loads === 0 && /stop the songs/.test(drums.said) && quiet === 'false' && now.v2 && took <= 10000 && now.caches === 2, { drums, quiet, took, ...now });
         // a tap taken while all is quiet, and Play pressed at once after it, before the new version has taken over (the
         // page may reload only after its tap was taken): the page stays as it is under the music, until a quiet tap
+        await in_(page); // the new version's first screen
         await start(page);
         await load(page, A, 'deck:A');
         server.root = v3;
@@ -672,25 +682,25 @@ export async function libraryRun(name, type, launch, h) {
         await page.evaluate(() => {
           window.tookOver = false;
           navigator.serviceWorker.addEventListener('controllerchange', () => (window.tookOver = true));
-          document.querySelector('#update button').click(); // nothing plays: the tap is taken
+          document.getElementById('update').click(); // nothing plays: the tap is taken
           document.querySelector('dj-deck[module="deck:A"] dj-button[name="play"] button').click();
         });
         const [q0, s0] = await placeOf(page, 'deck:A');
         await sleep(5000); // the window no page may load in, while the deck plays on
         const [q1, s1] = await placeOf(page, 'deck:A').catch(() => [NaN, NaN]); // a page that loaded again has no sound to read
-        const race = { loads, tookOver: await page.evaluate(() => window.tookOver), moved: +(q1 - q0).toFixed(2), seconds: +((s1 - s0) / 1000).toFixed(2), shown: await page.evaluate(() => !document.getElementById('update').hidden), said: await page.textContent('#status') };
+        const race = { loads, tookOver: await page.evaluate(() => window.tookOver), moved: +(q1 - q0).toFixed(2), seconds: +((s1 - s0) / 1000).toFixed(2), shown: await page.evaluate(() => !document.getElementById('update').hidden), said: await line(page) };
         if (!loads) {
           await play(page, 'deck:A');
           await until(page, h.STANDS, h.waitOn('deck:A'));
           const t3 = Date.now();
           const again = page.waitForEvent('load', { timeout: 10000 });
-          await page.click('#update button');
+          await page.evaluate(() => document.getElementById('update').click());
           await again;
           race.took = Date.now() - t3;
           await ready(page);
           race.v3 = await page.evaluate(() => [...document.scripts].some((s) => /\.v3\./.test(s.src)));
         }
-        say('Update tapped while all is quiet, and Play pressed at once after it: the new version takes over and no page loads while the deck plays (it moves on by 4.5 s or more); Update stays and says to stop first; once the deck stopped, a tap loads the new version within 10 s', race.tookOver && race.loads === 0 && race.moved >= 4.5 && race.shown && /stop the decks/.test(race.said) && race.v3 && race.took <= 10000, race);
+        say('Update tapped while all is quiet, and Play pressed at once after it: the new version takes over and no page loads while the deck plays (it moves on by 4.5 s or more); Update stays and says to stop first; once the deck stopped, a tap loads the new version within 10 s', race.tookOver && race.loads === 0 && race.moved >= 4.5 && race.shown && /stop the songs/.test(race.said) && race.v3 && race.took <= 10000, race);
         await context.close();
       } finally {
         server.close();

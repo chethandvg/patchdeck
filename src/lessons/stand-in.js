@@ -8,17 +8,19 @@
 //                                      it is handed the pads it plays them, on the beat; it takes part as a speaker as soon as
 //                                      the host asks for phones, but silently: there is one loudspeaker here. `o.inside`: the
 //                                      event begins by itself and lets it in; `o.doc`: the practice page's document
-//   practiceHost(p, signal, modules)   for a page that is a guest's (it was opened with NOWHERE): runs an event on the page's own
-//                                      desk, answers this page's guest when it asks, lets it in and hands it `modules`
+//   practiceHost(p, signal)            for a page that is a guest's (it was opened with NOWHERE): runs an event on the page's own
+//                                      desk, answers this page's guest when it asks, and lets it pick
 
 import { Net } from "./near-link.js";
 import { t } from "./text.js";
 
 /** An invite that is whole and leads to nobody (its version, then zeros): it opens the guest's page, and the practice host then gives that page its own. */
 export const NOWHERE = `#event.b.AQ${"A".repeat(64)}`;
-/** The guest comes this long after the event began or it was turned away, and the host lets a guest in after this long (ms): long enough to see what stands there meanwhile. */
+/** The guest comes this long after the event began or it was sent out (ms): long enough to see what stands there meanwhile. */
 const COMES_MS = 1500;
-const LETS_MS = 2000;
+/** It picks its part this long after it came (ms), and which. */
+const PICKS_MS = 2600;
+const PICKED = "pads";
 /** How often either looks what is to be done (ms). */
 const ROUND_MS = 200;
 /** The guest hits the clap on every second beat, and lets go of it this much later (ms). */
@@ -60,11 +62,12 @@ export async function practiceGuest(p, signal, { inside = false, doc = null } = 
   let guest = null;
   let since = now();
   let last = -Infinity; // the beat of its latest hit
+  let picked = false;
 
   const come = async () => {
     const { Guest } = await p.link();
     const { host } = event;
-    guest = new Guest({ link: host.link, name: t("lesson.event.guest"), row: p.row, relays: [], connect: net.connect, packs: p.caps.compress && p.caps.decompress, store: null });
+    guest = new Guest({ link: await host.showCode(), name: t("lesson.event.guest"), row: p.row, relays: [], connect: net.connect, packs: p.caps.compress && p.caps.decompress, store: null });
     if (doc) speaker(p, doc, guest, signal);
     await meet(guest, host);
   };
@@ -86,10 +89,14 @@ export async function practiceGuest(p, signal, { inside = false, doc = null } = 
     if (!event.on || !guest || guest.state === "ended") {
       if (guest || !event.on) since = now();
       guest = null;
+      picked = false;
       if (event.on && now() - since > (inside ? 0 : COMES_MS)) return (coming = come().finally(() => (coming = null)));
       return;
     }
-    if (guest.state === "in") return play();
+    if (guest.state === "in") {
+      if (!picked && guest.parts.length && now() - since > PICKS_MS) picked = guest.take(PICKED);
+      return play();
+    }
     if (inside && guest.state === "waiting") for (const g of event.host.guests) if (g.state === "waiting") event.host.letIn(g.id);
   }, signal);
   if (inside) await event.start({ event: t("lesson.event.title"), name: t("lesson.event.you") });
@@ -120,30 +127,28 @@ function speaker(p, doc, guest, signal) {
   });
 }
 
-/** @param {any} p @param {AbortSignal} signal @param {readonly string[]} modules */
-export async function practiceHost(p, signal, modules) {
+/** What the practice friend lets the person pick. */
+const OFFERED = Object.freeze(["pads", "instrument"]);
+
+/** @param {any} p @param {AbortSignal} signal */
+export async function practiceHost(p, signal) {
   const net = new Net();
   const { Host } = await p.link();
-  const host = new Host({ rig: p.rig, row: p.row, base: p.event.base, event: t("lesson.event.title"), name: t("lesson.guest.host"), connect: net.connect, packs: p.caps.compress });
+  const host = new Host({ rig: p.rig, row: p.row, base: p.event.base, event: "", name: t("lesson.guest.host"), connect: net.connect, packs: p.caps.compress });
+  host.picks = { offers: () => OFFERED.map((part) => ({ part, free: true, by: "" })), give: (/** @type {string} */ part) => (OFFERED.includes(part) ? part : "") };
   await host.start({ relays: false });
-  p.guest.over = { link: host.link, relays: [], connect: net.connect, store: null };
+  p.guest.over = { link: await host.showCode(), relays: [], connect: net.connect, store: null };
   signal.addEventListener("abort", () => host.end());
+  p.guest.begin();
   /** @type {any} */
   let met = null;
-  /** @type {Map<string, number>} the guests that wait, each since when: by this page's clock (the host's is the frame's) */
-  const waits = new Map();
   let sounds = false;
   rounds(() => {
     if (!sounds && p.rig.sound) {
       sounds = true;
-      host.soundOn(); // the guest may have asked for the mix before there was a sound
+      host.soundOn(); // the friend may have asked for the sound before there was one
     }
     const { guest } = p.guest;
     if (guest?.ask && guest.state === "finding" && met !== guest) return meet((met = guest), host);
-    for (const { id, state } of host.guests) {
-      if (state !== "waiting") continue;
-      if (!waits.has(id)) waits.set(id, now());
-      if (now() - /** @type {number} */ (waits.get(id)) > LETS_MS) host.letIn(id, { role: "play", modules });
-    }
   }, signal);
 }

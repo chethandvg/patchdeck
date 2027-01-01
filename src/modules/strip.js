@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The channel strip of level 3 (DESIGN.md section 8): each module shows its kind from rig.js and sets
+// The channel strip: each module shows its kind from rig.js and sets
 // its controls; the sound is the engine's (sound.js).
 //   <dj-eq module="eq:A">        High, Mid and Low (gain controls in decibels, each with a halo of its
 //                                band after it) with a Cut key each; under them the curve of what passes
 //   <dj-filter module="filter:A"> Filter, one large control that is neutral in the middle (low-pass
 //                                below, high-pass above); the strip of the ramp, dark where it cuts; Edge
-//   <dj-channel module="ch:A">   Gain (up to +3 dB; its light is the sound after Gain), from level 5 the
+//   <dj-channel module="ch:A">   Gain (up to +3 dB; its light is the sound after Gain), the
 //                                Cue (phones) key (hear this deck in the headphones: the sound after Gain, before
 //                                the Level fader; its lamp is that sound's light while it is cued), the
 //                                Level fader, the meter of what leaves the channel with its peak marks,
@@ -21,7 +21,6 @@ import { moduleWords } from "../names.js";
 import { CUTS, eqPass, filterPass } from "../response.js";
 import { HEADS } from "../rig.js";
 import { att, esc, t, words } from "../text.js";
-import "./strip.css";
 
 const SILENT = Object.freeze({ low: 0, mid: 0, high: 0 });
 const LABEL = words({ high: "eq.high", mid: "eq.mid", low: "eq.low" });
@@ -108,13 +107,12 @@ if (!customElements.get("pd-pass")) customElements.define("pd-pass", PdPass);
 
 class DjEq extends DjModule {
   static label = t("eq.name");
-  static caption = t("eq.caption");
-  static ports = "in:top out:bottom";
+  static ports = "";
 
   build() {
     const row = (/** @type {string} */ band) =>
       `<div class="eq-row"><dj-knob name="${band}" label="${esc(LABEL[band])}" scale="gain" bands="${band}" detent></dj-knob><dj-button name="cut-${band}" ${att("label", "eq.cut")} ${att("aria", "eq.cut.band", { band: LABEL[band] })} toggle lamp></dj-button></div>`;
-    return `<div class="eq">${ORDER.map(row).join("")}<pd-pass name="pass" ${att("label", "eq.pass")}></pd-pass>${this.caption}</div>`;
+    return `<div class="eq">${ORDER.map(row).join("")}<pd-pass name="pass" ${att("label", "eq.pass")}></pd-pass></div>`;
   }
 
   wire(p) {
@@ -135,11 +133,10 @@ class DjEq extends DjModule {
 
 class DjFilter extends DjModule {
   static label = t("filter.name");
-  static caption = t("filter.caption");
-  static ports = "in:top out:bottom";
+  static ports = "";
 
   build() {
-    return `<div class="fl"><dj-knob class="fl-main" name="filter" ${att("label", "filter.name")} scale="filter" bands="all" detent></dj-knob><pd-pass name="pass" ${att("label", "filter.pass")}></pd-pass>${this.caption}<dj-knob class="fl-edge" name="edge" ${att("label", "filter.edge")} default="0.2"></dj-knob></div>`;
+    return `<div class="fl"><dj-knob class="fl-main" name="filter" ${att("label", "filter.name")} scale="filter" bands="all" detent></dj-knob><pd-pass name="pass" ${att("label", "filter.pass")}></pd-pass><dj-knob class="fl-edge" name="edge" ${att("label", "filter.edge")} default="0.2"></dj-knob></div>`;
   }
 
   wire(p) {
@@ -158,11 +155,10 @@ class DjFilter extends DjModule {
 
 class DjChannel extends DjModule {
   static label = t("channel.name");
-  static caption = t("channel.caption");
-  static ports = "in:top out:bottom";
+  static ports = "";
   #said = -Infinity;
 
-  /** The Cue key comes with the headphones (spec.phones, level 5). */
+  /** The Cue key comes with the headphones (spec.phones). */
   get key() {
     return this.state?.spec.phones ? "cue" : "";
   }
@@ -172,8 +168,8 @@ class DjChannel extends DjModule {
     // "Cue (phones)": the deck's own Cue key sets its cue point; this one sends its strip's sound to the headphones, a deck's or an outside input's
     const head = [...(this.rig?.modules.values() ?? [])].find((m) => HEADS.has(m.type) && m.spec.deck === letter)?.id ?? `deck:${letter}`;
     const cue = this.state?.spec.phones ? `<dj-button class="ch-cue" name="cue" ${att("label", "channel.cue")} ${att("aria", "channel.cue.how", { name: moduleWords(head) })} toggle lamp></dj-button>` : "";
-    return `<div class="ch"><dj-knob name="gain" ${att("label", "channel.gain")} scale="gain" bands="all" detent></dj-knob>${cue}
-      <div class="ch-out"><dj-fader name="level" ${att("label", "channel.level")} scale="level" default="1"></dj-fader><dj-meter name="meter" ${att("label", "channel.meter", { channel: this.label })}></dj-meter></div>${this.caption}</div>`;
+    return `<div class="ch"><dj-knob name="level" ${att("label", "channel.level")} scale="level" default="1"></dj-knob><dj-knob name="gain" ${att("label", "channel.gain")} scale="gain" bands="all" detent></dj-knob>${cue}
+      <dj-meter name="meter" ${att("label", "channel.meter", { channel: this.label })}></dj-meter></div>`;
   }
 
   wire(p) {

@@ -17,44 +17,39 @@ import { gainOf } from '@chethandvg/design-system/core.js';
 import { LIMITER_CEILING_DB } from '@chethandvg/web-audio-kit/table.js';
 import { LEVEL_KEY, TABLE, capabilities, engineLimits } from '../../src/device.js';
 import { HostSpeakers } from '../../src/event/speakers.js';
-import { addModule, addable, freeOf, fromSaved, itemWords, problemsOf, toSaved } from '../../src/free.js';
+import { addModule, addable, fromSaved, itemWords, problemsOf, toSaved } from '../../src/free.js';
 import { Inputs, whyClosed } from '../../src/inputs.js';
 import { CODE_LEAST, LevelLimit, mostGain } from '../../src/level-limit.js';
 import { Hands } from '../../src/link/desk.js';
 import { Host } from '../../src/link/host.js';
 import { moduleWords } from '../../src/names.js';
+import './no-page.mjs';
+import { Recorder } from '../../src/recorder.js';
 import { OwnTake, cutStart } from '../../src/own-take.js';
 import { Rig, inputsOf, removeModule } from '../../src/rig.js';
-import { setupOf } from '../../src/setups.js';
+import { setupOf } from '../desks.mjs';
 import { tabRule } from '../../src/tabs.js';
 import { across, dbOf, desk, largestPeak, rmsOf, tone, until } from './node-engine.mjs';
 
-// The recorder speaks through the design system, which looks at the page as it loads: a page with nothing on it stands in for one.
-const nothing = () => new Proxy(function () {}, { get: (_t, key) => (key === Symbol.toPrimitive ? () => '' : key === Symbol.iterator ? function* () {} : key === 'then' ? undefined : key === 'length' ? 0 : nothing()), set: () => true, apply: () => nothing(), construct: () => nothing() });
-class Watcher {
-  observe() {}
-}
-for (const [name, value] of Object.entries({ document: nothing(), HTMLElement: class {}, customElements: { get() {}, define() {} }, matchMedia: nothing(), devicePixelRatio: 1, innerWidth: 1280, innerHeight: 800, getComputedStyle: nothing(), requestAnimationFrame: () => 0, addEventListener() {}, IntersectionObserver: Watcher, ResizeObserver: Watcher, MutationObserver: Watcher })) globalThis[name] ??= value;
-const { Recorder } = await import('../../src/recorder.js');
 
 const SR = 48000;
 const ROW = TABLE.standard;
 const STANDARD = engineLimits(ROW, SR);
 const settled = () => new Promise((r) => setTimeout(r, 5));
-/** The free desk of level 2 with a tab input in deck C's place, the pads and the looper. */
-const TABBED = ['pads', 'looper', 'tab'].reduce((s, type) => /** @type {any} */ (addModule(s, type)), /** @type {any} */ (freeOf(setupOf(2))));
+/** The desk of desk 2 with a tab input in deck C's place, the pads and the looper. */
+const TABBED = ['pads', 'looper', 'tab'].reduce((s, type) => /** @type {any} */ (addModule(s, type)), /** @type {any} */ (setupOf(2)));
 
 // --- on the desk ---------------------------------------------------------------------------------------------------
 
 test('a tab input takes a free letter with its place on the crossfader, as an outside input does; a browser that cannot give a tab\'s sound has it in the Add list with why; past the device\'s live inputs the newest leaves', () => {
-  const before = freeOf(setupOf(6));
+  const before = setupOf(6);
   const offer = (s, caps, limits = STANDARD) => addable(s, limits, caps).find((i) => i.type === 'tab');
-  assert.deepEqual([offer(before, { tabSound: true }).ok, itemWords(offer(before, { tabSound: true })).name], [true, 'Tab input C']);
-  assert.deepEqual(itemWords(offer(before, { tabSound: false })), { name: 'Tab input', why: 'This browser cannot give a page the sound of another tab.' });
+  assert.deepEqual([offer(before, { tabSound: true }).ok, itemWords(offer(before, { tabSound: true })).name], [true, 'Browser tab C']);
+  assert.deepEqual(itemWords(offer(before, { tabSound: false })), { name: 'Browser tab', why: 'This browser cannot give a page the sound of another tab.' });
   const s = addModule(before, 'tab');
   assert.deepEqual([problemsOf(s), s.modules.find((m) => m.type === 'crossfader').left, inputsOf(s.modules.find((m) => m.id === 'eq:C'))], [[], ['ch:A', 'ch:C'], ['tab:C']]);
-  assert.equal(moduleWords('tab:C'), 'Tab input C');
-  assert.equal(itemWords(addable(/** @type {any} */ (removeModule(s, 'eq:C')), STANDARD).find((i) => i.type === 'eq'), 'EQ').name, 'EQ for tab input C');
+  assert.equal(moduleWords('tab:C'), 'Browser tab C');
+  assert.equal(itemWords(addable(/** @type {any} */ (removeModule(s, 'eq:C')), STANDARD).find((i) => i.type === 'eq'), 'EQ').name, 'EQ for browser tab C');
   assert.deepEqual(removeModule(s, 'tab:C').modules.map((m) => m.id).sort(), before.modules.map((m) => m.id).sort());
   assert.ok(problemsOf({ modules: [...s.modules, { id: 'line:C', type: 'line', deck: 'C' }] }).includes('letter C names more than one source'));
   // kept: neither open nor heard; two live inputs of two kinds share the device's room
@@ -109,7 +104,7 @@ function page({ fails = null, tabs = true } = {}) {
 test('a tab is asked for by Open alone, at every opening anew, with no device to choose or to keep; closed by the browser\'s own sign it says so', async () => {
   const p = page();
   await p.inputs.open('tab:C');
-  assert.deepEqual([p.asked, p.tab.live.state, p.kept.size, p.said], [['tab', {}, 'fed'], 'open', 0, ['Tab input C open.']]);
+  assert.deepEqual([p.asked, p.tab.live.state, p.kept.size, p.said], [['tab', {}, 'fed'], 'open', 0, ['Browser tab C open.']]);
   p.tracks[0].dispatchEvent(new Event('ended'));
   await settled();
   assert.deepEqual([p.tab.live.state, p.tab.live.why, p.asked.slice(3)], ['closed', 'The tab was closed, or sharing it was ended.', ['off', 'stopped']]);
@@ -159,7 +154,7 @@ test('the recorder does not record while a tab input is open, or being opened, a
   assert.equal(recorder.can('f32'), '');
   Object.assign(p, { asked: Object.assign(p.asked, { length: 0 }), said: Object.assign(p.said, { length: 0 }) });
   recorder.state.recording = true;
-  await waitsFor(p, /stays closed while a take is recorded/, () => (recorder.state.recording = false));
+  await waitsFor(p, /stays closed while you record/, () => (recorder.state.recording = false));
 });
 
 test('a guest does not get the mix while a tab input is open, and is told why; it comes once it is closed; a tab input waits while a guest hears', async () => {
@@ -177,7 +172,7 @@ test('a guest does not get the mix while a tab input is open, and is told why; i
   await p.inputs.close('tab:C');
   assert.deepEqual([place.sound, mixes, played.at(-1), told.at(-1)], ['on', 1, 'the mix', 'on'], 'closed: the guest hears the host');
   p.asked.length = p.said.length = 0;
-  await waitsFor(p, /stays closed while a guest hears the mix/, () => {
+  await waitsFor(p, /stays closed while a friend hears the music/, () => {
     place.wants = false;
     host.soundOn();
   });
@@ -208,19 +203,19 @@ test('the looper takes nothing while a tab input is open, and a tab input waits 
   const looper = /** @type {any} */ (p.rig.get('looper'));
   await p.inputs.open('tab:C');
   const layers = looper.layers.length;
-  for (const act of ['record', 'overdub']) assert.match(looper[act](), /the looper takes nothing while it is/, act);
+  for (const act of ['record', 'overdub']) assert.match(looper[act](), /Loops takes nothing while it is/, act);
   assert.equal(looper.layers.length, layers);
   await p.inputs.close('tab:C');
   p.asked.length = p.said.length = 0;
   assert.ok(looper.layers.every((l) => l.state === 'heard'), 'a loop plays');
   assert.equal(tabRule(p.rig), '');
   assert.match(looper.overdub(), /layer 3 records/);
-  await waitsFor(p, /stays closed while the looper records/, () => looper.undo());
+  await waitsFor(p, /stays closed while Loops records/, () => looper.undo());
 });
 
 test('on the real engine: after a tab input closed nobody gets the desk\'s sound until its last echo is 60 dB down, then the guest who listens has it by itself; without an effect it is at once', async (t) => {
   for (const [effect, amount, time, engaged, most] of /** @type {[string, number, number, boolean, number][]} */ ([['echo', 1, 2, true, 30], ['echo', 0.5, 0.5, true, 3.5], ['reverb', 0.2, 0.25, true, 1.25], ['echo', 0.5, 0.5, false, 0]])) {
-    const d = await desk(/** @type {any} */ (addModule(removeModule(freeOf(setupOf(6)), 'deck:B') ?? freeOf(setupOf(6)), 'tab')));
+    const d = await desk(/** @type {any} */ (addModule(removeModule(setupOf(6), 'deck:B') ?? setupOf(6), 'tab')));
     try {
       const { rig, sound, engine } = d;
       const id = [...rig.modules.values()].find((m) => m.type === 'tab').id;

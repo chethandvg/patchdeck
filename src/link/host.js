@@ -2,8 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
 // The host of an event: the one device that makes sound and decides. Each guest is linked to it alone (peer.js), never to
-// another guest. Whoever has the invite reaches the waiting line and no further: until the host lets a guest in, nothing it
-// sends but its name, the clock's probes and bye is taken.
+// another guest. There are two doors. Whoever has the link that was sent reaches the waiting line and no further: until the host
+// lets a guest in, nothing it sends but its name, the clock's probes and bye is taken. Whoever reads the code on the host's screen
+// stands in the room, and is let in at once: that code is another secret, made anew each time it is shown, and lets in only while
+// it is shown and NEAR_MS after; later the host is asked, as for a link.
+//   A guest picks what it plays (take) among what the page offers (offers, give): a part nobody else has.
 //   A guest has a place: its name, role, modules and rights, kept while its link is away for up to RETURN_MS. It comes back
 //   into it without asking, known by its key (its asks open under no other, invite.js).
 //   Remove drops the place and what it could come back by, and makes the invite new: the old link leads nowhere, for
@@ -32,6 +35,8 @@ import { MOST_EVENT } from "./words.js";
 
 /** How long a guest whose link went keeps its place (ms). */
 export const RETURN_MS = 120000;
+/** How long the code lets in after it went off the screen (ms): a phone that has just read it still has to load the page. */
+export const NEAR_MS = 180000;
 /** A link that is not open this long after its answer is given up (ms); one by QR codes has the time to show and read them. */
 const OPEN_MS = 30000;
 const CODES_MS = 180000;
@@ -62,6 +67,7 @@ const MOST_SDP = 32768;
  * @property {boolean} let The host let it in: it comes back into its place.
  * @property {string} role
  * @property {Map<string, number | null>} modules What it was handed: a module's id, and the host's time (ms) until when, or null.
+ * @property {boolean} near It read the code on the host's screen: it is in the room, and is let in without asking.
  * @property {boolean} muted
  * @property {boolean} record It may take the host's recordings.
  * @property {boolean} speaks It takes part as a speaker, by its own word on this link.
@@ -125,6 +131,13 @@ export class Host extends EventTarget {
     /** The invite before this one, while it still leads here (renew). @type {Uint8Array | null} */
     this.before = null;
     this.link = linkOf(base, { secret: this.secret, host: this.pub });
+    /** The code on the host's screen, and the one before it: each lets in until its time. @type {{ secret: Uint8Array, until: number }[]} */
+    this.near = [];
+    /** The code's link, while it is shown; "" else. */
+    this.code = "";
+    /** What guests may pick, and the module that one gets for a part ("": none is free). null: nothing is picked here. @type {{ offers: () => { part: string, free: boolean, by: string }[], give: (part: string, id: string) => string } | null} */
+    this.picks = null;
+    this.offered = "[]";
     this.open = false;
     /** @type {{ id: number, title: string, by: string, from: string, votes: Map<string, number>, played: boolean }[]} */
     this.asked = [];
@@ -156,6 +169,7 @@ export class Host extends EventTarget {
       if (what === "track") return this.#now();
       for (const p of this.#in()) this.hands.check(p);
       for (const p of this.#in()) this.#desk(p);
+      this.#parts();
     });
     on("transport", () => this.#now());
     on("live", () => this.soundOn()); // a tab input opened or closed
@@ -163,6 +177,7 @@ export class Host extends EventTarget {
 
   /** @param {string} type @param {any} [detail] */
   #tell(type, detail) {
+    if (type === "change") this.#parts();
     this.dispatchEvent(new CustomEvent(type, { detail }));
   }
 
@@ -189,7 +204,7 @@ export class Host extends EventTarget {
 
   /** The guests, as a screen shows them: those that wait, are in, or are away. */
   get guests() {
-    return [...this.places.values()].filter((p) => p.state !== "asking").map(({ id, name, state, role, modules, muted, record, sound, trip, since }) => Object.freeze({ id, name, state, role, modules: [...modules].map(([m, until]) => ({ id: m, until })), muted, record, sound, trip, since }));
+    return [...this.places.values()].filter((p) => p.state !== "asking").map(({ id, name, state, role, modules, muted, record, sound, trip, since, near }) => Object.freeze({ id, name, near, state, role, modules: [...modules].map(([m, until]) => ({ id: m, until })), muted, record, sound, trip, since }));
   }
 
   /** Links under the invite that have given no name yet: many that stay are no guests, and a new invite (renew) turns them all away. */
@@ -307,12 +322,35 @@ export class Host extends EventTarget {
     this.renew();
   }
 
+  /** Shows the code: a new one each time, which lets in whoever reads it. Its link. */
+  async showCode() {
+    if (!this.code) {
+      const secret = newSecret();
+      this.near = [{ secret, until: Infinity }, ...this.near.slice(0, 1)];
+      this.code = linkOf(this.base, { secret, host: this.pub, near: true });
+      await this.#listen();
+    }
+    return this.code;
+  }
+
+  /** The code went off the screen: it lets in for a moment more, for a phone that has just read it. */
+  hideCode() {
+    if (!this.code) return;
+    this.code = "";
+    this.near[0].until = now() + NEAR_MS;
+  }
+
   /** A new invite; the old one leads nowhere from now on, or with `still` only once the next is made (an invite that changes by itself: visitors.js, Usher). @param {boolean} [still] */
   renew(still = false) {
     this.before = still ? this.secret : null;
     this.secret = newSecret();
     this.link = linkOf(this.base, { secret: this.secret, host: this.pub });
-    if (!still) for (const p of [...this.places.values()]) if (p.state === "asking") this.#drop(p, "closed");
+    if (!still) {
+      for (const p of [...this.places.values()]) if (p.state === "asking") this.#drop(p, "closed");
+      const shown = !!this.code;
+      Object.assign(this, { near: [], code: "" });
+      if (shown) void this.showCode(); // what stands on the screen is a new one too
+    }
     this.#tell("change");
     return this.#listen();
   }
@@ -338,7 +376,7 @@ export class Host extends EventTarget {
 
   /** Listens under the invite's secret (and the one's before it that still leads here), and under each let-in guest's own. */
   async #listen() {
-    const secrets = this.open ? [this.secret, ...(this.before ? [this.before] : []), ...[...this.places.values()].flatMap((p) => p.back ?? [])] : [];
+    const secrets = this.open ? [this.secret, ...(this.before ? [this.before] : []), ...this.near.map((x) => x.secret), ...[...this.places.values()].flatMap((p) => p.back ?? [])] : [];
     const turn = (this.turn = {});
     const doors = await Promise.all(secrets.map(async (secret) => ({ secret, ...(await tagsOf(secret)) })));
     if (this.turn !== turn) return; // a later change is on its way
@@ -400,6 +438,7 @@ export class Host extends EventTarget {
       if (waiting.length >= MOST_NAMELESS) this.#drop(waiting[0], "lost");
     }
     const p = had ?? this.#newPlace(pub);
+    if (!had) p.near = this.near.some((x) => x.secret === secret && now() < x.until);
     clearTimeout(p.timer);
     p.peer?.close();
     p.attempt = ask.n;
@@ -435,7 +474,7 @@ export class Host extends EventTarget {
     const p = {
       id: `g${(this.count += 1)}`, pub, name: "", state: "asking", let: false, role: ROLES[0], modules: new Map(), muted: false, record: false, sound: "off", wants: false, trip: null, since: now(),
       peer: null, asks: new Bucket(ASKS_ONE, now), attempt: "", asked: -Infinity, answer: null, limits: new Limits(now), newest: new Newest(), sets: new Sets((set, fast) => this.#send(p, "set", set, fast)), back: null, pour: null, timer: 0,
-      speaks: false, give: null,
+      speaks: false, give: null, near: false,
     };
     this.places.set(pub, p);
     return p;
@@ -499,6 +538,16 @@ export class Host extends EventTarget {
       this.#send(p, "echo", { n, at, got, sent: now() }, true);
     },
     bye: (p) => this.#drop(p, "bye"),
+    hello: (p, { name }) => p.let && this.#renamed(p, name),
+    take: (p, { part }) => {
+      if (p.role === "cohost") return; // it has the whole desk
+      const no = (/** @type {string} */ why) => this.#refuse(p, { t: "take" }, why);
+      if (!this.picks) return no("role");
+      const module = part && this.picks.give(part, p.id);
+      if (part && !module) return no("taken");
+      this.setRole(p.id, part ? "play" : "listen", module ? [module] : []);
+      this.#tell("picked", { id: p.id, module });
+    },
     listen: (p, { on }) => {
       p.wants = on;
       this.#serve();
@@ -515,6 +564,7 @@ export class Host extends EventTarget {
       if (this.asked.length > MOST_REQUESTS) this.asked.splice(this.asked.findIndex((r) => r.played), 1);
       this.#requests();
       this.#tell("change");
+      this.#tell("request", { id: p.id, name: p.name, title: said });
     },
     vote: (p, { id, way }) => {
       const r = this.asked.find((x) => x.id === id && !x.played);
@@ -546,7 +596,17 @@ export class Host extends EventTarget {
     Object.assign(p, { state: p.let ? "in" : "waiting", since: now(), newest: new Newest(), wants: false, sound: "off" });
     this.#send(p, "welcome", { event: this.event, host: this.name });
     if (p.let) this.#welcome(p);
+    else if (p.near) return void this.letIn(p.id);
     else this.#you(p);
+    this.#tell("change");
+  }
+
+  /** A guest that is in calls itself something else. @param {Place} p @param {string} name */
+  #renamed(p, name) {
+    const was = p.name;
+    p.name = this.#called(p, plain(name, MOST_NAME) || was);
+    if (p.name === was) return;
+    this.#tell("named", { id: p.id, was, name: p.name });
     this.#tell("change");
   }
 
@@ -563,6 +623,7 @@ export class Host extends EventTarget {
     this.#send(p, "place", { key: base64url(/** @type {Uint8Array} */ (p.back)), seconds: RETURN_MS / 1000 });
     this.#you(p);
     this.#desk(p);
+    this.#parts(p);
     if (this.told) this.#send(p, "beat", this.told);
     this.#now(p);
     this.#requests(p);
@@ -584,8 +645,7 @@ export class Host extends EventTarget {
 
   /** @param {Place} p */
   #desk(p) {
-    // with the level it is, so that a co-host's desk is laid out as the host's
-    if (this.rig.modules.size) this.#send(p, "desk", { setup: toSaved(this.rig, { level: /** @type {{ level?: number } | undefined} */ (this.rig.setup)?.level }) });
+    if (this.rig.modules.size) this.#send(p, "desk", { setup: toSaved(this.rig) });
   }
 
   /** A control of the desk moved: every guest that works its module hears it, but the one whose own hand it was. @param {string} module @param {string} control @param {any} value */
@@ -604,6 +664,16 @@ export class Host extends EventTarget {
     if (on === this.takesRequests) return;
     this.takesRequests = on;
     this.#requests();
+  }
+
+  /** What guests may pick, for one of them, or for all where it changed. @param {Place} [one] */
+  #parts(one) {
+    if (!this.picks || !this.open) return;
+    const list = this.picks.offers();
+    const said = JSON.stringify(list);
+    if (!one && said === this.offered) return;
+    if (!one) this.offered = said;
+    for (const p of one ? [one] : this.#in()) this.#send(p, "parts", { list });
   }
 
   /** The requests, for one guest or all. @param {Place} [one] */

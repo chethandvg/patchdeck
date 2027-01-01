@@ -7,7 +7,7 @@
 //             at this beat". What a hand does besides moving a control (a pad's hit, a deck's Play) is a control too: roles.js,
 //             PLAYABLE, names them. `n` counts one side's sets, so a late one of the fast channel never undoes a newer one;
 //             `velocity` is how hard a key was struck (left out: full)
-//   from a guest: hello (its name), probe (the clock), request, vote, listen, fetch and halt (a recording), bye
+//   from a guest: hello (its name, also a new one), take (the part it picks), probe (the clock), request, vote, listen, fetch and halt (a recording), bye
 //   from the host: welcome, you (what the guest may do), place (the key it comes back with), desk (a saved desk), beat, echo
 //             (the clock), now (what plays: the decks, the key of the one that leads, the sound each instrument has), light
 //             (levels), requests, refused, recording (one that is ready), bye
@@ -48,6 +48,8 @@ const COUNT = { type: "integer", minimum: 0, maximum: 2147483647 };
 const CONTROL = { type: "string", maxLength: 32, pattern: "^[a-z][a-zA-Z0-9]*$" };
 const WHY = { type: "string", maxLength: 24, pattern: "^[a-z]+$" };
 const WAY = { enum: [-1, 0, 1] };
+/** A kind of part a guest may pick (parts.js, PLAYED_KINDS); "" in a take: none, it only listens. */
+const PART = { type: "string", maxLength: 16, pattern: "^[a-z]*$" };
 const SHARE = { type: "number", minimum: 0, maximum: 1 };
 
 /** A deck of the host's and its track, and a looper, as decks.js says them (a place that is none: -1). */
@@ -78,6 +80,7 @@ const TYPES = Object.freeze({
   set: { from: ["guest", "host"], has: { module: MODULE_ID, control: CONTROL, value: CONTROL_VALUE, beat: NUMBER, velocity: SHARE, n: COUNT }, may: ["beat", "velocity", "n"] },
   hello: { from: ["guest"], has: { name: text(MOST_NAME) } },
   probe: { from: ["guest"], has: { n: COUNT, at: NUMBER, trip: { type: "number", minimum: 0, maximum: MOST_TRIP } }, may: ["trip"] },
+  take: { from: ["guest"], has: { part: PART } },
   request: { from: ["guest"], has: { title: text(MOST_TITLE) } },
   vote: { from: ["guest"], has: { id: COUNT, way: WAY } },
   listen: { from: ["guest"], has: { on: YES } },
@@ -91,6 +94,7 @@ const TYPES = Object.freeze({
   you: { from: ["host"], has: { state: { enum: ["waiting", "in"] }, role: { enum: ROLES }, modules: list(48, obj({ id: MODULE_ID, until: NUMBER }, ["until"])), muted: YES, record: YES, sound: { enum: ["off", "on", "full", "none", "held"] } } },
   place: { from: ["host"], has: { key: { type: "string", minLength: 22, maxLength: 22, pattern: "^[A-Za-z0-9_-]*$" }, seconds: COUNT } },
   desk: { from: ["host"], has: { setup: { type: "object", description: "a saved desk (setup.schema.json)" } } },
+  parts: { from: ["host"], has: { list: list(8, obj({ part: PART, free: YES, by: text(200, 0) })) } },
   beat: { from: ["host"], has: { at: NUMBER, beat: NUMBER, bpm: { type: "number", minimum: 1, maximum: 1000 }, late: { type: "number", minimum: 0 } } },
   echo: { from: ["host"], has: { n: COUNT, at: NUMBER, got: NUMBER, sent: NUMBER } },
   now: { from: ["host"], has: { decks: list(8, DECK), loops: list(8, LOOPER), lead: LEAD, instruments: list(8, SOUND) }, may: ["loops", "lead"] },
@@ -171,7 +175,7 @@ export const looksOf = (name) => name.replace(UNSEEN, "").toLowerCase();
  * sets a second (sets.js), the clock 25 probes a second while a burst runs (clock.js); a message that is no message counts as "bad".
  * @type {Readonly<Record<string, readonly [number, number]>>}
  */
-export const RATES = Object.freeze({ set: [120, 240], probe: [40, 80], hello: [0.2, 3], request: [0.2, 10], vote: [2, 10], listen: [1, 5], fetch: [1, 10], halt: [1, 10], bye: [1, 3], bad: [1, 10], speak: [1, 5], load: [1, 10], sync: [3, 10] });
+export const RATES = Object.freeze({ set: [120, 240], probe: [40, 80], hello: [0.2, 5], take: [1, 6], request: [0.2, 10], vote: [2, 10], listen: [1, 5], fetch: [1, 10], halt: [1, 10], bye: [1, 3], bad: [1, 10], speak: [1, 5], load: [1, 10], sync: [3, 10] });
 /** A guest over its rates by this many messages (and more than this many a second after) is let go: a flood, not a hand. */
 const FLOOD = /** @type {const} */ ([50, 1000]);
 

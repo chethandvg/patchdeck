@@ -12,7 +12,7 @@
 
 import { DEVICE_CONTROLS, takesValue } from "../free.js";
 import { KEYS, PADS, deckOfPad } from "../kinds.js";
-import { CUE_POINTS, FIXED, LOOP_BEATS, LOOP_FORM, controlsOf, formOf } from "../rig.js";
+import { CUE_POINTS, FIXED, LOOP_BEATS, controlsOf } from "../rig.js";
 
 const whole = (/** @type {number} */ n) => (/** @type {any} */ v) => Number.isInteger(v) && v >= 0 && v < n;
 const yes = (/** @type {any} */ v) => v === true;
@@ -38,22 +38,21 @@ const keys = (n) => ({ press: { of: "press", takes: whole(n), up: (v) => ["lift"
  */
 export const PLAYABLE = Object.freeze({
   deck: {
-    form: { tempo: 4 },
     acts: {
       play: { of: "play", takes: either },
       cue: { of: "cue", takes: yes, bare: true },
       seek: { of: "goTo", takes: (v) => typeof v === "number" && Math.abs(v) < 1e6 },
-      nudge: { of: "nudge", takes: oneOf([-1, 0, 1]), form: 4, up: (v) => (v ? ["nudge", 0] : null) },
-      sync: { of: "sync", takes: either, form: 4 },
-      keep: { of: "keepKey", takes: either, form: LOOP_FORM },
+      nudge: { of: "nudge", takes: oneOf([-1, 0, 1]), up: (v) => (v ? ["nudge", 0] : null) },
+      sync: { of: "sync", takes: either },
+      keep: { of: "keepKey", takes: either },
       match: { of: "matching", takes: either },
-      mark: { of: "mark", takes: whole(CUE_POINTS), form: LOOP_FORM },
-      clear: { of: "clearMark", takes: whole(CUE_POINTS), form: LOOP_FORM },
-      loop: { of: "loopBeats", takes: oneOf(LOOP_BEATS), form: LOOP_FORM },
-      in: { of: "loopIn", takes: yes, bare: true, form: LOOP_FORM },
-      out: { of: "loopOut", takes: yes, bare: true, form: LOOP_FORM },
-      scale: { of: "loopScale", takes: oneOf([0.5, 2]), form: LOOP_FORM },
-      looping: { of: "loopOn", takes: either, form: LOOP_FORM },
+      mark: { of: "mark", takes: whole(CUE_POINTS) },
+      clear: { of: "clearMark", takes: whole(CUE_POINTS) },
+      loop: { of: "loopBeats", takes: oneOf(LOOP_BEATS) },
+      in: { of: "loopIn", takes: yes, bare: true },
+      out: { of: "loopOut", takes: yes, bare: true },
+      scale: { of: "loopScale", takes: oneOf([0.5, 2]) },
+      looping: { of: "loopOn", takes: either },
     },
   },
   eq: { acts: {} },
@@ -85,7 +84,7 @@ export const actOf = (type, control) => {
  * own word alone, `speak`), or the desk's own rules ("desk").
  * @type {Readonly<Record<string, "any" | "in" | "speak" | "record" | "speaker" | "desk">>}
  */
-const NEEDS = Object.freeze({ hello: "any", probe: "any", bye: "any", listen: "in", halt: "in", request: "speak", vote: "speak", fetch: "record", set: "desk", speak: "in", load: "speaker", sync: "speaker" });
+const NEEDS = Object.freeze({ hello: "any", probe: "any", bye: "any", take: "in", listen: "in", halt: "in", request: "speak", vote: "speak", fetch: "record", set: "desk", speak: "in", load: "speaker", sync: "speaker" });
 
 /**
  * What a guest's place says of what it may do.
@@ -131,10 +130,8 @@ export function refusal(m, rights, rig, now) {
   if (no) return no;
   const module = /** @type {import("../rig.js").Module} */ (rig.get(m.module));
   const { type, controls } = module;
-  const form = type === "deck" ? formOf(module.spec) : Infinity;
   const act = actOf(type, m.control);
   if (act) {
-    if (form < (act.form ?? 0)) return "control";
     if (!act.takes(m.value)) return "value";
     // the pads work a deck in Cues and Loop roll: a guest with the pads alone does not
     const deck = type === "pads" && controls.mode !== "samples" ? deckOfPad(m.value) : undefined;
@@ -142,6 +139,6 @@ export function refusal(m, rights, rig, now) {
   }
   if (m.control === "on") return FIXED.has(type) ? "control" : typeof m.value === "boolean" ? "" : "value";
   const defaults = controlsOf(module.spec);
-  if (!Object.hasOwn(defaults, m.control) || DEVICE_CONTROLS.has(m.control) || form < (playable(type)?.form?.[m.control] ?? 0)) return "control";
+  if (!Object.hasOwn(defaults, m.control) || DEVICE_CONTROLS.has(m.control)) return "control";
   return takesValue(m.control, m.value, defaults[m.control]) ? "" : "value";
 }

@@ -16,10 +16,10 @@ import { STAYS } from "../instrument.js";
 import { SNAPS, hzOfNote } from "../kinds.js";
 import { SCALE_NAMES, chordsOf, sayChord, sayRoot, sayScale } from "../scales.js";
 import { KEY_CONFIDENCE_MIN } from "../analysis.js";
+import { moreKey, moreOf } from "../sheet.js";
 import { att, esc, html, joined, num, says, t } from "../text.js";
 import { NOTE_NAMES, sayBars, sayBeats } from "../units.js";
 import { DjPlayed, keyName } from "./played.js";
-import "./instrument.css";
 
 /** How long a choice in the list stands before it is loaded (ms): the arrow keys pass over others on their way. */
 const CHOOSE_MS = 300;
@@ -29,7 +29,7 @@ const field = (/** @type {string} */ name, /** @type {import("../text.js").TextK
 
 class DjInstrument extends DjPlayed {
   static label = t("instrument.name");
-  static caption = t("instrument.caption");
+  static ports = "";
   /** The surface shown (instrument.js, surface), and what the lists and lines were last filled for. */
   #surface = /** @type {any} */ (null);
   #listed = "";
@@ -39,16 +39,15 @@ class DjInstrument extends DjPlayed {
 
   build() {
     const c = this.state.controls;
-    return `<div class="in">
-      <div class="in-top">${field("sound", "instrument.sound", "")}<dj-button name="again" ${att("label", "instrument.again")} hidden></dj-button>
-      <p class="in-say" name="say"></p><progress class="in-bar" name="bar" max="1" ${att("aria-label", "instrument.loading.bar")} hidden></progress></div>
+    const more = `<dj-choice name="stay" ${att("label", "instrument.stay")}></dj-choice><p class="pd-say" name="fit"></p>
+      <div class="pd-two">${field("root", "instrument.root", options(NOTE_NAMES.map((n, i) => [String(i), n])))}${field("scale", "instrument.scale", options(Object.entries(SCALE_NAMES)))}</div>
+      <dj-choice name="snap" ${att("label", "instrument.snap")}></dj-choice>
+      <dj-knob name="level" ${att("label", "instrument.level")} scale="level" default="0.8"></dj-knob>${this.hands}`;
+    return `<div class="pf in"><div class="in-top" name="top"><p class="pd-say" name="say"></p><dj-button name="again" ${att("label", "instrument.again")} hidden></dj-button><progress class="in-bar" name="bar" max="1" ${att("aria-label", "instrument.loading.bar")} hidden></progress></div>
       <dj-choice name="chord" ${att("label", "instrument.chord")} hidden></dj-choice>
-      <dj-grid name="keys" ${att("label", "instrument.keys")} mode="pads" slide></dj-grid>${this.caption}
-      <div class="in-key"><dj-choice name="stay" ${att("label", "instrument.stay")}></dj-choice>${field("root", "instrument.root", options(NOTE_NAMES.map((n, i) => [String(i), n])))}${field("scale", "instrument.scale", options(Object.entries(SCALE_NAMES)))}
-      <p class="in-say" name="fit"></p></div>
-      <div class="in-foot"><dj-choice name="snap" ${att("label", "instrument.snap")}></dj-choice>
-      <div class="in-oct" name="shift"><dj-button name="down" ${att("label", "instrument.octave.down")}></dj-button><dj-readout name="octave" ${att("label", "instrument.octave")} value="${esc(num(c.octave, { sign: true }))}"></dj-readout><dj-button name="up" ${att("label", "instrument.octave.up")}></dj-button></div>
-      <dj-knob name="level" ${att("label", "instrument.level")} scale="level" default="0.8"></dj-knob></div>${this.hands}</div>`;
+      <dj-grid name="keys" ${att("label", "instrument.keys")} mode="pads" slide></dj-grid>
+      <div class="pf-foot" name="shift"><dj-button name="down" label="−" ${att("aria", "instrument.octave.down")}></dj-button><label class="in-sound"><span class="dj-sr">${html("instrument.sound")}</span><select name="sound"></select></label><dj-button name="up" label="+" ${att("aria", "instrument.octave.up")}></dj-button>${moreKey(this.label)}</div></div>
+      ${moreOf(this.label, `<dj-readout name="octave" ${att("label", "instrument.octave")} value="${esc(num(c.octave, { sign: true }))}"></dj-readout>${more}`)}`;
   }
 
   wire(p) {
@@ -138,8 +137,8 @@ class DjInstrument extends DjPlayed {
     Object.assign(p.keys.dataset, { look: surface.look, tuned: surface.tuned ?? "" });
     p.keys.toggleAttribute("data-up", surface.up);
     p.keys.style.setProperty("--n", String(surface.cols || surface.cells.length));
-    p.keys.toggleAttribute("data-key", surface.cols > 0);
-    p.keys.cells = surface.cells.map((/** @type {any} */ c) => ({ name: c.name, label: c.label, note: c.by && !c.off ? keyName(c.by) : "", f: axis(hzOfNote(c.note ?? 60)), off: c.off }));
+    p.keys.classList.toggle("pd-piano", surface.look === "keys");
+    p.keys.cells = surface.cells.map((/** @type {any} */ c, /** @type {number} */ i) => ({ name: c.name, label: c.label, note: c.by && !c.off ? keyName(c.by) : "", f: surface.look === "bars" ? i / Math.max(1, surface.cells.length - 1) : axis(hzOfNote(c.note ?? 60)), off: c.off }));
     surface.cells.forEach((/** @type {any} */ c, /** @type {number} */ i) => p.keys.list[i].button.toggleAttribute("data-black", c.black));
     if (had >= 0) p.keys.list[Math.min(had, p.keys.list.length - 1)].button.focus();
   }
@@ -207,10 +206,12 @@ class DjInstrument extends DjPlayed {
     // the key and the scale are the person's to pick where they are kept to, and where strings are tuned to them
     const picks = c.stay === "own" || (!state.tuning().key && !!this.#surface.tuned && this.#surface.tuned !== "kit");
     for (const name of ["root", "scale"]) p[name].disabled = !picks;
-    p.shift.hidden = !!state.info && state.octaves().length < 2; // a drum kit has the drums it has
+    const one = !!state.info && state.octaves().length < 2; // a drum kit has the drums it has
+    if (p.down.hidden !== one) p.down.hidden = p.up.hidden = one;
     p.octave.set(num(state.info ? state.octave() : c.octave, { sign: true }));
     const said = this.#said();
     if (p.say.textContent !== said) p.say.textContent = said;
+    p.top.toggleAttribute("data-quiet", !!state.info && !state.loading && !state.refused); // while it plays, its line gives its room to the keys
     const fit = this.#fit();
     if (p.fit.textContent !== fit) p.fit.textContent = fit;
     const again = !!state.refused && !!rig.sound;

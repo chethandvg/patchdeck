@@ -9,20 +9,20 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { Tracks, fingerprint } from '../../src/tracks.js';
 import { Store } from '../../src/store.js';
 import { BLUETOOTH_WORDS, DEFAULT_ROUTE, PHONES_KEYS, ROUTES, ROUTE_WORDS, TABLE, capabilities, deckRoom, deckShare, deviceSettings, engineLimits, fitsDeck, fitsMemory, headerSound, isMusic, keepLeft, keepPhones, keptRoute, keptSink, playsType, soundOf, takeLeft, tooLateToCue } from '../../src/device.js';
-import { formOf, isLow, stacks, wholeHands } from '../../src/forms.js';
 import { LIGHT_FLOOR_DB, LIGHT_TOP_DB, lightOfLevel, widen } from '../../src/levels.js';
 import { follow } from '@chethandvg/design-system/core.js';
 import { overview } from '../../src/overview.js';
 import { CHUNK_SAMPLES, READING_STRIDE } from '@chethandvg/web-audio-kit/table.js';
 import { Peaks } from '@chethandvg/web-audio-kit/host.js';
 import { Rig, silencedDecks, silences } from '../../src/rig.js';
-import { LEVELS, setupOf } from '../../src/setups.js';
+import { DESKS, setupOf } from '../desks.mjs';
 import { outOfMemory, tooLong, unreadable } from '../../src/unreadable.js';
 import { soundFormat } from '@chethandvg/web-audio-kit/decode.js';
 import { bandsAt, cutoffOf, eqPass, filterControl, filterPass, qOf } from '../../src/response.js';
 import { BANDS, axis, gainOf } from '@chethandvg/design-system/core.js';
 import { say } from '@chethandvg/design-system/units.js';
 import { memoryStore } from './memory-store.mjs';
+import { arrangement } from '../../src/arrangement.js';
 import { compile, tone } from './node-engine.mjs';
 import { savesIn } from '../save-check.mjs';
 
@@ -209,7 +209,7 @@ test('the device module: one table, the app columns, checks by ability, the limi
     const row = TABLE[name];
     for (const key of ['decks', 'trackMinutes', 'chunkSamples', 'outputOffsetMs', 'maxFileMB']) assert.equal(typeof row[key], 'number', `${name}.${key}`);
   }
-  assert.ok(TABLE.standard.decks >= 2 && TABLE.small.decks >= 2, 'levels 1 and 2 need two decks on every kind of device');
+  assert.ok(TABLE.standard.decks >= 2 && TABLE.small.decks >= 2, 'desks 1 and 2 need two decks on every kind of device');
   const store = { getItem: () => null };
   assert.equal(deviceSettings({}, { nav: { deviceMemory: 2 }, store }).maxFileMB, TABLE.small.maxFileMB);
   assert.equal(deviceSettings({}, { nav: {}, store }).maxFileMB, TABLE.standard.maxFileMB);
@@ -287,29 +287,24 @@ test('one room for a deck: the header, our readers\' limit and the decoded track
   assert.equal(deckShare(soundOf(track(400, 96000, 2)), row, e), deckShare(hires, row, e));
   // the messages: a high rate says so; mono and a lower rate say how much a deck holds of them
   const told = (sound, r = e) => tooLong('Song.m4a', row.trackMinutes, sound, deckShare(sound, row, r), r);
-  assert.equal(told(hires), '“Song.m4a” does not fit a deck on this device: at 96 kHz it takes the room of 13.4 minutes, more than the 10 minutes a deck holds. It was not loaded.');
-  assert.equal(told({ frames: 601 * e, rate: e, channels: 2 }), '“Song.m4a” is longer than a deck holds on this device (10 minutes). It was not loaded.');
-  assert.equal(told({ frames: 1300 * e, rate: e, channels: 1 }), '“Song.m4a” is longer than a deck holds on this device (20 minutes of mono sound). It was not loaded.');
-  assert.equal(told({ frames: 700 * 44100, rate: 44100, channels: 2 }), '“Song.m4a” is longer than a deck holds on this device (10.9 minutes of sound at 44.1 kHz). It was not loaded.');
+  assert.equal(told(hires), '“Song.m4a” does not fit on this device: at 96 kHz it takes the room of 13.4 minutes, more than the 10 minutes there is. It was not loaded.');
+  assert.equal(told({ frames: 601 * e, rate: e, channels: 2 }), '“Song.m4a” is longer than this device can hold (10 minutes). It was not loaded.');
+  assert.equal(told({ frames: 1300 * e, rate: e, channels: 1 }), '“Song.m4a” is longer than this device can hold (20 minutes of mono sound). It was not loaded.');
+  assert.equal(told({ frames: 700 * 44100, rate: 44100, channels: 2 }), '“Song.m4a” is longer than this device can hold (10.9 minutes of sound at 44.1 kHz). It was not loaded.');
   // just over the room still reads as more than a deck holds
   assert.match(told({ frames: deckRoom(row, e) / 2 + 1, rate: 96000, channels: 2 }), /the room of 10\.1 minutes, more than the 10 minutes/);
 });
 
-test('the four forms at the sizes the tests take pictures at', () => {
-  assert.deepEqual([[320, 700], [390, 844], [1280, 800], [3440, 1080], [1080, 1920], [768, 1024]].map(([w, h]) => formOf(w, h)), ['phone', 'phone', 'laptop', 'long', 'tall', 'laptop']);
-  assert.deepEqual(['phone', 'laptop', 'long', 'tall'].map(wholeHands), [false, false, true, true]);
-  // a phone on its side, whose header stands close; the same phone upright and a low laptop's window do not
-  assert.deepEqual([[667, 375], [915, 412], [390, 844], [320, 460], [1280, 480]].map(([w, h]) => isLow(formOf(w, h), h)), [true, true, false, false, false]);
-  // a desk with the channel strips takes the long form only where its five modules fit (LONG_STRIPS)
-  assert.deepEqual([[3440, 1080], [3840, 1200], [3439, 1080], [3440, 1079], [3000, 1010], [2560, 1000]].map(([w, h]) => formOf(w, h, true)), ['long', 'long', 'laptop', 'laptop', 'laptop', 'laptop']);
-  assert.deepEqual([[2560, 1000], [3440, 1000]].map(([w, h]) => formOf(w, h)), ['long', 'long']);
-  // a desk with level 5's modules or more keeps the long row where a desk with strips takes it (it scrolls down there)
-  assert.deepEqual([[3440, 1080], [3840, 1200], [3000, 1010], [1080, 1920]].map(([w, h]) => formOf(w, h, true, true)), ['long', 'long', 'laptop', 'tall']);
-  // a laptop too narrow for its two decks beside the mixer stacks them (BESIDE); one deck never stacks
-  const two = { decks: 2, strips: false };
-  const strips = { decks: 2, strips: true };
-  assert.deepEqual([[601, two], [939, two], [940, two], [601, strips], [1239, strips], [1240, strips], [601, { decks: 1, strips: false }]].map(([w, desk]) => stacks('laptop', w, desk)), [true, true, false, true, true, false, false]);
-  assert.equal(stacks('tall', 1080, strips), false); // the tall form has the arrangement of its own
+test('the arrangement of the page follows its own box: upright, sideways or wide; how many keys the row has; what goes first where there is little height', () => {
+  const of = (w, h) => { const { view, low, keys, thin } = arrangement(w, h); return [view, low, keys, !!thin]; };
+  // phones upright, from the smallest sold: four keys at least, and the last one opens the desk
+  assert.deepEqual([[320, 454], [360, 560], [390, 664], [430, 740]].map(([w, h]) => of(w, h)), [['upright', 2, 4, false], ['upright', 1, 5, false], ['upright', 0, 5, false], ['upright', 0, 6, false]]);
+  // on their side the row stands at the left: as many keys as the height holds, three at least
+  assert.deepEqual([[568, 232], [667, 325], [960, 500], [1280, 560]].map(([w, h]) => of(w, h)), [['side', 0, 3, true], ['side', 0, 5, false], ['side', 0, 8, false], ['side', 0, 9, false]]);
+  // computers and tablets: the songs and one more part beside each other
+  assert.deepEqual([[1024, 600], [1280, 620], [1900, 900]].map(([w, h]) => of(w, h)[0]), ['wide', 'wide', 'wide']);
+  assert.equal(of(768, 950)[0], 'upright', 'a tablet upright');
+  for (let w = 300; w <= 2000; w += 20) for (let h = 220; h <= 1200; h += 20) assert.ok(arrangement(w, h).keys >= 3, `${w}x${h}`);
 });
 
 test('the light of a level: straight in decibels from the floor to the top', () => {
@@ -425,7 +420,7 @@ test('the overview: each band lit where its tone plays, by the engine itself', a
 });
 
 test('the made-up signal still moves the rig of every level (the demo desk)', () => {
-  for (const { level } of LEVELS) {
+  for (const { level } of DESKS) {
     const rig = new Rig(setupOf(level));
     for (let i = 0; i < 120; i++) rig.step(1 / 60);
     const master = [...rig.modules.values()].find((m) => m.type === 'master');
@@ -476,7 +471,7 @@ test('the headphones: every route has words, the choice is kept for the device a
   const store = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) };
   assert.equal(DEFAULT_ROUTE, 'master', 'a device starts with the speakers as they are');
   assert.equal(keptRoute(['master', 'split'], store), 'master');
-  assert.equal(new Rig(setupOf(5)).get('master').controls.route, 'master', 'level 5 starts with Master only');
+  assert.equal(new Rig(setupOf(5)).get('master').controls.route, 'master', 'a desk starts with no headphones');
   keepPhones('route', 'four', store);
   keepPhones('sink', 'b2', store);
   assert.deepEqual([m.get(PHONES_KEYS.route), keptSink(store)], ['four', 'b2']);
@@ -505,16 +500,16 @@ test('a silenced deck: its channel at Level 0 or off, or its EQ on with all thre
   rig.power('eq:B', true);
   rig.get('deck:B').play(true);
   assert.deepEqual(silencedDecks(rig, setupOf(2)).map((m) => m.id), ['deck:B']);
-  assert.deepEqual(silencedDecks(rig, setupOf(4)), [], 'the strips stay at level 4');
-  assert.deepEqual(silencedDecks(rig, setupOf(1)), [], 'deck B leaves at level 1 (it fades out as it goes)');
+  assert.deepEqual(silencedDecks(rig, setupOf(4)), [], 'the strips stay at desk 4');
+  assert.deepEqual(silencedDecks(rig, setupOf(1)), [], 'deck B leaves at desk 1 (it fades out as it goes)');
   rig.get('deck:B').play(false);
   assert.deepEqual(silencedDecks(rig, setupOf(2)), [], 'a deck that does not play');
   rig.get('deck:B').play(true);
-  assert.deepEqual(rig.load(setupOf(2)), { paused: ['deck:B'], left: [] });
+  assert.deepEqual(rig.load(setupOf(2)), { paused: ['deck:B'] });
   assert.equal(rig.get('deck:B').deck.playing, false);
 });
 
-test("what a page puts aside as it goes (the free desk's last change, edit.js) is taken once by the next page; blocked storage loses it without a fault", () => {
+test("what a page puts aside as it goes (the desk's last change, keep-desk.js) is taken once by the next page; blocked storage loses it without a fault", () => {
   const m = new Map();
   const store = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) };
   assert.equal(takeLeft(store), null, 'nothing put aside');

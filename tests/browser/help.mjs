@@ -12,7 +12,7 @@ import { bareWords, openNames } from '../text-check.mjs';
 import { builtInSeeds } from '../theme-seeds.mjs';
 
 const SIZES = [[320, 700], [390, 844], [768, 1024], [1280, 800], [1920, 1080], [3440, 1080], [1080, 1920]];
-const DRAWN = () => 'drawn' in document.documentElement.dataset;
+const DRAWN = () => 'drawn' in (document.documentElement?.dataset ?? {}); // (a page that only begins has no element yet)
 /** Every picture: its name, whether each canvas in it has something on it, and whether a hand or the focus could reach in. */
 const PICTURES = () => [...document.querySelectorAll('[data-picture]')].map((place) => ({
   name: place.dataset.picture,
@@ -43,8 +43,10 @@ export async function helpRun(name, type, launch, h) {
   const ofGuide = () => asked.filter((f) => /^(guide|pictures)[.-]/.test(f));
   try {
     // --- Help over the desk ---
-    await page.goto(`${URL_}?demo&level=2`);
+    await page.goto(`${URL_}?demo`);
     await until(page, () => window.patchdeck?.ready);
+    const menu = () => page.evaluate(() => { const d = document.getElementById('sheet-menu'); if (!d.open) (d.dispatchEvent(new CustomEvent('pd-opens')), d.showModal()); });
+    await menu();
     await page.evaluate(() => { const t = document.getElementById('theme'); t.value = 'clay'; t.dispatchEvent(new Event('input')); });
     const before = ofGuide();
     const help = page.locator('pd-help > a');
@@ -62,7 +64,7 @@ export async function helpRun(name, type, launch, h) {
     await frame.focus('nav a');
     await frame.evaluate(() => document.getElementById('looper').scrollIntoView());
     await page.keyboard.press('Escape');
-    await until(page, () => !document.querySelector('pd-help dialog[open]'));
+    await until(page, () => !document.querySelector('pd-help :is(dialog[open], iframe)')); // the page in it goes a moment after the dialog
     const back = await page.evaluate(() => ({ focus: document.activeElement?.closest('pd-help') !== null, frames: document.querySelectorAll('pd-help iframe').length }));
     await page.keyboard.press('Enter');
     const again = await (await page.waitForSelector('pd-help dialog[open] iframe')).contentFrame();
@@ -72,6 +74,7 @@ export async function helpRun(name, type, launch, h) {
     // a body colour of the person's own (themes.js): the guide wears it as the desk does
     const mine = () => ({ name: document.documentElement.dataset.djTheme ?? '', body: getComputedStyle(document.documentElement).getPropertyValue('--seed-body'), radius: getComputedStyle(document.documentElement).getPropertyValue('--seed-radius') });
     await page.evaluate((seeds) => { const own = window.patchdeck.themes.add('Mine', seeds); const t = document.getElementById('theme'); t.value = own.id; t.dispatchEvent(new Event('input')); }, { ...builtInSeeds().putty, '--seed-radius': '3px' });
+    await page.waitForTimeout(400); // the choice is kept a moment after it is made, and the guide wears what is kept
     await page.keyboard.press('Enter'); // Help has the focus again
     const dressed = await (await page.waitForSelector('pd-help dialog[open] iframe')).contentFrame();
     await until(dressed, DRAWN);
@@ -109,7 +112,7 @@ export async function helpRun(name, type, launch, h) {
     await drawn(page);
     const pictures = await page.evaluate(PICTURES);
     const wrong = pictures.filter((p) => !p.told || !p.shut || p.bare || p.broken || p.tall < 80);
-    check(name, 'every picture is drawn by the app\'s modules, told by its name, and out of reach of the hand and the focus', pictures.length > 10 && wrong.length === 0, JSON.stringify(wrong.length ? wrong : pictures.map((p) => p.name)));
+    check(name, 'every picture is drawn by the app\'s modules, told by its name, and out of reach of the hand and the focus', pictures.length >= 5 && wrong.length === 0, JSON.stringify(wrong.length ? wrong : pictures.map((p) => p.name)));
     const light = () => page.evaluate(() => [...document.querySelectorAll('[data-picture] canvas')].filter((c) => c.width).map((c) => c.toDataURL().length + c.toDataURL().slice(-80)).join());
     await page.evaluate(() => document.querySelector('[data-picture="drums"]').scrollIntoView());
     const still = [await light()];

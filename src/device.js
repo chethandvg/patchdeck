@@ -44,7 +44,7 @@ export { DEFAULT_ROUTE, ROUTES, askOutputs, askPlayback, audioOutputs, connectRo
  *   time, which reads and decodes the file as well and comes on top: a load asks for its track's
  *   analysis only once the deck has the track, but an analysis already under way (the track was just
  *   added) runs on beside it.
- * @property {number} keepKeyDecks The most decks that keep their key at once (Keep key, level 5; the most decks a desk
+ * @property {number} keepKeyDecks The most decks that keep their key at once (Keep key; the most decks a desk
  *   holds is the sound part's `decks`): each
  *   runs a key-keeping stage in the sound engine. Measured on the laptop (web-audio-kit's four-deck timing
  *   run): four key-kept decks take well under a quarter of a block on average, also with all four starting
@@ -60,38 +60,34 @@ export { DEFAULT_ROUTE, ROUTES, askOutputs, askPlayback, audioOutputs, connectRo
  */
 
 /**
- * The desk's columns of the settings table (level 7, the free desk). How many decks, effects units, pads, drum
+ * The desk's columns of the settings table. How many decks, effects units, pads, drum
  * machines and synths a desk may hold are the sound part's columns (`decks`, `fx`, `pads`, `drums`, `synths`: the
- * engine's blocks, which the Add list of the free desk counts, free.js addable), beside keepKeyDecks; a second
+ * engine's blocks, which the sheet Your desk counts, free.js addable), beside keepKeyDecks; a second
  * number with the same meaning could disagree with them.
  * @typedef {object} DeskSettings
- * @property {number} turnWaitMs How long the Rotate key waits, after the browser said it holds the screen in landscape (the
- *   Screen Orientation lock in full screen), for the window to become wider than high; if it does not, the page turns the
- *   desk itself. A phone turns its screen within about half a second (not measured here: no phone ran this); headless
- *   Chromium says it holds landscape and never turns (measured). A guess until a phone is measured.
  * @property {number} warnShare The share of a block's time (128 frames: 2.67 ms at 48 kHz) the audio thread may take
- *   on average before the page warns, once, in words (tooBusy): above it, the slowest blocks of the desk could pass
+ *   on average before the page warns, once, in words (main.js): above it, the slowest blocks of the desk could pass
  *   the whole block and be heard as a gap. It is at most 0.9 divided by the ratio of the slowest block to the mean on
- *   the heaviest desk a row allows (the fullest desk the Add list offers, four decks on Keep key and the looper at
+ *   the heaviest desk a row allows (the fullest desk there can be, four decks on Keep key and the looper at
  *   work), so it warns while that block still fits nine tenths of the block, on any device that is slower in the same
  *   proportion; tests/unit/time/desk-time.test.mjs checks it (npm run test:time, alone). The slowest block there is the one that comes back in every
  *   stretch (the median of the largest block of each tenth of the run): the single slowest block of a run in Node
  *   holds pauses of the system that no desk causes. Measured on the laptop (Node, 12 Dec 2026, 18 750 blocks): mean
  *   372.5 µs, the slowest block of a stretch 1062.0 µs, 2.85 times the mean, so at most 0.9 / 2.85 = 0.32; 0.2 leaves
  *   room for a run that is slower in its peaks (it holds up to 4.5 times the mean; other runs gave 3.27 and 3.45). The
- *   audio thread took a mean of 368 µs a block (0.14) in Chromium and 379.6 µs (0.14) in Firefox for level 7 with the
+ *   audio thread took a mean of 368 µs a block (0.14) in Chromium and 379.6 µs (0.14) in Firefox for the fullest desk with the
  *   looper playing and recording and the recorder taking the master, under the warning. The small row's is the same until a small device
  *   is measured.
  */
 
 /** @type {Readonly<Record<"standard" | "small", Readonly<DeskSettings>>>} */
 const DESK_COLUMNS = Object.freeze({
-  standard: Object.freeze({ warnShare: 0.2, turnWaitMs: 1000 }),
-  small: Object.freeze({ warnShare: 0.2, turnWaitMs: 1000 }),
+  standard: Object.freeze({ warnShare: 0.2 }),
+  small: Object.freeze({ warnShare: 0.2 }),
 });
 
 /**
- * The recorder's columns of the settings table (the recorder of level 7).
+ * The recorder's columns of the settings table.
  * @typedef {object} RecSettings
  * @property {"f32" | "s16"} recordFormat The format a take starts in: "f32" is the master exactly as heard (32-bit
  *   float, 1318 MiB an hour at 48 kHz); "s16" is 16-bit (659 MiB an hour at 48 kHz, 606 MiB at 44.1 kHz), for a
@@ -243,7 +239,7 @@ export function capabilities(g = globalThis) {
     moduleWorker,
     /** A decoder that needs no sound to start and decodes at a rate of our choice (the analysis's). */
     offlineDecoder: typeof g.OfflineAudioContext === "function",
-    // --- the recorder and the visuals (level 7) ---
+    // --- the recorder and the visuals ---
     /** The origin's private storage, where a take is written as it is recorded (a worker writes it; whether it can write a file as it grows, its probe says). */
     privateFiles,
     /** The browser's own recorder, for the small file (not exact). */
@@ -266,7 +262,7 @@ export function capabilities(g = globalThis) {
     screens: typeof g.getScreenDetails === "function",
     /** Pages of this site that talk to each other (the second screen's picture). */
     pagesTalk: typeof g.BroadcastChannel === "function",
-    // --- the hardware controller (level 7): Web MIDI, which a browser offers only to a secure page (https, or this machine) ---
+    // --- the hardware controller: Web MIDI, which a browser offers only to a secure page (https, or this machine) ---
     /** MIDI controllers in and out (Chrome, Edge and Firefox on a computer, Chrome on Android; not Safari, nor any browser on an iPhone). */
     midi: typeof nav.requestMIDIAccess === "function" && g.isSecureContext !== false,
     // --- the Library (0.6) ---
@@ -315,17 +311,6 @@ export const copyText = (text, nav = globalThis.navigator) => nav.clipboard.writ
 
 /** The time of one block of the engine (128 frames) at `sampleRate`, in ms. @param {number} sampleRate */
 export const blockMs = (sampleRate) => (128 / sampleRate) * 1000;
-
-/**
- * Words for a desk that asks too much of this device: the audio thread's mean `share` of a block's time over the
- * row's warnShare; null within it.
- * @param {number} share
- * @param {Settings} row
- */
-export function tooBusy(share, row) {
-  if (!(share > row.warnShare)) return null;
-  return t("device.busy", { share: say.share(share), past: say.share(row.warnShare) });
-}
 
 /**
  * The small file's type: the first of the settings table's smallTypes the browser's recorder takes, or "" (no small file here).
@@ -709,7 +694,7 @@ export function keptFormat(row, store = localStore()) {
   return RECORD_FORMATS.includes(kept) ? kept : row.recordFormat;
 }
 
-/** Where the free desk is put as the page goes, while its last change is not kept yet (edit.js, keepLeft). */
+/** Where the desk is put as the page goes, while its last change is not kept yet (keep-desk.js, keepLeft). */
 /** The Rotate key's choice, kept for this device (a phone's shape is the device's, not the desk's): "1" for landscape. */
 export const TURN_KEY = "patchdeck.turn";
 /** Whether the person chose landscape on this device. @param {Storage | null} [store] */
@@ -742,7 +727,7 @@ export const LEFT_KEY = "patchdeck.deskLeft";
 
 /**
  * Keeps `json` at once, in the device's small storage that writes as it is called: a page that is going (closed,
- * reloaded) cannot finish a write to IndexedDB (a free desk written there on pagehide was lost in Chromium and Firefox,
+ * reloaded) cannot finish a write to IndexedDB (a desk written there on pagehide was lost in Chromium and Firefox,
  * measured), so the last change is put here and the next page takes it (takeLeft). Storage can be blocked: it is then lost.
  * @param {string} json @param {Storage | null} [store]
  */

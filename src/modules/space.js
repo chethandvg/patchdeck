@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The Space module of the free desk (0.8): 3D sound. It shows its kind (kinds.js, "space") and sets it; the sound is the engine's.
+// The Space module: 3D sound. It shows its kind (kinds.js, "space") and sets it; the sound is the engine's.
 //   <dj-space module="space">  Place a sound (a key for each sound of the desk it may place: a deck's or an outside input's strip,
 //                              a player, the looper; at the device's limit the key says why it stays up), the room from above, and
 //                              for the sound picked: Direction, Distance, Height, Movement, its length in beats and its size; for
@@ -17,8 +17,10 @@
 import { BANDS, BAND_NAMES, DjModule, announce, boxOf, clock, lit, pointOf as pointerAt, say, surface, tone, turned } from "@chethandvg/design-system";
 import { holdsWords, placeSound, placeable } from "../free.js";
 import { moduleWords } from "../names.js";
+import { sayLine } from "../line.js";
 import { HEADS } from "../rig.js";
 import { FAR, MOVES, MOVE_BEATS, NEAR, PARTS, PLACE, degreesOf, homeOf, movedTo, pickOf, placeName, pointOf, sayDistance, sayHeard, sayHeight, sayPlace, saySide, sayTurn, shareOf } from "../space.js";
+import { moreKey, moreOf } from "../sheet.js";
 import { att, choices, esc, html, num, says, t } from "../text.js";
 import { sayBeats } from "../units.js";
 import "./space.css";
@@ -44,8 +46,7 @@ const LIGHT = BAND_NAMES.map((band) => `<i class="dj-lit" style="--f: ${BANDS[ba
 
 class DjSpace extends DjModule {
   static label = t("space.name");
-  static caption = t("space.caption");
-  static ports = "in:top";
+  static ports = "";
   #sf = /** @type {any} */ (null);
   /** @type {any} The setup the keys were made from. */
   #setup = null;
@@ -66,15 +67,15 @@ class DjSpace extends DjModule {
 
   build() {
     const part = (/** @type {string} */ name, /** @type {string} */ label, more = "") => `<dj-knob name="${name}" ${label} bands="all" detent ${more}></dj-knob>`;
-    return `<div class="sp"><div class="sp-sounds"><span class="dj-label" aria-hidden="true">${html("space.sounds")}</span><dj-grid name="sounds" mode="steps" ${att("label", "space.sounds")}></dj-grid><p class="sp-say" name="full" hidden></p></div>
-      <div class="sp-view"><div class="sp-room" name="room" role="group" ${att("aria-label", "space.view")}><canvas name="floor"></canvas>${RINGS.map((m) => `<span class="sp-far" aria-hidden="true" style="inset-block-start: ${50 + 50 * shareOf(m)}%">${html("unit.metres", { v: num(m) })}</span>`).join("")}
-        <svg class="sp-head" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 12 2l2 3M4.5 12a2 2.5 0 0 1 0 4M19.5 12a2 2.5 0 0 0 0 4"/><circle cx="12" cy="13" r="8"/></svg>
-        <span class="sp-front" aria-hidden="true">${html("space.front")}</span><div name="lights" class="sp-lights"></div><div name="marks"></div></div></div>
-      <div class="sp-one" name="one"><p class="sp-say" name="say"></p><dj-choice name="sound" ${att("label", "space.sound")}></dj-choice>
+    const more = `<div class="sp-one" name="one"><p class="sp-say" name="say"></p><dj-choice name="sound" ${att("label", "space.sound")}></dj-choice>
         <div class="sp-run">${part("side", att("label", "space.side"))}${part("distance", att("label", "space.distance"))}${part("height", att("label", "space.height"))}</div>
         <div class="sp-move"><dj-choice name="move" ${att("label", "space.move")} ${choices([["none", "space.move.none"], ["circle", "space.move.circle"], ["fly", "space.move.fly"]])}></dj-choice>
           ${part("size", att("label", "space.size"), 'default="1"')}<dj-choice name="beats" ${att("label", "space.beats")} options="${esc(MOVE_BEATS.map((n) => `${n}:${num(n)}`).join("|"))}"></dj-choice></div></div>
-      <div class="sp-desk"><dj-choice name="ears" ${att("label", "space.ears")} ${choices([["speakers", "space.ears.speakers"], ["phones", "space.ears.phones"]])}></dj-choice>${part("turn", att("label", "space.turn"))}<p class="sp-say" name="heard"></p></div>${this.caption}</div>`;
+      <div class="sp-desk"><dj-choice name="ears" ${att("label", "space.ears")} ${choices([["speakers", "space.ears.speakers"], ["phones", "space.ears.phones"]])}></dj-choice>${part("turn", att("label", "space.turn"))}<p class="sp-say" name="heard"></p></div>`;
+    return `<div class="pf sp"><div class="sp-view"><div class="sp-room" name="room" role="group" ${att("aria-label", "space.view")}><canvas name="floor"></canvas>${RINGS.map((m) => `<span class="sp-far" aria-hidden="true" style="inset-block-start: ${50 + 50 * shareOf(m)}%">${html("unit.metres", { v: num(m) })}</span>`).join("")}
+        <svg class="sp-head" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 12 2l2 3M4.5 12a2 2.5 0 0 1 0 4M19.5 12a2 2.5 0 0 0 0 4"/><circle cx="12" cy="13" r="8"/></svg>
+        <span class="sp-front" aria-hidden="true">${html("space.front")}</span><div name="lights" class="sp-lights"></div><div name="marks"></div></div></div>
+      <div class="sp-sounds"><dj-grid name="sounds" mode="steps" ${att("label", "space.sounds")}></dj-grid><p class="pd-say" name="full" hidden></p></div><div class="pf-foot">${moreKey(this.label)}</div></div>${moreOf(this.label, more)}`;
   }
 
   wire(p) {
@@ -167,7 +168,7 @@ class DjSpace extends DjModule {
     const name = this.#name(id);
     if (on && why) {
       this.parts.sounds.set(i, false);
-      return announce(says(name, holdsWords(why)));
+      return sayLine(says(name, holdsWords(why)));
     }
     if (on) this.#picked = id;
     this.rig.load(placeSound(this.rig.current(), id, on));

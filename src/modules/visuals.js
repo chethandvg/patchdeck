@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The visuals of level 7 (DESIGN.md section 8): a picture drawn from the same three readings as the rest of the
+// The visuals: a picture drawn from the same three readings as the rest of the
 // desk (picture.js), within the brief's flashing limits.
 //   <dj-visuals module="visuals">  the picture, Picture (Rings, Field, Ribbons), Strength, Source (Master or a deck:
 //                                  the deck's channel where it has a strip, so the picture follows the hands on
@@ -16,9 +16,9 @@ import { capabilities } from "../device.js";
 import { moduleWords } from "../names.js";
 import { PRESETS, PRESET_NAMES, Picture } from "../picture.js";
 import { HEADS } from "../rig.js";
+import { moreKey, moreOf } from "../sheet.js";
 import { att, esc, pageAddress, t } from "../text.js";
 import { whyOf } from "../why.js";
-import "./visuals.css";
 
 /** The kit's drawing helpers, for the picture. */
 const PAINT = { shade, tone, slot };
@@ -101,8 +101,7 @@ function sendLook() {
 
 class DjVisuals extends DjModule {
   static label = t("visuals.name");
-  static caption = t("visuals.caption");
-  static ports = "in:top";
+  static ports = "";
 
   /** The decks on the desk decide the sources, and the outside inputs in a deck's place. */
   get key() {
@@ -115,11 +114,10 @@ class DjVisuals extends DjModule {
   }
 
   build() {
-    return `<div class="vs"><pd-picture name="screen"></pd-picture>${this.caption}
-      <dj-choice name="preset" ${att("label", "visuals.picture")} options="${esc(PRESETS.map((p) => `${p}:${PRESET_NAMES[/** @type {keyof typeof PRESET_NAMES} */ (p)]}`).join("|"))}"></dj-choice>
-      <div class="vs-run"><dj-knob name="strength" ${att("label", "visuals.strength")} scale="plain" bands="all" default="1"></dj-knob><dj-choice name="source" ${att("label", "visuals.source")}></dj-choice></div>
-      <div class="vs-keys"><dj-button name="full" ${att("label", "screen.full")} ${att("aria", "visuals.full.how")} size="l"></dj-button><dj-button name="second" ${att("label", "visuals.second")} ${att("aria", "visuals.second.how")} size="l"></dj-button></div>
-      <p class="vs-say" name="say"></p></div>`;
+    const more = `<dj-choice name="preset" ${att("label", "visuals.picture")} options="${esc(PRESETS.map((p) => `${p}:${PRESET_NAMES[/** @type {keyof typeof PRESET_NAMES} */ (p)]}`).join("|"))}"></dj-choice>
+      <dj-knob name="strength" ${att("label", "visuals.strength")} scale="plain" bands="all" default="1"></dj-knob><dj-choice name="source" ${att("label", "visuals.source")}></dj-choice>`;
+    return `<div class="pf vs"><pd-picture name="screen"></pd-picture><p class="pd-say" name="say"></p>
+      <div class="pf-foot"><dj-button name="full" ${att("label", "screen.full")} ${att("aria", "visuals.full.how")}></dj-button><dj-button name="second" ${att("label", "visuals.second")} ${att("aria", "visuals.second.how")}></dj-button>${moreKey(this.label)}</div></div>${moreOf(this.label, more)}`;
   }
 
   wire(p) {

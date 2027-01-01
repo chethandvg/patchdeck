@@ -6,7 +6,7 @@
   <title data-t="help.page.title">How to play Patchdeck</title>
   <!-- SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0 -->
   <!-- What stands in <main> is written by node scripts/text.mjs (its write option) from src/guide/table.js and src/text/guide/en.json -->
-  <meta name="description" data-t-content="help.page.description" content="A plain guide to Patchdeck, the DJ desk in your browser: the first sound in a minute, every module, playing with others, what each browser can do, and what stays private.">
+  <meta name="description" data-t-content="help.page.description" content="A plain guide to Patchdeck, the free DJ desk in your browser: the first sound in one tap, playing with friends, everything you can play, and what stays private.">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <script type="module" src="./src/guide/page.js"></script>
 </head>
@@ -15,18 +15,18 @@
 <header class="gd-top">
 <p class="gd-name">Patchdeck</p>
 <h1>How to play Patchdeck</h1>
-<p>Patchdeck is a DJ desk in your browser. It starts with one deck and grows, level by level, into a full rig that you can build yourself. This page tells you how to play it.</p>
+<p>Patchdeck is music you make with your fingers: two songs, drums, keys, and friends who play along. It is free, needs no account, and nothing has to be installed.</p>
 <p class="gd-alone"><a class="pd-key" href="./">Open Patchdeck</a></p>
 </header>
 <nav aria-label="On this page">
 <ul>
-<li><a href="#start">First sound in a minute</a></li>
-<li><a href="#look">What the lights say</a></li>
-<li><a href="#levels">The levels</a></li>
-<li><a href="#modules">Module by module</a></li>
-<li><a href="#also">Also on the desk</a></li>
+<li><a href="#start">Music in one tap</a></li>
+<li><a href="#songs">Two songs</a></li>
+<li><a href="#together">Play together</a></li>
+<li><a href="#parts">What you can play</a></li>
+<li><a href="#library">Your songs</a></li>
 <li><a href="#hands">Fingers, mouse and keys</a></li>
-<li><a href="#together">Playing with others</a></li>
+<li><a href="#also">In the menu</a></li>
 <li><a href="#late">What you hear late, and why</a></li>
 <li><a href="#devices">What your browser and device can do</a></li>
 <li><a href="#private">What stays with you</a></li>
@@ -35,323 +35,228 @@
 </ul>
 </nav>
 <section id="start">
-<h2>First sound in a minute</h2>
+<h2>Music in one tap</h2>
 <ol>
-<li>Press <b>Start sound</b>. A browser lets a page make sound only after you press something.</li>
-<li>In the <b>Library</b>, press <b>Add files</b> and pick a song from your device, or drop one on the list. The file is read where it is and sent nowhere.</li>
-<li>Beside the song, press <b>Load A</b>. The deck shows the whole song as one bar.</li>
-<li>Press <b>Play</b>. What has played is lit, what is to come is not. Tap the bar to go to another place.</li>
-<li>Set how loud it is with <b>Level</b> on the master. Then try level 2, <b>Blend</b>: two decks, and a slider between them.</li>
+<li>Tap <b>Play</b>. Two songs of our own start, on the same beat.</li>
+<li>Move the slider from A to B. One song goes, the other comes.</li>
+<li>Tap <b>Drums</b> at the bottom and play along. Every hit lands on the beat.</li>
+<li>Tap <b>Play together</b>. A friend scans the code and plays with you.</li>
 </ol>
-<p>No song at hand? Open <b>Settings</b> and press <b>Lessons</b>. Every lesson brings two short pieces of its own, shows you one thing, and leaves your desk as it was.</p>
-<figure class="gd-pic"><div class="gd-desk" data-picture="first" role="img" aria-label="A deck at level 1, as the app draws it."></div></figure>
+<p>To use your own songs, tap <b>More</b>, then <b>Another song</b>, then <b>Add songs</b>. They are read on your device and sent nowhere.</p>
 </section>
-<section id="look">
-<h2>What the lights say</h2>
-<figure class="gd-pic"><dj-legend></dj-legend><figcaption>The colour code: low sound to high sound.</figcaption></figure>
+<section id="songs">
+<h2>Two songs</h2>
+<figure class="gd-pic"><div class="gd-desk" data-picture="songs" role="img" aria-label="Two songs and the slider between them."></div></figure>
 <ul>
-<li>Colour is pitch: low sound at one end of the colours, high sound at the other. It is the same everywhere: on a slider, in a waveform, on a pad.</li>
-<li>Strength is loudness. No sound, no light. In silence the desk stands still.</li>
-<li>On a wide screen, lines join the modules. That is the way the sound goes, from the decks to the master. Cut the bass on a channel, and the low line after it goes dark.</li>
-<li>Nothing is said by colour alone. There is always a word, a number or a place as well.</li>
+<li>The round key on a song plays and pauses it. What has played is lit, what is to come is not.</li>
+<li>The slider says which song you hear. In the middle you hear both.</li>
+<li><b>Blend for me</b> goes over to the other song by itself, and changes the bass halfway.</li>
+<li><b>Bass</b> on a song takes its bass out or brings it back. Two basses at once sound muddy.</li>
+<li><b>Echo</b> repeats what you hear, in time with the music.</li>
+<li><b>Pick a song</b>, or <b>Another song</b> under <b>More</b>, puts a song there. It starts by itself, on the beat of the other.</li>
 </ul>
-<p><b>Learn</b>, in <b>Settings</b>, puts a sentence under every module that says what it does.</p>
+<p>Each song has four pages under <b>More</b>:</p>
+<ul>
+<li><b>Sound</b>: <b>High</b>, <b>Middle</b>, <b>Bass</b>, the filter and how loud the song is. <b>Listen first</b> lets you hear it in your headphones before the others do.</li>
+<li><b>Speed</b>: faster or slower. <b>Same beat</b> puts its beats onto the other song's. <b>Keep the key</b> holds its pitch.</li>
+<li><b>Repeat</b>: a few beats go round and round until you let them go on.</li>
+<li><b>Marks</b>: 8 places you can jump to. Tap an empty one to set it. <b>Start mark</b> is where the song starts from.</li>
+</ul>
+<p>Under <b>Add</b> you can have up to 4 songs. A and C are on the left of the slider, B and D on the right.</p>
+<p>The volume of everything, and your headphones, are in the menu at the top left.</p>
 </section>
-<section id="levels">
-<h2>The levels</h2>
-<p>Take them in order, or start where you feel at home. You can change the level while music plays: what stays on the desk plays on.</p>
-<ol class="gd-levels">
-<li><b>Play</b> Start a track and set how loud it is.</li>
-<li><b>Blend</b> Fade from one track into the other.</li>
-<li><b>Shape</b> Take the bass out of one track before the other comes in.</li>
-<li><b>Match</b> Bring two tracks to the same tempo and line up their beats.</li>
-<li><b>Mark and repeat</b> Jump to marked places, loop a bar, add an echo.</li>
-<li><b>Play along</b> Add your own drums, samples and notes on top.</li>
-<li><b>The full rig</b> Four decks, two effects units, a looper; record the set and connect a controller.</li>
+<section id="together">
+<h2>Play together</h2>
+<p>One phone makes the sound: the one that shows the code. The others play on it.</p>
+<h3>You show the code</h3>
+<ol>
+<li>Tap <b>Play together</b>. The code is there at once.</li>
+<li>A friend points their phone's camera at it. Who can see your screen is let in at once; the code is a new one each time.</li>
+<li>Their letter stands on what they play, and jumps with each hit. Tap <b>Play together</b> and their name: <b>Mute</b>, <b>Take it back</b> or <b>Send out</b>.</li>
 </ol>
-<p><b>Free</b> is the desk you build yourself. It is kept on this device as you leave it. Press <b>Edit desk</b> there: <b>Add a module</b> lists every module this device can take. You move, switch off and remove modules while the music plays.</p>
-<p>A device with little memory holds 2 decks, so it is not offered level 7.</p>
+<h3>You join a friend</h3>
+<ol>
+<li>Scan the code with your phone's camera, or open the link you were sent.</li>
+<li>Pick what you want to play, or <b>Just listen</b>.</li>
+<li>Play. The sound comes from your friend's speaker. <b>Swap</b> changes the part, and <b>Ask for a song</b> tells your friend what you want to hear. Your own desk stays as it was.</li>
+</ol>
+<p>Somewhere else? <b>Send a link</b> gives a link. Who opens it asks first, and you let them in. They hear the music on their own phone, a moment late.</p>
+<p><b>No internet?</b> Under <b>More</b> the two phones can read codes off each other's screens. Both have to be on the same Wi-Fi or hotspot.</p>
+<p><b>Every phone a speaker (experimental)</b>: you pick a song, every phone that wants to gets a copy, and they play it together. It is an experiment: your screen says how far apart they may be.</p>
+<p>The Wi-Fi of hotels, cafes and schools often keeps phones from reaching each other. The app says so. The hotspot of a phone helps.</p>
+<p>So far this has been tried on one laptop only, between its own browser windows. Nobody has yet played it with two real phones.</p>
 </section>
-<section id="modules">
-<h2>Module by module</h2>
-<p>Every module has a switch. Switched off, an effect, an EQ or a filter lets the sound pass as it was; a deck, a player, a channel or the master falls silent. On <b>Free</b> each module also has <b>Remove</b>, but the master stays.</p>
-<nav aria-label="Module by module">
-<ul>
-<li><a href="#library">Library</a></li>
-<li><a href="#deck">Deck</a></li>
-<li><a href="#eq">EQ</a></li>
-<li><a href="#filter">Filter</a></li>
-<li><a href="#channel">Channel</a></li>
-<li><a href="#crossfader">Crossfader</a></li>
-<li><a href="#fx">Effects</a></li>
-<li><a href="#master">Master</a></li>
-<li><a href="#pads">Pads</a></li>
-<li><a href="#drums">Drum machine</a></li>
-<li><a href="#synth">Synth</a></li>
-<li><a href="#looper">Looper</a></li>
-<li><a href="#recorder">Recorder</a></li>
-<li><a href="#visuals">Visuals</a></li>
-<li><a href="#controller">Controller</a></li>
-<li><a href="#mic">Microphone</a></li>
-<li><a href="#line">Outside input</a></li>
-<li><a href="#tab">Tab input</a></li>
-<li><a href="#instrument">Instrument</a></li>
-<li><a href="#space">Space</a></li>
-<li><a href="#event">Event</a></li>
-</ul>
-</nav>
-<section id="library">
-<h3>Library</h3>
-<p>Your songs. While “<b>Keep a copy of the files I add on this device</b>” is on, a song you add is copied into this browser's own storage for this site, so it is there on your next visit, also with no network.</p>
-<p><b>Fits</b> shows only the songs that go with what a deck plays: a tempo the <b>Tempo</b> slider reaches and a key that suits it.</p>
-<p>Search by name, tempo, key or length. Make lists of your own with <b>New list</b>. <b>Remove</b> takes a song off the list and frees its copy; your own file is never changed or deleted.</p>
-<p>The app analyses each new song once, for its tempo, its beats, its key and its loudness. You can play it meanwhile.</p>
-</section>
-<section id="deck">
-<h3>Deck</h3>
-<p>One mark is one beat. What has played is lit; what is to come is not.</p>
-<p><b>Play</b> starts and stops the song. <b>Cue</b> sets the place you want to come back to while the deck stands still, and takes you back there while it plays.</p>
-<p><b>Match</b> brings loud and quiet songs to one loudness, so that you need not touch the level at each change.</p>
-<p>From level 4: <b>Tempo</b> makes the song up to 8 % faster or slower. <b>Sync</b> takes the tempo of the other deck and puts the beats on each other. The two Nudge keys push the song along a little while you hold them.</p>
-<p>From level 5 there are 8 cue points: tap an empty one to set it, and a set one to jump there; <b>Clear</b>, then the point, empties it. The loop keys repeat a part of the song, by its length in beats, or from <b>In</b> to <b>Out</b>. <b>Keep key</b> holds the pitch while you change the tempo.</p>
-<p>Does the tempo read as half or twice what you feel? Choose another one under “<b>Tempo reading (BPM)</b>”.</p>
-<figure class="gd-pic" data-wide><div class="gd-desk" data-picture="deck" role="img" aria-label="Deck"></div></figure>
-</section>
-<section id="eq">
-<h3>EQ</h3>
-<p>Each band's light is what passes. Turn Low down, or cut it, before the next track's bass comes in.</p>
-<p><b>Cut</b> takes a band out at once and brings it back at once.</p>
-<figure class="gd-pic"><div class="gd-desk" data-picture="eq" role="img" aria-label="EQ"></div></figure>
-</section>
-<section id="filter">
-<h3>Filter</h3>
-<p>In the middle the sound passes unchanged. Turn it down and the high colours go dark first; turn it up and the low ones do. Edge adds a peak where it cuts.</p>
-<p>A double tap brings it back to the middle.</p>
-<figure class="gd-pic"><div class="gd-desk" data-picture="filter" role="img" aria-label="Filter"></div></figure>
-</section>
-<section id="channel">
-<h3>Channel</h3>
-<p>Gain sets how hot the track comes in: its light is the sound after Gain, and Clip lights while that goes over full scale. Level is how much goes on to the crossfader. From level 5, Cue (phones) lets you hear this deck in the headphones before everyone does, whatever its Level.</p>
-<figure class="gd-pic"><div class="gd-desk" data-picture="channel" role="img" aria-label="Channel"></div></figure>
-</section>
-<section id="crossfader">
-<h3>Crossfader</h3>
-<p>Slide toward a deck to hear more of it. Smooth keeps the loudness even across; sharp keeps both decks full until the very ends.</p>
-<p>It stands between the decks. With four decks, A and C are on its left, B and D on its right.</p>
-<figure class="gd-pic"><div class="gd-desk" data-picture="crossfader" role="img" aria-label="Crossfader"></div></figure>
-</section>
-<section id="fx">
-<h3>Effects</h3>
-<p>Pick an effect and its time in beats; it keeps time with the desk's tempo, which the leading deck sets: of the playing decks with a beat grid, the first not on Sync (deck A before B). On brings it in; taken out, an echo's repeats and a reverb's tail ring out.</p>
-<p>Three effects: <b>Echo</b>, <b>Reverb</b> and <b>Flanger</b>. <b>Amount</b> says how much. Its <b>On</b> key is a move for the hand: press it for a few beats, and let the tail ring.</p>
-<figure class="gd-pic"><div class="gd-desk" data-picture="fx" role="img" aria-label="Effects"></div></figure>
-</section>
-<section id="master">
-<h3>Master</h3>
-<p>What everyone hears. The limiter keeps every peak under full scale; its lamp is full while it holds the sound down, and for a second after. From level 5, the headphones: Cue to Master sets how much of the mix they hear besides the decks you cue.</p>
-<p>To hear the next song in your headphones first, choose “<b>Headphones out</b>” (from level 5) and press <b>Cue (phones)</b> on its channel. <b>Split</b>: “The mix left, your headphones right, in mono: a DJ split cable (speakers on its left plug), not a plain headphone splitter; or headphones, one ear each.”</p>
-<figure class="gd-pic"><div class="gd-desk" data-picture="master" role="img" aria-label="Master"></div></figure>
-</section>
+<section id="parts">
+<h2>What you can play</h2>
+<p><b>Add</b> puts more on your desk, and the music plays on. Each part has a <b>More</b> with everything else it can do, and there you can take it off again.</p>
 <section id="pads">
-<h3>Pads</h3>
-<p>A pad's light is its sound's own colour, fading as the sound fades. Snap holds a hit until the next beat or part of one, so it lands on the beat.</p>
-<p><b>Samples</b> plays 16 built-in sounds, or your own in the second bank. <b>Cues</b> jumps a deck to its cue points. <b>Loop roll</b> repeats a part of a beat for as long as you hold the pad, and then the song goes on as if nothing had happened.</p>
-<p>In the second bank you can also record a sound with the microphone: it opens when you press and closes when the sound has ended. Hear it, then keep it on the pad you touched last, or throw it away.</p>
-<figure class="gd-pic" data-wide><div class="gd-desk" data-picture="pads" role="img" aria-label="Pads"></div></figure>
+<h3>Drums</h3>
+<figure class="gd-pic"><div class="gd-desk" data-picture="pads" role="img" aria-label="Drums"></div></figure>
+<p>Sixteen sounds, eight at a time; <b>Other sounds</b> shows the others. <b>Beat for me</b> lets a beat play along. <b>On the beat</b> decides whether a hit waits for the beat.</p>
+<p><b>Marks</b> and <b>Repeats</b>, under <b>More</b>, play the songs with the pads. You can also load or record sounds of your own.</p>
+</section>
+<section id="instrument">
+<h3>Keys</h3>
+<figure class="gd-pic"><div class="gd-desk" data-picture="instrument" role="img" aria-label="Keys"></div></figure>
+<p>Eight notes of the song's key as bars of light: nothing you play sounds wrong. Slide from one to the next.</p>
+<p>Choose the sound under it. A recorded one is fetched when you first choose it, and is then there without a network too. <b>Only notes that fit</b>, under <b>More</b>, gives you every note.</p>
 </section>
 <section id="drums">
-<h3>Drum machine</h3>
-<p>The play column crosses with the beat; each hit lights in its row's colour. Swing makes every second step late; Fill plays the snare on every step.</p>
-<p>Press a step to set it or take it away. The name of a row mutes that row. There are 4 patterns, and each keeps your steps. It stands still until you press <b>Play</b>.</p>
-<figure class="gd-pic" data-wide><div class="gd-desk" data-picture="drums" role="img" aria-label="Drum machine"></div></figure>
+<h3>Beat</h3>
+<figure class="gd-pic"><div class="gd-desk" data-picture="drums" role="img" aria-label="Beat"></div></figure>
+<p>Tap a step to set it or take it away. There are 4 patterns, and each keeps your steps.</p>
 </section>
 <section id="synth">
 <h3>Synth</h3>
-<p>Every key lights in the colour of its pitch. The computer's keys play it too, by their place on an English keyboard: Z to M with S to J for the lower octave, Q to U with 2 to 7 for the upper.</p>
-<p>Slide a finger along the keys to glide from note to note. Under the wave you shape the sound: how it begins, how long it holds, how it dies away.</p>
-<figure class="gd-pic" data-wide><div class="gd-desk" data-picture="synth" role="img" aria-label="Synth"></div></figure>
+<p>A keyboard whose sound you shape yourself: how it begins, how long it holds, how it ends.</p>
+</section>
+<section id="mic">
+<h3>Voice</h3>
+<p>Your voice over the music, which makes room for it. Use headphones: a microphone near the speakers can howl.</p>
 </section>
 <section id="looper">
-<h3>Looper</h3>
-<p>Record a few bars of what you play: they repeat on the bar, one turn of the ring a loop. Overdub adds a layer on the next turn; Undo takes the newest away.</p>
-<p>Choose how many bars, press <b>Record</b>, and play the pads, the drums or the synth. You can lay up to 4 layers over each other. <b>Clear</b> asks for a second press, so a slip does not cost you the loop.</p>
-<figure class="gd-pic"><div class="gd-desk" data-picture="looper" role="img" aria-label="Looper"></div></figure>
+<h3>Loops</h3>
+<p>Tap <b>Record</b> and play. What you played repeats by itself. Up to 4 layers go over each other. <b>Clear</b> asks twice.</p>
+</section>
+<section id="fx">
+<h3>Effects</h3>
+<p><b>Echo</b>, <b>Big room</b> and <b>Jet</b> on everything you hear: tap for on and off, or hold for a moment.</p>
 </section>
 <section id="recorder">
-<h3>Recorder</h3>
-<p>Record keeps the master exactly as it is heard, written to this device as it plays, with the list of what was played and your markers beside it. Exact is the master sample for sample; 16-bit is half the size; Small is the browser's own compressed file, not exact.</p>
-<p><b>Marker</b> marks the moment you hear. A take stays on this device until you delete it; <b>Download</b> gives it to you as a file.</p>
+<h3>Record</h3>
+<p>Keeps everything you hear on this device until you delete it. <b>Mark it</b> marks a good moment. <b>Download</b> gives it to you as a file.</p>
 </section>
 <section id="visuals">
-<h3>Visuals</h3>
-<p>A picture drawn from the same three bands as the lights of the desk, from the master or one deck. It stays dark and still in silence, and never flashes: it changes as slowly as a cable's light.</p>
-<p>Choose <b>Rings</b>, <b>Field</b> or <b>Ribbons</b>. <b>Second screen</b> opens the picture in a window of its own, for a projector or a television.</p>
-<figure class="gd-pic"><div class="gd-desk" data-picture="visuals" role="img" aria-label="Visuals"></div></figure>
+<h3>Light show</h3>
+<figure class="gd-pic"><div class="gd-desk" data-picture="visuals" role="img" aria-label="Light show"></div></figure>
+<p>Pictures drawn from the sound. <b>Second screen</b> opens them in a window of their own, for a projector or a television.</p>
+</section>
+<section id="space">
+<h3>Around you</h3>
+<p>Puts a sound somewhere in the room around you. Two speakers can place it left or right, near or far; behind you and above you need headphones.</p>
 </section>
 <section id="controller">
 <h3>Controller</h3>
-<p>A MIDI controller can work this desk in a browser with Web MIDI: Chrome, Edge or Firefox on a computer, or Chrome on Android. There, Connect it and press Map: pick a control on the desk, then move a control on the controller, and the two are joined.</p>
-<p>A knob or a slider of yours takes hold only once it has passed the place on the screen, so nothing jumps.</p>
-</section>
-<section id="mic">
-<h3>Microphone</h3>
-<p>Your voice goes over the music. Open asks the browser for the microphone; the meter then shows your voice, but nobody hears it until you press Talk, or hold Hold to talk. While you speak the music dips, and it comes back when you stop.</p>
-<p>A microphone near the speakers can howl: use headphones, or keep it away from them.</p>
+<p>Plays the desk from a MIDI controller. A knob takes hold only once it has passed the place on the screen, so nothing jumps.</p>
 </section>
 <section id="line">
-<h3>Outside input</h3>
-<p>A turntable, another player or a sound card takes a deck's place and feeds its strip. Open asks the browser for the input; the meter then shows the sound, and Hear lets it through.</p>
-<p>It is a live sound, not a song: no tempo, no <b>Sync</b>, no waveform and no cue points.</p>
-</section>
-<section id="tab">
-<h3>Tab input</h3>
-<p>The sound of another tab of this browser takes a deck's place and feeds its strip. Open shows the browser's own dialog, where you pick the tab; the meter then shows the sound, and Hear lets it through.</p>
-<p>Your browser shows its own dialog each time, and you pick the tab there. The tab then falls silent by itself, so you hear it once. It is a live sound, not a song: no tempo, no <b>Sync</b> and no cue points.</p>
-<p>Never recorded and never sent on: while it is open, and until its last echo is gone, the recorder, the looper and the guests of an event get nothing.</p>
-</section>
-<section id="instrument">
-<h3>Instrument</h3>
-<p>A ready sound to play: with a finger or several, sliding from note to note, with the computer's keys or with a MIDI keyboard. Stay in key lets only the notes sound that fit the music.</p>
-<p>The line beside <b>Sound</b> says how far a sound has come. A recorded one is fetched when you first choose it, and from then on it is there with no network too.</p>
-</section>
-<section id="space">
-<h3>Space</h3>
-<p>Put a sound somewhere in the room around you: press its key, then drag its mark. You are in the middle, and the top is in front. Two speakers can place it left or right, near or far; headphones also behind you, above you and all around.</p>
-<p>On two loudspeakers a sound moves left and right, near and far. Behind you, above and all around works only on headphones, and the ears it uses are measured from somebody else's head: front and back can be confused.</p>
-<figure class="gd-pic" data-wide><div class="gd-desk" data-picture="space" role="img" aria-label="Space"></div></figure>
-</section>
-<section id="event">
-<h3>Event</h3>
-<p>Your device makes the sound and decides. Guests join from their own devices with your invite, wait until you let them in, and play only what you hand them. Take everything back works at any time, also from the top of the page.</p>
-<p>See “<b>Playing with others</b>” below.</p>
+<h3>Another player, another tab</h3>
+<p>A turntable or a second player on this device's input, or the sound of another browser tab, in a song's place. It is live: no beat, no marks.</p>
+<p>It is never recorded and never sent on: while it is open, and until its last echo is gone, Record, Loops and your friends get nothing.</p>
 </section>
 </section>
-<section id="also">
-<h2>Also on the desk</h2>
+<section id="library">
+<h2>Your songs</h2>
 <ul>
-<li><b>Save and share</b> gives a desk, a body colour or a controller mapping to somebody else, as a file, a link or a QR code. What comes in is shown to you first, and nothing changes until you say yes. A saved desk holds none of your songs, not even their names.</li>
-<li><b>Rotate</b> lays the desk on its side on an upright screen, also while your phone is set not to turn.</li>
-<li><b>Settings</b> holds the body colour, knobs instead of sliders, <b>Pause motion</b>, the <b>Lessons</b> and the credits.</li>
-<li><b>Edit colour</b>, in <b>Settings</b>, makes a body colour of your own with sliders. The desk shows each change at once. A slider stops where the words on the desk would become hard to read, and says so.</li>
-<li><b>Visitor mode</b> is for a museum, a class or a shop window: the desk fills the screen with only the modules you allow, and goes back to its start when nobody has touched it for a while. How to leave it is said before it begins. If you let visitors join with their phones, the app itself lets in whoever has the code on the screen.</li>
-<li><b>Highest level</b> lets a teacher or a parent set how loud this device may play, and lock it with a code. It is a help, not a safe: whoever deletes the site's data removes it too.</li>
-<li>A new version of the app never lands in the middle of your set. When one is there, <b>Update</b> shows; it waits until the music has stopped.</li>
+<li>While “<b>Keep a copy of the files I add on this device</b>” is on, a song you add is copied into this browser's own storage, so it is there on your next visit, also with no network.</li>
+<li>Each song says how well it fits the one that plays. Search by name, speed, key or length.</li>
+<li><b>Order and lists</b> sorts them and makes lists of your own. <b>Remove</b> takes a song off and frees its copy; your own file is never changed or deleted.</li>
+<li>The app listens through each new song once, for its beat and its key. You can play it meanwhile.</li>
 </ul>
 </section>
 <section id="hands">
 <h2>Fingers, mouse and keys</h2>
 <ul>
-<li>A slider follows your hand from where it stands. It never jumps to your finger. Tap its scale to go straight to a place.</li>
-<li>A double tap, a double click or a long press sets a slider back to where it began.</li>
+<li>Hold the phone sideways and everything lies down with it. If your phone is set not to turn, <b>Turn sideways</b> at the top does it.</li>
+<li>What you play never scrolls. Lists do, up and down.</li>
+<li>A double tap or a long press sets a slider back to where it began.</li>
 <li>Holding something down never deletes anything. A key that deletes says so.</li>
 </ul>
+<figure class="gd-pic"><dj-legend></dj-legend><figcaption>Colour is pitch: low sound at one end, high sound at the other. Strength is loudness.</figcaption></figure>
 <p>Everything works with the keys of a computer as well:</p>
 <table class="gd-keys">
 <tr><th scope="col">Key</th><th scope="col">What it does</th></tr>
 <tr><th scope="row"><kbd>Tab, Shift + Tab</kbd></th><td>To the next control, and to the one before</td></tr>
-<tr><th scope="row"><kbd>Arrow keys</kbd></th><td>One step of a slider; the next choice, pad, step or cue point</td></tr>
+<tr><th scope="row"><kbd>Arrow keys</kbd></th><td>One step of a slider; the next choice, pad or step</td></tr>
 <tr><th scope="row"><kbd>Shift + arrow</kbd></th><td>A fine step of a slider</td></tr>
 <tr><th scope="row"><kbd>Page Up, Page Down</kbd></th><td>A big step of a slider</td></tr>
 <tr><th scope="row"><kbd>Home, End</kbd></th><td>To the ends of a slider</td></tr>
-<tr><th scope="row"><kbd>Delete</kbd></th><td>A slider back to where it began; a cue point emptied</td></tr>
+<tr><th scope="row"><kbd>Delete</kbd></th><td>A slider back to where it began; a mark emptied</td></tr>
 <tr><th scope="row"><kbd>Space or Enter</kbd></th><td>Presses a key, a pad or a step</td></tr>
-<tr><th scope="row"><kbd>Escape</kbd></th><td>Closes a panel; ends <b>Map</b></td></tr>
-<tr><th scope="row"><kbd>Z to M, with S to J above them</kbd></th><td>The lower octave of the synth or the instrument, by the keys' places on an English keyboard</td></tr>
-<tr><th scope="row"><kbd>Q to U, with 2 to 7 above them</kbd></th><td>The upper octave</td></tr>
+<tr><th scope="row"><kbd>Escape</kbd></th><td>Closes what is open over the desk</td></tr>
+<tr><th scope="row"><kbd>Z to M, with S to J above them</kbd></th><td>The lower notes of the keys or the synth, by the places of an English keyboard</td></tr>
+<tr><th scope="row"><kbd>Q to U, with 2 to 7 above them</kbd></th><td>The higher notes</td></tr>
 </table>
 </section>
-<section id="together">
-<h2>Playing with others</h2>
-<p>One device is the host. It makes the sound, and it decides. The others are guests: they join with an invite and play on the host's desk from their own phone or laptop.</p>
-<h3>If you are the host</h3>
-<ol>
-<li>At <b>Free</b>, press <b>Edit desk</b>, then <b>Add a module</b>, and take <b>Event</b>.</li>
-<li>Say what the event is called and who you are, and press <b>Start event</b>.</li>
-<li>Show the QR code, or send the link. Whoever follows it waits until you press <b>Let in</b>.</li>
-<li>Under <b>Change</b> you say what a guest may do: only listen, play a module you hand over, or play everything but the master.</li>
-<li><b>Take everything back</b> makes everybody a listener again, at once. It is also at the top of the page.</li>
-</ol>
-<h3>If you are a guest</h3>
-<ol>
-<li>Open the link you were sent, or press <b>Join an event</b> and scan the code.</li>
-<li>Say your name, press <b>Ask to join</b>, and wait to be let in.</li>
-<li>Play what the host hands you, or wish for a song under <b>Requests</b>. The sound comes from the host's loudspeakers. Your own desk stays on your device as it was.</li>
-</ol>
-<p>No internet? The host presses <b>Without internet</b> and the guest presses <b>Join with QR codes</b>. The two devices then read codes off each other's screen. Both have to be on the same network.</p>
-<p><b>Every phone a speaker (experimental)</b>: the host picks a finished song, every phone that wants to gets a copy, and they play it together. It is an experiment. The host's screen says how far apart the phones may be, and each phone says when it cannot keep to that.</p>
-<p>The Wi-Fi of hotels, cafes and schools often keeps devices from reaching each other. Then no event works there. The app says so.</p>
-<p>Events have been tried on one laptop only, between its own browser windows. Nobody has yet played one with two real devices.</p>
+<section id="also">
+<h2>In the menu</h2>
+<ul>
+<li><b>Lessons</b>: a few small steps each, on a desk just for practice. They show you which key comes next.</li>
+<li><b>Save and share</b> gives your desk, a colour or a controller's keys to somebody else, as a file, a link or a code. What comes in is shown to you first. None of your songs is in it, not even their names.</li>
+<li><b>Edit colour</b>, in <b>Settings</b>, makes a colour of your own. A slider stops where the words would become hard to read.</li>
+<li><b>Visitor mode</b> is for a museum, a class or a shop window: only what you allow is there, and the desk goes back to its start when nobody has touched it for a while. How to leave it is said before it begins.</li>
+<li><b>Highest level</b> lets a teacher or a parent set how loud this device may play, and lock it with a code. It is a help, not a safe: whoever deletes the site's data removes it too.</li>
+<li>A new version never comes in the middle of your music. When one is there, the menu has <b>Update</b>; it waits until the music has stopped.</li>
+</ul>
 </section>
 <section id="late">
 <h2>What you hear late, and why</h2>
 <p>A sound leaves the loudspeaker a little after the app has made it. How much later depends on what it leaves through.</p>
 <ul>
-<li>The device's own loudspeaker, or headphones on a cable, are the quickest. Use them to play pads and keys by hand.</li>
+<li>The device's own speaker, or headphones on a cable, are the quickest. Use them to play by hand.</li>
 <li>Bluetooth is far behind: about 0.4 seconds on the one phone we measured. That is fine for listening. It is too late for hearing the next song first, and for playing by hand.</li>
 <li>When the output is more than 100 ms behind, the lights wait for the sound. The waveforms do not.</li>
-<li><b>Snap</b> on the pads helps your hands: a hit waits for the next beat, or a part of one, and lands exactly on it.</li>
-<li>A guest's hit travels to the host first. The guest's page says how long that takes. Up to a point it feels quick; past it, Snap keeps the hit on the beat.</li>
-<li>The mix a guest hears on their own device comes later than the room. In the same room it is an echo, so listen there only when you are somewhere else.</li>
+<li><b>On the beat</b> helps your hands: a hit waits for the next beat, or a part of one, and lands exactly on it.</li>
+<li>A friend's hit travels to your phone first. Up to a point it feels quick; past it, it waits for the beat.</li>
+<li>The music a friend hears on their own phone comes later than in the room. Beside your speaker it is an echo, so it is for friends elsewhere.</li>
 </ul>
-<p><b>Output delay</b>, in <b>Settings</b>, says what this browser knows about your output, and helps you to find the rest by tapping along with a click.</p>
+<p><b>How late your sound is</b>, under the volume, says what this browser knows about your output, and helps you to find the rest by tapping along with a click.</p>
 </section>
 <section id="devices">
 <h2>What your browser and device can do</h2>
 <p>The app asks the browser what it can do, and offers only that. The last column is what the browser you read this in has answered just now.</p>
 <table class="gd-can">
 <tr><th scope="col">What</th><th scope="col">Where the browser cannot do it</th><th scope="col">This browser</th></tr>
-<tr><th scope="row">Sound</th><td>The desk makes no sound. The Library still opens.</td><td data-can="audioWorklet">–</td></tr>
+<tr><th scope="row">Sound</th><td>There is no sound. Your songs still open.</td><td data-can="audioWorklet">–</td></tr>
 <tr><th scope="row">Keep your songs for the next visit</th><td>The app shows the song and asks for its file again.</td><td data-can="keepCopies">–</td></tr>
 <tr><th scope="row">Work with no network</th><td>The page needs the network each time.</td><td data-can="serviceWorker">–</td></tr>
 <tr><th scope="row">Remember a music folder</th><td>A folder is read for this visit only.</td><td data-can="folderPicker">–</td></tr>
-<tr><th scope="row">A MIDI controller or keyboard</th><td>The module says so. Chrome, Edge and Firefox on a computer have it, and Chrome on Android. Safari does not, nor does any browser on an iPhone or iPad.</td><td data-can="midi">–</td></tr>
-<tr><th scope="row">Headphones on a second output</th><td><b>Split</b> works everywhere.</td><td data-can="chooseOutput">–</td></tr>
+<tr><th scope="row">A MIDI controller or keyboard</th><td>The part says so. Chrome, Edge and Firefox on a computer have it, and Chrome on Android. Safari does not, nor does any browser on an iPhone or iPad.</td><td data-can="midi">–</td></tr>
+<tr><th scope="row">Headphones on a second output</th><td><b>A split cable</b> works everywhere.</td><td data-can="chooseOutput">–</td></tr>
 <tr><th scope="row">Read a QR code with the camera</th><td>Open a picture of the code, or use the link.</td><td data-can="camera">–</td></tr>
 <tr><th scope="row">Bring in the sound of another tab</th><td>The app does not offer the tab input. Everything else works.</td><td data-can="tabSound">–</td></tr>
-<tr><th scope="row">Play with others</th><td>This browser can neither start nor join an event.</td><td data-can="peers">–</td></tr>
+<tr><th scope="row">Play with others</th><td>This browser can neither show a code nor join a friend.</td><td data-can="peers">–</td></tr>
 <tr><th scope="row">Keep the screen on while music plays</th><td>Set your device to leave the screen on.</td><td data-can="wakeLock">–</td></tr>
-<tr><th scope="row">Hold a phone's screen on its side</th><td><b>Rotate</b> turns the desk itself.</td><td data-can="orientationLock">–</td></tr>
 </table>
-<p>A device that says it has 4 GB of memory or less counts as small. It holds 2 decks and songs of up to 6 minutes. Any other holds 4 decks and songs of up to 10 minutes. A song in mono may be twice as long.</p>
+<p>A device that says it has 4 GB of memory or less counts as small. It holds 2 songs at once, of up to 6 minutes each. Any other holds 4 songs of up to 10 minutes. A song in mono may be twice as long.</p>
 <p>Tried so far: the browsers Chromium and Firefox on one Windows laptop, and there without anybody listening. The page alone was looked at in WebKit, on which Safari is built. No phone, no iPhone, no iPad and no real Safari has run this version. No real controller, turntable or DJ sound card has been connected.</p>
 </section>
 <section id="private">
 <h2>What stays with you</h2>
 <p>Your songs are read on your device and are never uploaded. There is no account. The app counts nothing and sends no reports.</p>
-<p>What the app keeps, it keeps in this browser, for this site: your list and its copies, what it found out about each song, your takes, your desk and your settings. If you delete the site's data in your browser, all of it is gone, the takes too.</p>
+<p>What the app keeps, it keeps in this browser, for this site: your songs and what it found out about each, your recordings, your desk and your settings. If you delete the site's data in your browser, all of it is gone, the recordings too.</p>
 <p>The page itself comes from GitHub Pages. As every web server does, it learns your network address when you load the page.</p>
 <p>The microphone and the camera open only when you press for them, and the page shows it while they are open.</p>
 <p>A shared link carries the desk in the part after the # sign. A browser never sends that part to a server.</p>
-<p>An event is the one thing that reaches out. It begins when you press <b>Start event</b> or <b>Ask to join</b>, or when you begin the <b>Visitor mode</b> and let visitors join with their phones. That one begins again by itself when its page is loaded again:</p>
+<p>Playing together is the one thing that reaches out. It begins when you tap <b>Play together</b> or open a friend's code or link, or when you begin the <b>Visitor mode</b> and let visitors join with their phones. That one begins again by itself when its page is loaded again:</p>
 <ul>
-<li>What guests play, the names, the requests and the mix go straight from device to device, encrypted, and through no server.</li>
-<li>A guest and the host are linked directly, so each device can see the other's network address. Whoever opens the invite is linked at once, also while they wait and if they are turned away, and reads the event's name and the host's.</li>
-<li>To find each other, both devices ask a few public relays run by others. A relay sees each device's network address and when it asked, but no names and nothing that is said: that is locked with a key only the invite holds. A guest leaves the relays once it is linked. The host's device stays on them while the event is open, so they can also tell how many guests were let in, and when.</li>
-<li>Each device also asks a public server (STUN, run by Cloudflare) which address the internet sees it at. That server learns the address and the time, and nothing about the event.</li>
-<li>Without internet asks no server at all: you and each guest read QR codes off each other's screen with the camera.</li>
+<li>What friends play, the names, the songs asked for and the music go straight from phone to phone, encrypted, and through no server.</li>
+<li>Your devices are connected directly, so each can see the other's network address. Whoever opens the code or the link is connected at once, also while they wait to be let in, and reads your name.</li>
+<li>To find each other, both devices ask a few public servers run by others (relays). Such a server sees each device's network address and when it asked, but no names and nothing that is said: that is locked with a key only the code or the link holds. A friend leaves these servers once connected. Your device stays on them while you play together, so they can also tell how many came, and when.</li>
+<li>Each device also asks a public server (STUN, run by Cloudflare) which address the internet sees it at. That server learns the address and the time, and nothing else.</li>
 </ul>
 </section>
 <section id="wrong">
 <h2>When something does not work</h2>
 <dl>
 <dt>There is no sound</dt>
-<dd>If <b>Start sound</b> is on the page, press it. Then follow the light: the first module that stays dark is where the sound stops. Is the deck playing? Is the channel's <b>Level</b> up? Does the crossfader lean to the other side? Is the module switched on? Last, look at the volume of the device itself.</dd>
+<dd>If <b>Sound on</b> is at the top, tap it. Does a song play, and does the slider lean towards it? Look at the volume in the menu, and at the volume of the device itself.</dd>
 <dt>The sound stopped by itself</dt>
-<dd>A call or another app can take the sound away. Press <b>Start sound</b> again; your songs stand where they were.</dd>
+<dd>A call or another app can take the sound away. Tap <b>Sound on</b>; your songs stand where they were.</dd>
 <dt>A song does not load</dt>
-<dd>The Library says why: what is inside the file, or that it is too large or too long. Where the browser cannot read the format, save the song as MP3 or WAV and try again.</dd>
+<dd>The list says why: what is inside the file, or that it is too large or too long. Where the browser cannot read the format, save the song as MP3 or WAV and try again.</dd>
 <dt>The app asks for a song's file again</dt>
-<dd>The browser has no copy of it, or has deleted it to make room. Press <b>Pick file</b>. To avoid it, keep “<b>Keep a copy of the files I add on this device</b>” on.</dd>
+<dd>The browser has no copy of it, or has deleted it to make room. Tap the song and pick the file once more. To avoid it, keep “<b>Keep a copy of the files I add on this device</b>” on.</dd>
 <dt>It crackles or has gaps</dt>
-<dd>The device has too much to do. Close other programs and browser tabs. Switch <b>Keep key</b> off on a deck, take a module off the desk, or go down a level.</dd>
-<dt><b>Sync</b> does nothing</dt>
-<dd>The deck says why. Both songs need a steady beat that the app has found, and the other tempo has to be within reach. If a tempo is read wrongly, choose another one under “<b>Tempo reading (BPM)</b>”.</dd>
+<dd>The device has too much to do. Close other programs and tabs, switch <b>Keep the key</b> off, or take a part off the desk.</dd>
+<dt><b>Same beat</b> does nothing</dt>
+<dd>The song says why. Both need a steady beat that the app has found, and the other speed has to be within reach. If the beats a minute are wrong, choose others under <b>Speed</b>.</dd>
 <dt>The headphones are silent</dt>
-<dd>Under “<b>Headphones out</b>” choose a way other than <b>Master only</b>. Press <b>Cue (phones)</b> on the channel you want to hear, and turn up <b>Phones</b>.</dd>
-<dt>A guest cannot join</dt>
-<dd>The page says how far it has come. Another network may help. With no internet, use the QR codes. An invite is replaced when the host removes somebody: ask for the newest.</dd>
+<dd>In the menu, under <b>Volume and headphones</b>, choose how your headphones are connected. Then tap <b>Listen first</b> on the song you want to hear.</dd>
+<dt>A friend cannot join</dt>
+<dd>Their screen says what is in the way. Another network may help, such as the hotspot of your phone. The code is a new one each time you open it, and an old one asks you first.</dd>
 <dt>Something else</dt>
-<dd>Load the page again. Your songs, your takes and your own desk are kept. If it stays wrong, tell us what you did and which browser you use.</dd>
+<dd>Load the page again. Your songs, your recordings and your desk are kept. If it stays wrong, tell us what you did and which browser you use.</dd>
 </dl>
 <p><a href="https://github.com/chethandvg/patchdeck/issues" target="_blank" rel="noopener">Tell us on GitHub</a></p>
 </section>

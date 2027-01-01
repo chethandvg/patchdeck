@@ -11,8 +11,10 @@ permissions:
   pages: write
   id-token: write
 
+# It builds the app and puts nothing online: the live site (the branch gh-pages) is published by hand, from a build that
+# has the recorded instruments, which are neither in git nor on npm.
 jobs:
   site:
     uses: chethandvg/.github/.github/workflows/pages-deploy.yml@v1
     with:
-      deploy: ${{ github.event_name != 'pull_request' }}
+      deploy: false

@@ -1,24 +1,23 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The effects unit of level 5 (DESIGN.md section 8): it shows its kind (kinds.js) and sets its
-// controls; the sound is the engine's (sound.js, mixing-core's FxUnit).
-//   <dj-fx module="fx:1">  Effect (Echo, Reverb, Flanger), what it does drawn over the beats or the
-//                          colour ramp, Time in beats of the desk's tempo (1/4, 1/2, 3/4, 1, 2) with
-//                          what that is in time, Amount (a short slider, a knob where the person chose
-//                          knobs), and On.
+// The effects unit: it shows its kind (kinds.js) and sets its controls; the sound is the engine's (sound.js, mixing-core's FxUnit).
+//   <dj-fx module="fx:1">  three large keys, Echo, Reverb and Flanger: each works while it is held, and a short tap keeps it on
+//                          until the next; under them how much. More: its time in beats of the desk's tempo (1/4, 1/2, 3/4, 1,
+//                          2) with what that is in time.
 // <pd-fxview> draws what the effect does, as the brief asks: an echo as its repeats on the beat, each
 // fading by the feedback; a reverb as its tail falling over its time; a flanger as a comb of notches
 // that moves through the ramp with the sweep. Its slots are lit by what reaches the module, with the
 // calm light of a wide light (they span more than 80 px), times the repeat's or the tail's level; the
 // flanger's comb is a line in ink over the ramp, so the moving notches never flash.
 
-import { DjModule, BAND_NAMES, bandOf, clamp, clock, decibels, hzAt, shade, slot, surface, tone } from "@chethandvg/design-system";
+import { DjModule, BAND_NAMES, announce, bandOf, clamp, clock, decibels, hzAt, shade, slot, surface, tone } from "@chethandvg/design-system";
 import { FX } from "@chethandvg/web-audio-kit/table.js";
 import { FX_TIMES } from "../kinds.js";
-import { att, choices, joined, t } from "../text.js";
+import { moreKey, moreOf } from "../sheet.js";
+import { att, choices, joined, says, t } from "../text.js";
 import { fraction, sayBeats, sayBpm, sayShort } from "../units.js";
-import "./fx.css";
+import { holdKey } from "./hold.js";
 
 // The engine's own numbers (web-audio-kit's FX, from mixing-core): the feedback at full amount, the
 // flanger's delay range in seconds, and the reverb's tail and the flanger's sweep in beats per beat of Time.
@@ -28,6 +27,10 @@ const REPEATS = 8;
 /** The view's floor: a repeat or a part of the tail 48 dB down has no height. */
 const FLOOR_DB = -48;
 const SLOTS = 40;
+/** The effects, each a key. */
+const EFFECTS = /** @type {const} */ (["echo", "reverb", "flanger"]);
+/** A press shorter than this is a tap, which keeps the effect on (ms). */
+const TAP_MS = 260;
 const SILENT = Object.freeze({ low: 0, mid: 0, high: 0 });
 
 /**
@@ -151,16 +154,26 @@ class PdFxView extends HTMLElement {
 }
 if (!customElements.get("pd-fxview")) customElements.define("pd-fxview", PdFxView);
 
+/** Each effect's name. */
+const FX_WORDS = /** @type {const} */ ({ echo: "fx.echo", reverb: "fx.reverb", flanger: "fx.flanger" });
+
 class DjFx extends DjModule {
   static label = t("fx.name");
-  static caption = t("fx.caption");
-  static ports = "in:left out:bottom";
+  static ports = "";
 
   build() {
-    return `<div class="fx"><dj-choice name="effect" ${att("label", "fx.effect")} ${choices([["echo", "fx.echo"], ["reverb", "fx.reverb"], ["flanger", "fx.flanger"]])}></dj-choice>
-      <pd-fxview name="view"></pd-fxview><p class="fx-say" name="say"></p>
-      <dj-choice name="time" ${att("label", "fx.time")}></dj-choice>
-      <div class="fx-run"><dj-knob name="amount" ${att("label", "fx.amount")} scale="plain" bands="all" default="0.5"></dj-knob><dj-button name="engaged" ${att("label", "fx.on")} ${att("aria", "fx.on.how")} size="l" toggle lamp></dj-button></div>${this.caption}</div>`;
+    const more = `<dj-choice name="effect" ${att("label", "fx.effect")} ${choices([["echo", "fx.echo"], ["reverb", "fx.reverb"], ["flanger", "fx.flanger"]])}></dj-choice>
+      <dj-choice name="time" ${att("label", "fx.time")}></dj-choice><p class="pd-say" name="say"></p><dj-button name="engaged" ${att("label", "fx.on")} ${att("aria", "fx.on.how")} toggle lamp></dj-button>`;
+    const key = (/** @type {typeof EFFECTS[number]} */ name) => `<dj-button class="fx-key" name="${name}" ${att("label", FX_WORDS[name])} lamp></dj-button>`;
+    return `<div class="pf fx"><div class="fx-keys">${EFFECTS.map(key).join("")}</div><pd-fxview name="view"></pd-fxview>
+      <div class="pf-foot"><dj-knob name="amount" ${att("label", "fx.amount")} scale="plain" bands="all" default="0.5"></dj-knob>${moreKey(this.label)}</div></div>${moreOf(this.label, more)}`;
+  }
+
+  /** Puts an effect on, or takes the unit off. @param {string} effect "" for off */
+  #use(effect) {
+    const { state, rig } = this;
+    if (effect) rig.set(state.id, "effect", effect);
+    rig.set(state.id, "engaged", !!effect);
   }
 
   wire(p) {
@@ -169,18 +182,53 @@ class DjFx extends DjModule {
     this.bind(p.time, "time");
     this.bind(p.amount, "amount");
     this.bind(p.engaged, "engaged");
-    return [p.effect, [p.view, p.say], p.time, p.amount.closest(".fx-run")];
+    // a key works while it is held; a tap keeps it on, and the next tap on it takes it off
+    for (const name of EFFECTS) {
+      let begun = 0;
+      let was = false;
+      const on = () => !!this.state?.controls.engaged && this.state.controls.effect === name;
+      holdKey(
+        p[name],
+        () => {
+          [begun, was] = [performance.now(), on()];
+          this.#use(name);
+        },
+        () => {
+          if (!begun || !this.state) return;
+          const tap = performance.now() - begun < TAP_MS;
+          begun = 0;
+          if (tap ? was : true) this.#use("");
+          this.#clicked = true;
+        },
+      );
+      p[name].addEventListener("click", () => {
+        // a click alone (a screen reader, the voice) holds nothing: it turns the effect on or off
+        const held = this.#clicked;
+        this.#clicked = false;
+        if (!held) this.#use(on() ? "" : name);
+        announce(says(t(FX_WORDS[name]), t(on() ? "kit.on" : "kit.off")));
+      });
+    }
+    return [p.view, p.amount, [p.time, p.say]];
   }
+  #clicked = false; // the click that ends a press is no click of its own
 
   draw() {
     const { state, parts: p } = this;
     const c = state.controls;
     // the slider's slot is a light longer than 80 px: the calm light, as the strip's sliders
-    p.amount.glow(state.wide, this.gate(3));
-    p.engaged.lamp(c.engaged && state.on ? this.gate(3) : 0);
+    p.amount.glow(state.wide, this.gate(1));
+    p.engaged.lamp(c.engaged && state.on ? 1 : 0);
+    for (const name of EFFECTS) {
+      const on = c.engaged && state.on && c.effect === name;
+      if (p[name].on === on) continue;
+      p[name].on = on;
+      p[name].lamp(on ? 1 : 0);
+      p[name].button.setAttribute("aria-pressed", String(on));
+    }
     // With less motion the comb stands still between eight places of its sweep.
     const sweep = clock.reduced ? Math.round((state.sweep ?? 0) * 8) / 8 : (state.sweep ?? 0);
-    p.view.show(c, heard(this), this.gate(1), sweep);
+    p.view.show(c, heard(this), this.gate(0), sweep);
     const text = sayTime(c.effect, Number(c.time), this.rig?.bpm ?? 120);
     if (p.say.textContent !== text) {
       p.say.textContent = text;

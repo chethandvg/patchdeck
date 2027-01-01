@@ -3,6 +3,7 @@
 /* The guide's page (guide.html): one column to read, the pictures beside their words where there is room. Every colour, size
    and time is a token of the kit, so it wears the body colour the desk wears. */
 @layer sheets {
+  html:has(> body > .gd), body:has(> .gd) { block-size: auto; overflow: visible; } /* this page is for reading: it scrolls */
   .gd { --dj-pad: 16px; box-sizing: border-box; max-inline-size: 60rem; margin-inline: auto; padding: 24px max(16px, 3vw) 64px; font-family: var(--dj-font-label); font-size: 1rem; line-height: 1.6; color: var(--dj-ink); overflow-wrap: break-word; }
   .gd p, .gd li, .gd dd { max-inline-size: 66ch; }
   .gd p { margin: 0 0 12px; }
@@ -34,16 +35,16 @@
     .gd-can tr > :last-child { inline-size: 20%; white-space: normal; }
   }
 
-  /* a picture: the module itself, in its own size; on a wide page to the right of its words, a wide module under them */
+  /* a picture: a part as it stands on a phone, beside its words where there is room */
   .gd-pic { margin: 0 0 16px; }
   .gd-pic figcaption { font-family: var(--dj-font-num); font-size: var(--dj-t-1); color: var(--dj-ink-2); }
-  .gd-desk { padding: 4px 4px calc(var(--dj-thick) + 10px); }
-  .gd-desk dj-stage { display: grid; min-inline-size: 0; }
   .gd-pic:has(> .gd-desk:empty) { display: none; }
+  .gd-phone.pd { position: relative; display: grid; inline-size: min(100%, 330px); block-size: 400px; margin: 0; padding-block: 8px; overflow: hidden; border-radius: 28px; background: var(--dj-ground); box-shadow: inset 0 0 0 var(--dj-stroke) var(--dj-line); }
+  .gd-phone .pd-stage { grid-area: auto; }
   @media (min-width: 760px) {
-    #modules section:has(.gd-pic:not([data-wide])) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); grid-auto-rows: max-content; column-gap: 32px; }
-    #modules section > * { grid-column: 1; }
-    #modules section > .gd-pic:not([data-wide]) { grid-column: 2; grid-row: 1 / span 9; margin-block-start: 28px; }
+    .gd section:has(> .gd-pic > .gd-desk:not(:empty)) { display: grid; grid-template-columns: minmax(0, 1fr) 330px; grid-auto-rows: max-content; column-gap: 32px; }
+    .gd section:has(> .gd-pic > .gd-desk:not(:empty)) > * { grid-column: 1; }
+    .gd section > .gd-pic:has(> .gd-desk:not(:empty)) { grid-column: 2; grid-row: 2 / span 12; }
   }
   :root[data-in-app] .gd-alone { display: none; }
 }

@@ -19,7 +19,7 @@ import { test } from 'node:test';
 import jsQR from 'jsqr';
 import { TABLE } from '../../src/device.js';
 import { SOUNDS, infoOf, madeInfo } from '../../src/instruments.js';
-import { CHOICES, DEVICE_CONTROLS, KINDS, MASKS, addModule, freeOf } from '../../src/free.js';
+import { CHOICES, DEVICE_CONTROLS, KINDS, MASKS, addModule } from '../../src/free.js';
 import { FarBeat, FarClock, MOST_DRIFT, snapBeat } from '../../src/link/clock.js';
 import { DeskBeat, Hands, MISSED_STEP, MOST_BEHIND, landing } from '../../src/link/desk.js';
 import { Guest } from '../../src/link/guest.js';
@@ -37,7 +37,7 @@ import { PlayKeys } from '../../src/play-keys.js';
 import { pixelsOf, qrOf } from '../../src/qr.js';
 import { Rig, kindOf, removeModule } from '../../src/rig.js';
 import { check, toText } from '../../src/schema.js';
-import { setupOf } from '../../src/setups.js';
+import { setupOf } from '../desks.mjs';
 import { isInvite } from '../../src/share.js';
 import { relay } from '../relay.mjs';
 import { desk, sleep, until } from './node-engine.mjs';
@@ -62,10 +62,10 @@ const SAMPLES = {
   guest: {
     set: { module: 'pads', control: 'press', value: 3, beat: 12.25, n: 7 }, hello: { name: 'Ravi' }, probe: { n: 1, at: 1234.5, trip: 8 }, request: { title: 'Something slow' },
     vote: { id: 4, way: -1 }, listen: { on: true }, fetch: { id: 2, from: 0 }, halt: { id: 2 }, bye: {},
-    speak: { on: true }, load: { id: 5, from: 12 }, sync: { id: 5, have: 0.5, sounding: false, late: 44.1, error: 3.2, why: 'clock' },
+    take: { part: 'pads' }, speak: { on: true }, load: { id: 5, from: 12 }, sync: { id: 5, have: 0.5, sounding: false, late: 44.1, error: 3.2, why: 'clock' },
   },
   host: {
-    set: { module: 'eq:A', control: 'low', value: 0.25 }, bye: { why: 'ended' }, welcome: { event: 'Party', host: 'Asha' },
+    parts: { list: [{ part: 'pads', free: true, by: '' }, { part: 'drums', free: false, by: 'Ravi and Meera' }] }, set: { module: 'eq:A', control: 'low', value: 0.25 }, bye: { why: 'ended' }, welcome: { event: 'Party', host: 'Asha' },
     you: { state: 'in', role: 'play', modules: [{ id: 'pads' }, { id: 'drums', until: 99 }], muted: false, record: false, sound: 'off' }, place: { key: 'A'.repeat(22), seconds: 120 },
     desk: { setup: { format: 'patchdeck.setup' } }, beat: { at: 10, beat: 4, bpm: 124, late: 40 }, echo: { n: 1, at: 1, got: 2, sent: 3 }, now: { decks: [{ module: 'deck:A', title: 'x', playing: true, track: { seconds: 60, bpm: 120, t0: 0, from: 0, beats: 120, grid: true, chosen: false, wave: 'AAz', key: { name: 'Am', tonic: 9, minor: true, sure: 0.8 } }, place: { at: 5, beat: 4, rate: 1, runs: true, cue: 0, cues: [-1, 2.5], loop: { from: 1, to: 2, on: true, beats: 2 } } }], loops: [{ module: 'looper', bars: 2, bpm: 124, turn: 3.5, layers: 'hr' }], lead: { deck: 'A', key: { root: 6, scale: 'minor', tune: 1.01, sure: 0.9 } }, instruments: [{ module: 'instrument', sound: 'fluid-piano', keys: [21, 108], ring: false, release: 0.3, lasts: 4 }] },
     light: { bands: { pads: [0, 0.5, 1] } }, requests: { list: [{ id: 1, title: 'x', by: 'y', votes: 2, mine: 1, played: false }], off: true }, refused: { type: 'set', why: 'muted', module: 'pads', control: 'press' },
@@ -159,6 +159,8 @@ test('roles: every type a guest sends, in every state and role', () => {
     bye: ['gone', '', 'gone', 'gone', '', '', '', '', ''],
     set: ['gone', 'waiting', 'gone', 'gone', 'role', '', '', 'muted', ''],
     request: ['gone', 'waiting', 'gone', 'gone', '', '', '', 'muted', ''],
+    // what it picks is its own word; what it gets is the host's (below)
+    take: ['gone', 'waiting', 'gone', 'gone', '', '', '', '', ''],
     vote: ['gone', 'waiting', 'gone', 'gone', '', '', '', 'muted', ''],
     listen: ['gone', 'waiting', 'gone', 'gone', '', '', '', '', ''],
     fetch: ['gone', 'waiting', 'gone', 'gone', '', '', '', '', 'record'],
@@ -180,7 +182,7 @@ test('roles: every type a guest sends, in every state and role', () => {
 
 test('roles: a set on every control and act of every kind of the desk', () => {
   // a desk with a module of every kind of the kind table, walked as it stands, so a kind added later is judged too
-  let every = /** @type {any} */ (removeModule(/** @type {any} */ (removeModule(freeOf(setupOf(7)), 'deck:D')), 'deck:C')); // letters for the outside input and the tab input
+  let every = /** @type {any} */ (removeModule(/** @type {any} */ (removeModule(setupOf(7), 'deck:D')), 'deck:C')); // letters for the outside input and the tab input
   for (const type of Object.keys(KINDS)) if (!every.modules.some((m) => m.type === type)) every = addModule(every, type) ?? every;
   const rig = new Rig(every);
   const at = 1000;
@@ -225,9 +227,6 @@ test('roles: a set on every control and act of every kind of the desk', () => {
   rig.set('pads', 'mode', 'cues');
   assert.equal(no({ module: 'pads', control: 'press', value: 5 }, timed(null)), 'deck', 'deck B is not theirs');
   assert.equal(no({ module: 'pads', control: 'press', value: 5 }, rights({ role: 'play', modules: new Map([['pads', null], ['deck:B', null]]) })), '');
-  // a deck of level 1 has no loop keys, no tempo
-  const small = new Rig(setupOf(1));
-  for (const control of ['loop', 'mark', 'tempo', 'sync']) assert.equal(refusal({ t: 'set', module: 'deck:A', control, value: 1 }, rights(), small, at), 'control', control);
 });
 
 test('the clock: with jitter, loss, unequal ways and drift, the stated error is never passed; it is within a few ms after the first bursts', (t) => {
@@ -342,7 +341,9 @@ test('the invite: a link and back; its tags; what is sealed opens only for the t
   const secret = newSecret();
   const link = linkOf(`${BASE}#old`, { secret, host: publicOf(host) });
   assert.match(link, /^https:\/\/chethandvg\.github\.io\/patchdeck\/#event\.b\.[A-Za-z0-9_-]{66}$/);
-  assert.deepEqual(inviteOf(link), { secret, host: publicOf(host) });
+  assert.deepEqual(inviteOf(link), { secret, host: publicOf(host), near: false });
+  const code = linkOf(BASE, { secret, host: publicOf(host), near: true });
+  assert.deepEqual([inviteOf(code), isInvite(code), code === link], [{ secret, host: publicOf(host), near: true }, true, false], 'the code on the screen says that it is one');
   assert.equal(isInvite(link), true);
   assert.equal(isInvite(`${BASE}#setup.z.abc`), false);
   for (const bad of ['', BASE, link.slice(0, -1), `${link}A`, `${BASE}#event.b.AAAA`, link.replace('#event.b.A', '#event.b.B')]) assert.equal(inviteOf(bad), null, bad);
@@ -480,7 +481,7 @@ test('joining through relays: a guest waits until it is let in; no relay sees a 
     assert.equal(g.setup, null, 'a guest that waits is told nothing of the desk');
     assert.equal(g.relays, null, 'the relays are let go once it is linked');
     assert.equal(p.host.finding.open, 2, 'the host stays on them, to hear who joins or comes back');
-    assert.match(LEARNS.relays, /A guest leaves the relays once it is linked\. The host's device stays on them while the event is open/, 'and the words say so');
+    assert.match(LEARNS.relays, /A friend leaves these servers once connected\. Your device stays on them while you play together/, 'and the words say so');
     p.host.letIn(g.id, { role: 'play', modules: ['pads'] });
     await until(() => g.state === 'in' && g.setup, 2000, 'in');
     assert.deepEqual(g.you.modules, [{ id: 'pads' }]);
@@ -1100,7 +1101,7 @@ test("a guest's own deck: Sync, Keep key, Match and Play turn there as they do a
       // as the deck's element presses them
       const did = [here.sync(!here.controls.sync), here.keepKey(!here.controls.keep), here.matching(!here.controls.match)];
       assert.deepEqual(switches(here), [on, on, on], 'at once');
-      assert.deepEqual([await did[0], did[1], did[2]], [on ? 'Sync on' : 'Sync off', true, true]);
+      assert.deepEqual([await did[0], did[1], did[2]], [on ? 'Same beat on' : 'Same beat off', true, true]);
       await until(() => `${switches(there)}` === `${[on, on, on]}`, 1000, `the host's deck: ${on}`);
       await sleep(60);
       assert.deepEqual(switches(here), [on, on, on], 'and it stays');
@@ -1135,7 +1136,7 @@ test("a guest's own deck: Sync, Keep key, Match and Play turn there as they do a
 
 test("a guest's own instrument: each of the 26 sounds has the host's surface, also in the key of the deck that leads there; a key by any hand sounds at the host, as hard, until it is let go", async () => {
   const manifest = JSON.parse(readFileSync(new URL('../../node_modules/@chethandvg/web-audio-kit/instruments/instruments.json', import.meta.url), 'utf8'));
-  const p = await party({ rig: new Rig(addModule(freeOf(setupOf(6)), 'instrument')) });
+  const p = await party({ rig: new Rig(addModule(setupOf(6), 'instrument')) });
   let frames;
   try {
     const { rig } = p;

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
 // The recorder's file (take.js) and the visuals' picture (picture.js), in Node. A take of the real engine's
-// master (a level 3 desk on the WebAssembly engine, 65 s with seeks, pauses, crossfader and level moves),
+// master (a desk 3 desk on the WebAssembly engine, 65 s with seeks, pauses, crossfader and level moves),
 // pushed in random pieces as the tap sends them: the float file equals the master bit for bit, the 16-bit file
 // equals signal-core's writer (through the engine's eng_wav16) piece by piece, and reads back within its
 // rounding; a gap and a double are counted; storage that runs out at 50 random places leaves a valid file of
@@ -119,7 +119,7 @@ function pushAll(w, x, first, random, { skipAt = -1, repeatAt = -1 } = {}) {
   return true;
 }
 
-/** The master of a 65 s run of the real engine: a level 3 desk, two tones, seeks, pauses, crossfader, EQ and level moves. */
+/** The master of a 65 s run of the real engine: a desk 3 desk, two tones, seeks, pauses, crossfader, EQ and level moves. */
 async function masterRun() {
   const { engine, rig, sound, close } = await desk(3);
   try {

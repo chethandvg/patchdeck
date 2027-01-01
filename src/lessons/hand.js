@@ -9,7 +9,7 @@
 import { hold, targetAt, wordsOf } from "../control.js";
 import { controlWords, moduleWords, typeOf } from "../names.js";
 import { says, t } from "./text.js";
-import { trackNames } from "./music.js";
+import { starterId } from "../starters.js";
 
 /**
  * @typedef {import("./table.js").At} At
@@ -23,43 +23,97 @@ const GLIDE_MS = 1600;
 const WAIT_MS = 500;
 /** How long a key is seen down, in ms. */
 const PRESS_MS = 180;
+/** The most keys that lead to a control, one after the other. */
+const MOST_DOORS = 6;
+/** How long what stands in a sheet may take to be there, in ms: it is fetched as the sheet opens for the first time. */
+const COMES_MS = 15000;
 /** How long a track that a passed step loads may take to stand on its deck, in ms. */
 const LOAD_MS = 5000;
 
+/** The sheets whose inside is made as they open, by what stands in them. */
+const SHEETS = Object.freeze({ "pd-together": "sheet-together", "pd-speakers": "sheet-together" });
+/** What a key of the page's own may be marked with. */
+const MARKS = Object.freeze(["name", "data-act", "data-add", "data-place", "data-pick", "data-by"]);
+
 /** What a page element outside the modules is worked as. @param {any} el */
 const kindOf = (el) => ({ "dj-button": "key", select: "list", input: el.type === "checkbox" ? "click" : "text" })[/** @type {string} */ (el.localName)] ?? "click";
-/** What a page element outside the modules is called: as the page itself calls it (a key that waits for a second press has two faces, one over the other: the first). @param {any} el */
-const named = (el) => el.getAttribute("aria-label") ?? el.text ?? (el.closest("label")?.querySelector("span") ?? el.querySelector(".eh-face > :first-child") ?? el).textContent.trim();
+/** What a page element outside the modules is called: as the page itself calls it. @param {any} el */
+const named = (el) => el.getAttribute("aria-label") ?? el.text ?? (el.closest("label")?.querySelector("span") ?? el).textContent.trim();
 
 /** The control a step names, as it stands on the practice desk now; null while it is not there. @param {any} page @param {At} at @returns {Found | null} */
 export function find(page, at) {
   const doc = /** @type {Document} */ (page.document);
-  const stage = /** @type {HTMLElement} */ (doc.querySelector("pd-guest dj-stage") ?? doc.getElementById("desk")); // on a guest's page, what it plays
+  const stage = /** @type {HTMLElement} */ (doc.getElementById("desk"));
   const on = (/** @type {Element | null | undefined} */ el) => (el ? { el, box: /** @type {any} */ (el), kind: kindOf(el), words: named(el) } : null);
-  if ("row" in at) {
-    const name = `${trackNames()[at.row]}.wav`;
-    const row = [...doc.querySelectorAll("#tracks li[data-id]")].find((li) => li.querySelector(".pd-tr-name")?.textContent === name);
-    return on(row?.querySelector(`[data-act="load"][data-deck="${at.deck}"]`));
-  }
-  if ("add" in at) return on(doc.querySelector(`#editbar [data-type="${at.add}"]`));
+  if ("row" in at) return on(doc.querySelector(`#tracks li[data-id="${starterId(at.row)}"] [data-act="load"]`));
   if ("on" in at) {
     const place = doc.getElementById(at.on) ?? doc.querySelector(at.on);
-    const el = !at.part ? place : at.part === "summary" ? place?.querySelector("summary") : place?.querySelector(["name", "data-act", "data-by"].map((name) => `[${name}="${at.part}"]`).join());
-    return el?.closest("[hidden]") ? null : on(el);
+    return on(!at.part ? place : place?.querySelector(MARKS.map((name) => `[${name}="${at.part}"]`).join()));
   }
-  if (at.part === "remove") return on(stage.querySelector(`[module="${at.module}"] .dj-remove`));
+  if (at.part === "leaves") return on(stage.querySelector(`[module="${at.module}"] [data-leaves]`));
   const target = targetAt(stage, at);
   if (target) {
     const { el, kind } = target;
     // a slider whose module lays out its parts itself has no box of its own (a deck's Tempo): its run is outlined
     const box = kind === "cell" ? el.list[/** @type {number} */ (at.cell)].button : kind === "range" && !el.getClientRects().length ? el.body : el;
-    return { el: kind === "jog" ? target.module.state.deck : el, box, kind, words: wordsOf(target) };
+    const own = named(box);
+    return { el: kind === "jog" ? target.module.state.deck : el, box, kind, words: own.includes(moduleWords(at.module)) ? own : wordsOf(target) }; // a key that says its module itself: Play Song A
   }
   const el = /** @type {any} */ (stage.querySelector(`[module="${at.module}"]`))?.parts?.[at.part]; // a native list or key in a module
   return el ? { ...on(el), words: says(moduleWords(at.module), el.localName === "select" ? controlWords(typeOf(at.module), at.part) : named(el)) } : null;
 }
 
-/** Marks one control with the outline, and no other; one in a closed fold opens it. @param {any} page @param {Found | null} found */
+/** A key that opens what is behind it, as something to press. @param {any} el @returns {Found | null} */
+const doorOf = (el) => (el ? { el, box: el, kind: el.localName === "dj-button" ? "key" : "click", words: named(el) } : null);
+
+/**
+ * The key a person presses next on the way to a control that is not in sight: the part's in the row, the one that opens its sheet,
+ * the page of the sheet, or Close of a sheet that lies over it. null: the control is in sight, or nothing leads to it.
+ * @param {any} page @param {import("./table.js").At} at @param {Found | null} found @returns {Found | null}
+ */
+export function doorTo(page, at, found) {
+  const doc = /** @type {Document} */ (page.document);
+  const one = (/** @type {string} */ css, /** @type {ParentNode} */ from = doc) => from.querySelector(css);
+  const open = /** @type {HTMLDialogElement[]} */ ([...doc.querySelectorAll("dialog.pd-sheet[open]")]);
+  /** What opens a sheet. @param {Element} sheet @returns {Element | null} */
+  const opener = (sheet) => {
+    if (sheet.id === "sheet-songs") {
+      const deck = one(`[module="${"deck" in at ? at.deck : "deck:A"}"]`);
+      return deck?.hasAttribute("data-nosong") ? one('[name="pick"]', deck) : one('[name="another"]', /** @type {Element} */ (deck));
+    }
+    if (sheet.id === "sheet-together") return one("#together");
+    if (sheet.id) return one(`[data-opens="${sheet.id}"]`);
+    return one(`[data-opens="${sheet.getAttribute("name")}"]`, sheet.closest("[module]") ?? doc);
+  };
+  /** @param {Element | null | undefined} el @returns {Element | null} */
+  const door = (el) => {
+    if (!el) return null;
+    const sheet = /** @type {HTMLDialogElement | null} */ (el.closest("dialog.pd-sheet"));
+    const wrong = sheet?.id === "sheet-songs" && "deck" in at && page.patchdeck.list.deck !== at.deck;
+    if (sheet?.open && !wrong) {
+      const leaf = el.closest(".pd-page[hidden], .pt-home[hidden]");
+      if (!leaf) return el.closest('[name="tidyBox"][hidden]') ? one('[name="tidy"]', sheet) : null;
+      const tabs = /** @type {any} */ (one(".pd-tabs", sheet));
+      if (!tabs) return one('[data-act="turn"]', sheet);
+      return tabs.group.children[tabs.options.findIndex((/** @type {any} */ [name]) => name === /** @type {HTMLElement} */ (leaf).dataset.page)];
+    }
+    if (sheet) {
+      const key = opener(sheet);
+      return door(key) ?? key;
+    }
+    const part = /** @type {HTMLElement | null} */ (el.closest("#desk > [data-part]"));
+    const own = part?.hidden && `[data-go="${CSS.escape(String(part.dataset.part))}"]`;
+    const desk = open.find((x) => x.id === "sheet-desk");
+    if (own && desk) return one(own, desk);
+    if (open.length) return one("[data-shuts]", open.at(-1));
+    return own ? (one(`#dock [data-part="${CSS.escape(String(part.dataset.part))}"]`) ?? one("#add")) : null;
+  };
+  // what a sheet makes only as it opens is not there before: the way leads to the sheet
+  const inside = "on" in at ? doc.getElementById(SHEETS[/** @type {keyof typeof SHEETS} */ (at.on)] ?? at.on) : null;
+  return doorOf(door(found?.box ?? (inside?.matches("dialog:not([open])") ? inside : null)));
+}
+
+/** Marks one control with the outline, and no other; one in a closed fold (the delay tool, a list of words) opens it. @param {any} page @param {Found | null} found */
 export function outline(page, found) {
   for (const el of page.document.querySelectorAll("[data-pd-here]")) if (el !== found?.box) el.removeAttribute("data-pd-here");
   if (!found || found.box.hasAttribute("data-pd-here")) return;
@@ -120,6 +174,16 @@ async function make({ el, kind }, move, walk, { calm, quick = false, signal }) {
   }
 }
 
+/** The next key on the way to a control (doorTo), once there is one or the control is there. @param {any} page @param {At} at @param {AbortSignal} signal */
+async function wayTo(page, at, signal) {
+  for (let left = COMES_MS; ; left -= 50) {
+    const found = find(page, at);
+    const door = doorTo(page, at, found);
+    if (door || found || left <= 0) return door;
+    await pause(50, signal);
+  }
+}
+
 /**
  * Show me: the step's moves one after the other, each control outlined for a moment before it moves. Rejects when it is
  * called back (`signal`); what it holds is let go.
@@ -129,6 +193,14 @@ export async function show(page, walk, { calm, signal }) {
   const { step } = walk;
   for (const move of [step?.show ?? []].flat()) {
     const at = move.at ?? /** @type {import("./table.js").Step} */ (step).at;
+    for (let n = 0; n < MOST_DOORS; n += 1) {
+      const door = await wayTo(page, at, signal);
+      if (!door) break;
+      outline(page, door);
+      await pause(WAIT_MS, signal);
+      await make(door, { press: true }, walk, { calm, signal });
+      await pause(PRESS_MS, signal);
+    }
     const found = find(page, at);
     if (!found) return;
     outline(page, found);

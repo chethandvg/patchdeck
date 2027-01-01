@@ -5,9 +5,8 @@
 // guide.html, so that a search engine, a reader without scripts and the first drawing have every word; the page (page.js)
 // makes it again only for another language. No page in it: it runs in Node.
 
-import { LEVELS } from "../setups.js";
 import { esc } from "../text.js";
-import { GUIDE, MODULES, VALUES } from "./table.js";
+import { GUIDE, PARTS as ALL, VALUES } from "./table.js";
 import { html } from "./text.js";
 
 /** @typedef {import("./text.js").GuideKey} Key */
@@ -22,8 +21,8 @@ const named = (text) => text.replace(/\[([\w.]+)\]/g, (_whole, key) => {
 /** @param {string} tag @param {readonly Key[]} keys */
 const each = (tag, keys) => keys.map((k) => `<${tag}>${say(k)}</${tag}>`).join("\n");
 
-/** A picture's place: drawn by pictures.js, empty (and then not there at all) without it. `wide`: under its words, not beside them. @param {string} name @param {Key} key @param {boolean} [wide] */
-const picture = (name, key, wide) => `<figure class="gd-pic"${wide ? " data-wide" : ""}><div class="gd-desk" data-picture="${name}" role="img" aria-label="${html(key, VALUES)}"></div></figure>`;
+/** A picture's place: drawn by pictures.js, empty (and then not there at all) without it. @param {string} name @param {Key} key */
+const picture = (name, key) => `<figure class="gd-pic"><div class="gd-desk" data-picture="${name}" role="img" aria-label="${html(key, VALUES)}"></div></figure>`;
 
 /** How each kind of part is written (table.js says what each holds). @type {Readonly<Record<string, (...a: any[]) => string>>} */
 const PARTS = {
@@ -32,8 +31,7 @@ const PARTS = {
   steps: (...keys) => `<ol>\n${each("li", keys)}\n</ol>`,
   picture,
   legend: (key) => `<figure class="gd-pic"><dj-legend></dj-legend><figcaption>${say(key)}</figcaption></figure>`,
-  levels: () => `<ol class="gd-levels">\n${LEVELS.map((l) => `<li><b>${esc(l.name)}</b> ${esc(l.skill)}</li>`).join("\n")}\n</ol>`,
-  modules: () => `<nav aria-label="${html("guide.modules")}">\n<ul>\n${MODULES.map((m) => `<li><a href="#${m.kind}">${say(m.name)}</a></li>`).join("\n")}\n</ul>\n</nav>\n${MODULES.map((m) => `<section id="${m.kind}">\n<h3>${say(m.name)}</h3>\n${each("p", [...(m.says ? [m.says] : []), ...m.more])}${m.picture ? `\n${picture(m.kind, m.name, m.picture === "wide")}` : ""}\n</section>`).join("\n")}`,
+  parts: () => ALL.map((m) => `<section id="${m.kinds[0]}">\n<h3>${say(m.name)}</h3>\n${m.picture ? `${picture(m.picture, m.name)}\n` : ""}${each("p", m.more)}\n</section>`).join("\n"),
   keys: (...rows) => `<table class="gd-keys">\n<tr><th scope="col">${say("guide.keys.key")}</th><th scope="col">${say("guide.keys.does")}</th></tr>\n${rows.map(([k, does]) => `<tr><th scope="row"><kbd>${say(k)}</kbd></th><td>${say(does)}</td></tr>`).join("\n")}\n</table>`,
   can: (...rows) => `<table class="gd-can">\n<tr><th scope="col">${say("guide.devices.what")}</th><th scope="col">${say("guide.devices.without")}</th><th scope="col">${say("guide.devices.here")}</th></tr>\n${rows.map(([what, without, can]) => `<tr><th scope="row">${say(what)}</th><td>${say(without)}</td><td data-can="${can}">–</td></tr>`).join("\n")}\n</table>`,
   do: (...rows) => `<dl>\n${rows.map(([problem, answer]) => `<dt>${say(problem)}</dt>\n<dd>${say(answer)}</dd>`).join("\n")}\n</dl>`,

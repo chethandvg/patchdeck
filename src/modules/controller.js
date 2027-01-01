@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The hardware controller (DESIGN.md section 8, level 7): <dj-controller module="controller">. It only
+// The hardware controller: <dj-controller module="controller">. It only
 // watches: it has no sound and no ports. The page's one Control (control.js, the stage's `control`) does the
 // work; this module shows it and offers its keys:
 // - the outline of a generic controller (two jogs, six knobs, two faders, a crossfader, Play and Cue on each
@@ -11,7 +11,7 @@
 //   the crossfader, a channel's Level on a fader; the other sliders on the knobs, grid cells on the pads,
 //   the other keys on the keys, in the order they were mapped);
 // - what it is doing in words, and the last message heard;
-// - Connect (while not connected), Input (with two or more controllers), Map (Map mode; edit mode wins),
+// - Connect (while not connected), Input (with two or more controllers), Map (Map mode),
 //   Export and Import (over a mapping it asks Replace or Keep mine);
 // - the list of what is mapped: each row says the hardware control and the screen control, a control
 //   change's Form (absolute, or an endless knob's relative form), and a Remove key that says what it removes.
@@ -24,6 +24,7 @@ import { download } from "../download.js";
 import { FORM_WORDS, sourceWords } from "../mapping.js";
 import { FORMS } from "../midi.js";
 import { moduleWords } from "../names.js";
+import { moreKey, moreOf } from "../sheet.js";
 import { att, esc, html, num, says, t } from "../text.js";
 import "./controller.css";
 
@@ -92,7 +93,6 @@ function slotsOf(c) {
 
 class DjController extends DjModule {
   static label = t("control.name");
-  static caption = t("control.caption");
   static ports = "";
 
   /** @type {import("../control.js").Control | null} */
@@ -107,13 +107,12 @@ class DjController extends DjModule {
   #pending = "";
 
   build() {
-    return `<div class="pdc">${OUTLINE}
-      <p class="pdc-status" name="status"></p><p class="pdc-heard" name="heard"></p>
-      <div class="pdc-keys"><dj-button name="connect" ${att("label", "control.connect")} ${att("aria", "control.connect.how")}></dj-button><dj-button name="map" ${att("label", "control.map")} toggle lamp ${att("aria", "control.map.how")}></dj-button><dj-button name="export" ${att("label", "control.export")} ${att("aria", "control.export.how")}></dj-button><dj-button name="import" ${att("label", "control.import")} ${att("aria", "control.import.how")}></dj-button><input name="file" type="file" accept=".json,application/json" hidden></div>
+    const more = `<div class="pd-two"><dj-button name="export" ${att("label", "control.export")} ${att("aria", "control.export.how")}></dj-button><dj-button name="import" ${att("label", "control.import")} ${att("aria", "control.import.how")}></dj-button></div><input name="file" type="file" accept=".json,application/json" hidden>
       <dj-choice name="input" ${att("label", "control.input")} hidden></dj-choice>
-      <div class="pdc-ask" name="ask" hidden><p>${html("control.import.ask")}</p><div class="pdc-keys"><dj-button name="replace" ${att("label", "control.import.replace")} ${att("aria", "control.import.replace.how")}></dj-button><dj-button name="keep" ${att("label", "control.import.keep")} ${att("aria", "control.import.keep.how")}></dj-button></div></div>
-      ${this.caption}
-      <p class="pdc-count" name="count"></p><ul class="pdc-list" name="list" ${att("aria-label", "control.list")}></ul></div>`;
+      <div class="pdc-ask" name="ask" hidden><p>${html("control.import.ask")}</p><div class="pd-two"><dj-button name="replace" ${att("label", "control.import.replace")} ${att("aria", "control.import.replace.how")}></dj-button><dj-button name="keep" ${att("label", "control.import.keep")} ${att("aria", "control.import.keep.how")}></dj-button></div></div>
+      <p class="pd-say" name="count"></p><ul class="pdc-list" name="list" ${att("aria-label", "control.list")}></ul>`;
+    return `<div class="pf pdc"><div class="pdc-main">${OUTLINE}<p class="pdc-status" name="status"></p><p class="pdc-heard" name="heard"></p></div>
+      <div class="pf-foot"><dj-button name="connect" ${att("label", "control.connect")} ${att("aria", "control.connect.how")}></dj-button><dj-button name="map" ${att("label", "control.map")} toggle lamp ${att("aria", "control.map.how")}></dj-button>${moreKey(this.label)}</div></div>${moreOf(this.label, more)}`;
   }
 
   wire(p) {

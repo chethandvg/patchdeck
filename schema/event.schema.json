@@ -17,6 +17,7 @@
         "set",
         "hello",
         "probe",
+        "take",
         "request",
         "vote",
         "listen",
@@ -30,6 +31,7 @@
         "you",
         "place",
         "desk",
+        "parts",
         "beat",
         "echo",
         "now",
@@ -198,6 +200,41 @@
           }
         },
         "title": "probe (guest)"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "t": {
+            "const": "take"
+          }
+        },
+        "required": [
+          "t"
+        ]
+      },
+      "then": {
+        "type": "object",
+        "required": [
+          "v",
+          "t",
+          "part"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "v": {
+            "const": 1
+          },
+          "t": {
+            "const": "take"
+          },
+          "part": {
+            "type": "string",
+            "maxLength": 16,
+            "pattern": "^[a-z]*$"
+          }
+        },
+        "title": "take (guest)"
       }
     },
     {
@@ -754,6 +791,64 @@
           }
         },
         "title": "desk (host)"
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "t": {
+            "const": "parts"
+          }
+        },
+        "required": [
+          "t"
+        ]
+      },
+      "then": {
+        "type": "object",
+        "required": [
+          "v",
+          "t",
+          "list"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "v": {
+            "const": 1
+          },
+          "t": {
+            "const": "parts"
+          },
+          "list": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "object",
+              "required": [
+                "part",
+                "free",
+                "by"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "part": {
+                  "type": "string",
+                  "maxLength": 16,
+                  "pattern": "^[a-z]*$"
+                },
+                "free": {
+                  "type": "boolean"
+                },
+                "by": {
+                  "type": "string",
+                  "minLength": 0,
+                  "maxLength": 200
+                }
+              }
+            }
+          }
+        },
+        "title": "parts (host)"
       }
     },
     {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The recorder (level 7; DJ build plan 5.8): the master exactly as heard, written to the device piece by piece,
+// The recorder: the master exactly as heard, written to the device piece by piece,
 // never the whole take in memory. One Recorder for the page:
 //   - a take in "f32" (the master's own samples, bit for bit) or "s16" (signal-core's writer, TPDF dither, a seed
 //     per piece) goes from the engine's recording tap (web-audio-kit, Engine.tap) straight to the recorder's

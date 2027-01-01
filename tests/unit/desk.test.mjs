@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// Level 7's frame: four decks, the free desk and edit mode. On the real engine (WebAssembly, in Node), while the
+// A desk of one's own: up to four songs, and everything that can stand beside them. On the real engine (WebAssembly, in Node), while the
 // decks play: adding, switching off and on and removing every kind of module makes no click; four decks stand in
-// the order C, A, B, D and each channel goes to its own side of the crossfader; a free desk saved as a file loads
+// the order C, A, B, D and each channel goes to its own side of the crossfader; a desk saved as a file loads
 // back to the same rig, and tampered files are refused in words; and the Add list turns modules away before the
 // engine would refuse them. The full rig's time limit is in time/desk-time.test.mjs, which runs alone.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { TABLE, engineLimits } from '../../src/device.js';
-import { CHANNEL_ORDER, KINDS, LETTERS, SETUP_SCHEMA, addModule, addable, freeOf, fromSaved, inFlowOrder, itemWords, moveModule, placeSound, placeable, problemsOf, removable, removeWords, toSaved, unfollowedWords } from '../../src/free.js';
+import { CHANNEL_ORDER, KINDS, LETTERS, SETUP_SCHEMA, addModule, addable, fromSaved, inFlowOrder, itemWords, moveModule, placeSound, placeable, problemsOf, removable, removeWords, toSaved } from '../../src/free.js';
 import { Rig, removeModule } from '../../src/rig.js';
 import { check } from '../../src/schema.js';
-import { LEVELS, setupOf } from '../../src/setups.js';
+import { DESKS, setupOf } from '../desks.mjs';
 import { HALVES, blocksNeeded } from '../../src/sound.js';
 import { across, dbOf, desk, fullest, sleep, tone, until } from './node-engine.mjs';
 
@@ -21,7 +21,7 @@ const blocksOf = (sound, id) => sound.made.get(id)?.blocks ?? [];
 /** A mono tone (half the memory of a stereo one). */
 const monoTone = (hz, seconds, level) => ({ sampleRate: SR, channels: [tone(hz, seconds, level).channels[0]] });
 
-// --- the free desk: edits while the music plays ------------------------------------------------------------
+// --- the desk: edits while the music plays ------------------------------------------------------------
 
 /** Loads the next setup (every edit of the desk is one: free.js) and waits until the engine follows. */
 async function edit(rig, sound, next) {
@@ -57,7 +57,7 @@ async function noClick(t, { engine, rig, sound }, name, act, worst) {
 }
 
 /**
- * A free desk from level 6 on the real engine, deck A playing 443 Hz at 0.4 and deck B 2999.7 Hz at 0.3, the crossfader
+ * A desk from desk 6 on the real engine, deck A playing 443 Hz at 0.4 and deck B 2999.7 Hz at 0.3, the crossfader
  * at `cross`, a sine held on the synth, the drum machine running. Each step of `path` (a name and what it does) is
  * measured by noClick.
  */
@@ -65,7 +65,7 @@ async function editPath(t, cross, path, worst) {
   const d = await desk(6);
   const { rig, sound, close } = d;
   try {
-    await edit(rig, sound, freeOf(rig.current()));
+    await edit(rig, sound, rig.current());
     await sound.load(rig.get('deck:A'), monoTone(443, 240, 0.4), { id: 'a', title: 'A' });
     await sound.load(rig.get('deck:B'), monoTone(2999.7, 240, 0.3), { id: 'b', title: 'B' });
     rig.set('cross', 'value', cross);
@@ -159,12 +159,12 @@ test('every kind of module added, switched off, switched on and removed while tw
 const TONES = { A: 443, B: 2999.7, C: 1201.3, D: 701.9 };
 
 /**
- * A free desk from level 6 with four decks on the real engine (`row`'s limits), a tone at 0.2 loaded on each, the decks
+ * A desk from desk 6 with four decks on the real engine (`row`'s limits), a tone at 0.2 loaded on each, the decks
  * in `playing` playing.
  */
 async function fourDecks(playing, row = TABLE.standard) {
   const d = await desk(6, row);
-  await edit(d.rig, d.sound, freeOf(d.rig.current()));
+  await edit(d.rig, d.sound, d.rig.current());
   await edit(d.rig, d.sound, addModule(addModule(d.rig.current(), 'deck'), 'deck'));
   for (const l of LETTERS) await d.sound.load(d.rig.get(`deck:${l}`), monoTone(TONES[l], 30, 0.2), { id: l, title: l });
   for (const l of playing) d.rig.get(`deck:${l}`).play(true);
@@ -207,7 +207,7 @@ test('a walk of 40 edits the page offers (the Add list, the Remove keys and the 
     const worst = { step: 0, level: -Infinity, dip: 0 };
     const d = await desk(6, row);
     try {
-      await edit(d.rig, d.sound, addModule(freeOf(d.rig.current()), 'space'));
+      await edit(d.rig, d.sound, addModule(d.rig.current(), 'space'));
       await d.sound.load(d.rig.get('deck:A'), monoTone(443, 60, 0.4), { id: 'a', title: 'A' });
       await d.sound.load(d.rig.get('deck:B'), monoTone(2999.7, 60, 0.3), { id: 'b', title: 'B' });
       d.rig.get('deck:A').play(true);
@@ -232,7 +232,7 @@ test('a walk of 40 edits the page offers (the Add list, the Remove keys and the 
 });
 
 test('a change the engine has no room for leaves the engine as it was, and is said once in words; the next change that fits is followed in full', async () => {
-  // level 6's desk needs 7 gains (two per channel, the master's, two that sum its four inputs), and 7 without its
+  // desk 6's desk needs 7 gains (two per channel, the master's, two that sum its four inputs), and 7 without its
   // crossfader too; without the crossfader and the effects unit the master sums five inputs and the desk needs 8: a row
   // of 7 cannot follow that
   const row = { ...TABLE.small, gains: 7 };
@@ -240,7 +240,7 @@ test('a change the engine has no room for leaves the engine as it was, and is sa
   const said = [];
   d.sound.onproblem = (err) => said.push(err.message);
   try {
-    await edit(d.rig, d.sound, removeModule(freeOf(d.rig.current()), 'cross'));
+    await edit(d.rig, d.sound, removeModule(d.rig.current(), 'cross'));
     assert.equal(d.sound.problem, null);
     await edit(d.rig, d.sound, removeModule(d.rig.current(), 'fx:1'));
     assert.match(String(d.sound.problem?.message), /room|no free/);
@@ -256,24 +256,18 @@ test('a change the engine has no room for leaves the engine as it was, and is sa
   }
 });
 
-test('a change the engine could not follow is said in words that fit the desk: at Free a module can be removed, a level has no Remove keys', () => {
-  assert.match(unfollowedWords(true), /could not follow the last change of the desk.*Remove a module, or choose a level\.$/);
-  assert.match(unfollowedWords(false), /could not follow the last change of the desk.*Choose the level again, or a lower one\.$/);
-  assert.doesNotMatch(unfollowedWords(false), /Remove/);
-});
-
 test('the Remove key keeps a module the engine could not do without, and says why in words, as the Add list does', () => {
   const limits = engineLimits({ ...TABLE.small, gains: 7 }, SR);
-  const s = removeModule(freeOf(setupOf(6)), 'cross');
+  const s = removeModule(setupOf(6), 'cross');
   const verdict = removable(s, 'fx:1', limits);
   assert.equal(verdict.ok, false);
-  assert.match(removeWords(verdict, 'Effects'), /^Effects stays: the sound engine on this device has no room/);
+  assert.match(removeWords(verdict, 'Effects'), /^Effects stays: this device has no room for the change/);
   assert.equal(removable(s, 'pads', limits).ok, true);
   assert.equal(removable(s, 'master', limits).ok, false, 'the master stays');
 });
 
-test('a kept free desk, chosen where the page opened at a level: the modules that stay take its power and controls, and a deck its strip would now let be heard is paused', () => {
-  const kept = new Rig(freeOf(setupOf(6)));
+test('a kept desk, chosen where the page opened at a level: the modules that stay take its power and controls, and a deck its strip would now let be heard is paused', () => {
+  const kept = new Rig(setupOf(6));
   kept.set('ch:A', 'level', 0.3);
   kept.set('eq:A', 'low', 0.1);
   kept.power('eq:B', false);
@@ -284,7 +278,7 @@ test('a kept free desk, chosen where the page opened at a level: the modules tha
   const file = JSON.parse(JSON.stringify(toSaved(kept)));
   const back = fromSaved(file, engineLimits(TABLE.standard, SR));
   assert.ok('setup' in back, back.error);
-  // the page opened at level 6 (its made-up decks play), and deck A's channel there is at 0: deck A is not heard
+  // the page opened at desk 6 (its made-up decks play), and deck A's channel there is at 0: deck A is not heard
   const page = new Rig(setupOf(6));
   page.set('ch:A', 'level', 0);
   page.set('ch:B', 'level', 0.9);
@@ -297,11 +291,11 @@ test('a kept free desk, chosen where the page opened at a level: the modules tha
 
 test('four decks: the channels stand C, A, B, D; A and C go to the left of the crossfader, B and D to its right; deck C is heard at -3.01 dB in the middle (smooth) and not at all at B only', async (t) => {
   assert.deepEqual(CHANNEL_ORDER, ['C', 'A', 'B', 'D']);
-  let free = freeOf(setupOf(3));
+  let free = setupOf(3);
   free = addModule(addModule(free, 'deck'), 'deck');
   const cross = free.modules.find((m) => m.type === 'crossfader');
   assert.deepEqual([cross.left, cross.right], [['ch:A', 'ch:C'], ['ch:B', 'ch:D']]);
-  assert.deepEqual(setupOf(7).modules.filter((m) => m.type === 'channel').map((m) => m.deck), CHANNEL_ORDER, 'level 7 lists its channels C, A, B, D');
+  assert.deepEqual(setupOf(7).modules.filter((m) => m.type === 'channel').map((m) => m.deck), CHANNEL_ORDER, 'desk 7 lists its channels C, A, B, D');
   assert.ok(inFlowOrder(free));
   const { engine, rig, sound, close } = await desk(1);
   try {
@@ -329,11 +323,11 @@ test('four decks: the channels stand C, A, B, D; A and C go to the left of the c
   }
 });
 
-// --- the free desk as a file ---------------------------------------------------------------------------------
+// --- the desk as a file ---------------------------------------------------------------------------------
 
-/** A free desk with every kind: four decks, two effects units, two drum machines, controls set, one module switched off. */
+/** A desk with every kind: four decks, two effects units, two drum machines, controls set, one module switched off. */
 function everyKind() {
-  let s = freeOf(setupOf(6));
+  let s = setupOf(6);
   for (const [type, of] of [['deck'], ['deck'], ['fx'], ['drums']]) s = addModule(s, type, of);
   const rig = new Rig(s);
   rig.set('fx:2', 'effect', 'reverb');
@@ -352,7 +346,7 @@ const sameRig = (a, b) => {
   return [of(a), of(b)];
 };
 
-test('a free desk saved as a file loads back to the same rig: ids, kinds, inputs, sides, power and controls; only what differs from a new module is written; tampered files are refused, each in words; what this version or device cannot run is left out, with why', () => {
+test('a desk saved as a file loads back to the same rig: ids, kinds, inputs, sides, power and controls; only what differs from a new module is written; tampered files are refused, each in words; what this version or device cannot run is left out, with why', () => {
   const rig = everyKind();
   const file = JSON.parse(JSON.stringify(toSaved(rig)));
   assert.deepEqual(check(SETUP_SCHEMA, file), []);
@@ -405,29 +399,29 @@ test('a free desk saved as a file loads back to the same rig: ids, kinds, inputs
   for (const [what, r] of Object.entries(refusals)) {
     assert.ok('error' in r && /^This desk cannot be loaded: .{8,}/.test(r.error), `${what}: ${JSON.stringify(r)}`);
   }
-  assert.match(refusals['two masters'].error, /more than one Master/);
+  assert.match(refusals['two masters'].error, /more than one Volume/);
   // in the names a person knows, never the code's: only an id or a name this version does not know is quoted as the file has it
   for (const [what, r] of Object.entries(refusals)) assert.doesNotMatch(r.error.replace(/“[^”]*”/g, ''), /\b[a-z]+:[A-Z0-9]|cueMix|\bfx\b|\bcurve\b|splits|synths\b.*\(|"/, what);
-  assert.equal(refusals['the crossfader at 7'].error, 'This desk cannot be loaded: Crossfader has a value its control A to B cannot take.');
-  assert.equal(refusals['a control this version does not know'].error, 'This desk cannot be loaded: Channel A has a control this version does not know (“volume”).');
-  assert.equal(refusals['a control called toString'].error, 'This desk cannot be loaded: Deck A has a control this version does not know (“toString”).');
-  assert.match(refusals['an input that is not on the desk'].error, /Effects takes its sound from Crossfader 9, which is not on the desk/);
-  assert.match(refusals['an id that is not that of its kind (effects 1 as pads)'].error, /the name “fx:1” does not fit its kind \(Pads\)/);
+  assert.equal(refusals['the crossfader at 7'].error, 'This desk cannot be loaded: Slider has a value its control From song A to song B cannot take.');
+  assert.equal(refusals['a control this version does not know'].error, 'This desk cannot be loaded: Song volume A has a control this version does not know (“volume”).');
+  assert.equal(refusals['a control called toString'].error, 'This desk cannot be loaded: Song A has a control this version does not know (“toString”).');
+  assert.match(refusals['an input that is not on the desk'].error, /Effects takes its sound from Slider 9, which is not on the desk/);
+  assert.match(refusals['an id that is not that of its kind (effects 1 as pads)'].error, /the name “fx:1” does not fit its kind \(Drums\)/);
   // what this version does not know, and what goes past the limits of the device, is left out (newest first), with why in the
   // words of the Add list; a limit of the engine's own blocks that nothing left out can meet is refused
   const theremin = tamper((f) => f.modules.push({ id: 'theremin', type: 'theremin', in: ['deck:A'] }));
   assert.deepEqual(theremin.dropped, [{ id: 'theremin', why: 'this version of Patchdeck does not know it (“theremin”)' }]);
   const small = fromSaved(file, engineLimits(TABLE.small, SR));
   assert.ok('setup' in small, small.error);
-  assert.deepEqual(small.dropped.filter((d) => d.id.startsWith('deck:')), [{ id: 'deck:D', why: 'This device holds 2 decks at most' }, { id: 'deck:C', why: 'This device holds 2 decks at most' }]);
+  assert.deepEqual(small.dropped.filter((d) => d.id.startsWith('deck:')), [{ id: 'deck:D', why: 'This device holds 2 songs at most' }, { id: 'deck:C', why: 'This device holds 2 songs at most' }]);
   const players = { format: 'patchdeck.setup', version: 1, name: 'Two synths', modules: [{ id: 'synth', type: 'synth' }, { id: 'synth:2', type: 'synth' }, { id: 'master', type: 'master', in: ['synth', 'synth:2'] }] };
   const synths = fromSaved(players, engineLimits(TABLE.small, SR));
   assert.deepEqual([synths.dropped, synths.setup?.modules.map((m) => m.id)], [[{ id: 'synth:2', why: 'This device holds one synth at most' }], ['synth', 'master']]);
   assert.equal(fromSaved(players, { ...limits, gains: 0 }).error, 'This desk cannot be loaded: it needs more of the sound engine than this device has.');
 });
 
-test('every level, and the free desk made from each, saved as a file, fits the setup schema (scripts/schema.mjs writes it)', () => {
-  for (const setup of [...LEVELS, ...LEVELS.map(freeOf)]) {
+test('every level, and the desk made from each, saved as a file, fits the setup schema (scripts/schema.mjs writes it)', () => {
+  for (const setup of DESKS) {
     const problems = check(SETUP_SCHEMA, JSON.parse(JSON.stringify(toSaved(new Rig(setup)))), `level ${setup.level}`);
     assert.deepEqual(problems, [], `level ${setup.level} (${setup.name})`);
   }
@@ -459,7 +453,7 @@ test("the Add list turns modules away before the engine would refuse them, in wo
       for (const [key, n] of Object.entries(need)) assert.ok(n <= limits[key], `${name}, ${way}: ${n} ${key}, the row holds ${limits[key]}`);
       assert.ok(inFlowOrder(s), `${name}, ${way}: in the order of the sound`);
       const refused = addable(s, limits).filter((i) => !i.ok);
-      for (const i of refused) assert.match(itemWords(i, i.type).why, /^(This device holds|The sound engine|All four letters)/, `${name}: ${i.id}`);
+      for (const i of refused) assert.match(itemWords(i, i.type).why, /^(This device holds|The sound engine|All four places)/, `${name}: ${i.id}`);
       t.diagnostic(`${name} row, ${way}: ${s.modules.length} modules, ${JSON.stringify(need)}; turned away: ${refused.map((i) => `${i.id} (${itemWords(i, i.type).why})`).join(', ') || 'none'}`);
     }
     assert.equal(limits.gains, most.gains, `the ${name} row's gains are what its fullest desk needs`);
@@ -479,7 +473,7 @@ test("the Add list turns modules away before the engine would refuse them, in wo
 // --- names, the order of the sound, moves ------------------------------------------------------------------------
 
 test('names: a second of a kind has its number, decks their letter; a module taken out leaves no input twice; the list stays in the order of the sound after every add, remove and move', () => {
-  let s = freeOf(setupOf(5));
+  let s = setupOf(5);
   for (const type of ['fx', 'drums', 'drums', 'pads', 'synth', 'synth', 'deck', 'deck']) {
     s = addModule(s, type);
     assert.ok(inFlowOrder(s), `after adding ${type}`);
@@ -492,8 +486,8 @@ test('names: a second of a kind has its number, decks their letter; a module tak
   assert.equal(removeModule(s, 'master'), null, 'the master stays');
   assert.equal(rig.remove('master'), null);
   assert.deepEqual(itemWords({ type: 'fx', id: 'fx:2', n: 2, ok: true, why: null }, 'Effects').name, 'Effects 2');
-  assert.deepEqual(itemWords({ type: 'eq', id: 'eq:C', deck: 'C', n: 1, ok: true, why: null }, 'EQ').name, 'EQ for deck C');
-  // level 7's second effects unit takes the looper and the players; without the looper it takes the players once each
+  assert.deepEqual(itemWords({ type: 'eq', id: 'eq:C', deck: 'C', n: 1, ok: true, why: null }, 'EQ').name, 'EQ for song C');
+  // desk 7's second effects unit takes the looper and the players; without the looper it takes the players once each
   assert.deepEqual([].concat(removeModule(setupOf(7), 'looper').modules.find((m) => m.id === 'fx:2').in), ['pads', 'drums', 'synth']);
   // removing a deck takes its strip; removing a channel closes the flow (the crossfader takes the filter)
   const noC = removeModule(s, 'deck:C');
@@ -509,9 +503,9 @@ test('names: a second of a kind has its number, decks their letter; a module tak
 });
 
 test('random walks of the edits the page offers (Add list, Remove keys, grips) from every level and from a desk with no deck, on both rows: every desk is whole (each sound taken once on its way to the master, each deck on its side of the crossfader, in the order of the sound), fits the row, and its kept file loads back to the same desk', (t) => {
-  // every level's desk, and the free desk made from it, is whole
-  for (const setup of LEVELS) assert.deepEqual([problemsOf(setup), problemsOf(freeOf(setup))], [[], []], `level ${setup.level}`);
-  const starts = [...LEVELS.map(freeOf), removeModule(freeOf(setupOf(1)), 'deck:A'), removeModule(removeModule(freeOf(setupOf(3)), 'deck:A'), 'deck:B')];
+  // every level's desk, and the desk made from it, is whole
+  for (const setup of DESKS) assert.deepEqual(problemsOf(setup), [], `desk ${setup.level}`);
+  const starts = [...DESKS, removeModule(setupOf(1), 'deck:A'), removeModule(removeModule(setupOf(3), 'deck:A'), 'deck:B')];
   let states = 0;
   for (const [name, row] of Object.entries(TABLE)) {
     const limits = engineLimits(row, SR);
@@ -552,8 +546,8 @@ test('a crossfader added to a desk with no deck feeds the master, so a deck adde
     assert.ok(item, `${type} is offered`);
     return addModule(s, type, { deck: item.deck });
   };
-  const empty = removeModule(freeOf(setupOf(1)), 'deck:A');
-  assert.ok(removable(freeOf(setupOf(1)), 'deck:A', limits).ok);
+  const empty = removeModule(setupOf(1), 'deck:A');
+  assert.ok(removable(setupOf(1), 'deck:A', limits).ok);
   const s = offered(offered(empty, 'crossfader'), 'deck');
   assert.deepEqual(problemsOf(s), []);
   assert.deepEqual(s.modules.find((m) => m.type === 'master').in, ['cross']);

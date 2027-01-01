@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The body colour editor on the page (docs/playing.md, "A body colour of your own"): a panel under the desk, or beside it in a low window,
-// that changes the seeds of the body colour worn by plain sliders, by numbers and by a colour code. The desk itself is the
+// The body colour editor on the page (docs/playing.md, "A body colour of your own"): a panel over a part of the desk, that changes the seeds of the body colour worn by plain sliders, by numbers and by a colour code. The desk itself is the
 // preview. What a slider may do is theme-edit.js's: it stops at the first rule it would break and the panel says which, and Make
 // it readable then moves the other seeds so that it can go on.
-// - The panel stands in the page's own flow after the desk and holds to the window's edge (position: sticky; css), at most half as
-//   high as the window, so the desk above it stays in sight and the whole of it can be scrolled free of the panel, in every form.
+// - The panel lies over the foot of an upright window, over the right half of one that lies sideways, and is a low strip on a
+//   computer (css), so the desk stays in sight; the desk is not laid out anew for it.
 // - A built-in colour is never changed: the first change makes a colour of the person's own from it, kept on the device a moment
 //   after each change (themes.js). One that was made and left as its start goes again.
 // - The desk follows the hand calmly (Worn): it glides to the colour in about half a second and never jumps back and forth with a
 //   quick hand; a change to a far colour (Undo, another colour, a typed number) goes through the page's one calm cross-fade.
 
-import { announce, named, setSeeds, setTheme, themeSeeds, viewOf } from "@chethandvg/design-system";
+import { announce, named, setSeeds, setTheme, themeSeeds } from "@chethandvg/design-system";
 import { hexOf, oklchOfHex } from "@chethandvg/design-system/seeds.js";
 import { calmly } from "./calm.js";
-import { lowWindow } from "./lessons/beside.js";
+import { openSheet } from "./sheet.js";
 import { PARTS, SLIDERS, Steps, farApart, mixLooks, reach, readable, recolour, same } from "./theme-edit.js";
 import { THEMES, brokenSaid, lookOf, passes, seedsFrom } from "./theme-file.js";
 import { MOST_NAME, MOST_THEMES } from "./themes.js";
@@ -29,7 +28,6 @@ import "./theme-editor.css";
  * @property {import("./themes.js").Themes} themes The body colours of one's own; it sends "worn" when the page wears another colour, and "away" when a lesson or the visitor mode takes the page.
  * @property {() => string} worn The colour worn: a built-in theme's name or an own one's id.
  * @property {(id: string, here?: boolean) => void} choose The page takes a colour as the one chosen (Settings, kept) and wears it; with `here` the editor wears it itself.
- * @property {() => void} laid The desk lays itself out for its room again.
  * @property {(text: string) => void} tell The page's status line.
  */
 
@@ -144,35 +142,29 @@ export class ThemeEditor {
     deps.themes.addEventListener("worn", () => this.root && this.#begin());
     deps.themes.addEventListener("away", () => this.close(false)); // its panel would lie over what comes
     deps.themes.addEventListener("beside", () => this.root && this.#fill()); // another page of the app made one, or took one away
-    addEventListener("resize", () => this.root && this.#lay());
     addEventListener("pagehide", () => this.#flush());
   }
 
   /** @param {HTMLElement} from */
   open(from) {
     this.#from = from;
-    const settings = from.closest("details");
-    if (settings) settings.open = false; // its panel would lie over the desk
+    from.closest("dialog")?.close(); // Settings: the desk is the preview
     if (!this.root) this.#build();
     this.#begin();
-    document.getElementById("desk")?.scrollIntoView({ block: "start" }); // the desk is the preview
     this.parts.title.focus({ preventScroll: true });
   }
 
   #build() {
     const root = (this.root = document.createElement("section"));
-    root.className = "pd-th dj-shell";
+    root.className = "pd-th";
     root.setAttribute("aria-labelledby", "pd-th-title");
-    root.innerHTML = `<div class="pd-th-in">
-  <div class="pd-th-head"><h2 id="pd-th-title" name="title" tabindex="-1">${html("theme.title")}</h2>
-    <label class="pd-lib-field"><span>${html("theme.which")}</span><select name="which"></select></label>
-    <button type="button" class="pd-key" name="close">${html("theme.close")}</button></div>
-  <dj-choice name="part" ${att("label", "theme.part")} options="${esc([...PARTS.map((p) => `${p}:${PART_WORDS[/** @type {keyof typeof PART_WORDS} */ (p)]}`), `name:${t("theme.part.name")}`].join("|"))}" value="${this.#part}"></dj-choice>
-  <div class="pd-th-part" name="sliders" role="group"></div>
-  <p class="pd-th-say" name="say"></p>
-  <div class="pd-sh-keys pd-th-keys"><button type="button" class="pd-key" name="undo">${html("theme.undo")}</button><button type="button" class="pd-key" name="start">${html("theme.start")}</button><button type="button" class="pd-key" name="readable">${html("theme.readable")}</button></div>
-</div>`;
-    /** @type {HTMLElement} */ (document.getElementById("app")).after(root);
+    root.innerHTML = `<div class="pd-th-head"><h2 id="pd-th-title" name="title" tabindex="-1">${html("theme.title")}</h2>
+  <label><span class="dj-sr">${html("theme.which")}</span><select name="which"></select></label>
+  <button type="button" class="pd-key" name="close">${html("theme.close")}</button></div>
+<dj-choice class="pd-tabs" name="part" ${att("label", "theme.part")} options="${esc([...PARTS.map((p) => `${p}:${PART_WORDS[/** @type {keyof typeof PART_WORDS} */ (p)]}`), `name:${t("theme.part.name")}`].join("|"))}" value="${this.#part}"></dj-choice>
+<div class="pd-roll pd-th-in"><p class="pd-th-say" name="say"></p><div class="pd-th-part" name="sliders" role="group"></div></div>
+<div class="pd-three pd-th-keys"><button type="button" class="pd-key" name="undo">${html("theme.undo")}</button><button type="button" class="pd-key" name="start">${html("theme.start")}</button><button type="button" class="pd-key" name="readable">${html("theme.readable")}</button></div>`;
+    /** @type {HTMLElement} */ (document.getElementById("app")).append(root);
     const p = (this.parts = named(root));
     p.which.addEventListener("change", () => this.#choose(p.which.value));
     p.part.addEventListener("input", () => this.#show((this.#part = p.part.value)));
@@ -184,7 +176,6 @@ export class ThemeEditor {
       if (e.key !== "Escape" || e.defaultPrevented || /** @type {HTMLElement} */ (e.target).closest("dj-knob[data-open]")) return;
       this.close();
     });
-    this.#lay();
   }
 
   /** Another colour of the list. A list worked by the keys asks for one after the other, as fast as the key repeats: of those that come while the page changes only the last is taken. @param {string} id */
@@ -199,14 +190,6 @@ export class ThemeEditor {
     } finally {
       this.#next = null;
     }
-  }
-
-  /** Under the desk, or beside it in a low window, where it would leave the desk no height. */
-  #lay() {
-    const side = lowWindow(viewOf());
-    if (document.documentElement.hasAttribute("data-pd-side") === side) return;
-    document.documentElement.toggleAttribute("data-pd-side", side);
-    this.deps.laid();
   }
 
   /** The editing of the colour worn begins: its seeds, a way back of its own. */
@@ -479,11 +462,9 @@ export class ThemeEditor {
     if (from) this.deps.choose(from);
     this.root = null;
     root.remove();
-    document.documentElement.removeAttribute("data-pd-side");
-    this.deps.laid();
     if (!back) return;
-    const panel = this.#from?.closest("details");
-    if (panel) panel.open = true; // the key stands in Settings
+    const settings = this.#from?.closest("dialog");
+    if (settings && !settings.open) openSheet(settings); // where its key stands
     this.#from?.focus();
     this.deps.tell(t("theme.closed", { name: this.deps.themes.get(this.deps.worn())?.name ?? BUILT_IN[/** @type {keyof typeof BUILT_IN} */ (this.deps.worn())] }));
   }

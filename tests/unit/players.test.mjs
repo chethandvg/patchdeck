@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The players of level 6 on the real engine (web-audio-kit's WebAssembly in Node): the pads, the drum
+// The players of desk 6 on the real engine (web-audio-kit's WebAssembly in Node): the pads, the drum
 // machine and the synth are made, given the built-in sounds and heard through the master; a pad's hit lands
 // on the desk's beat; the desk's clock follows the deck that plays; a loop roll comes back to where the deck
 // would have been; the synth's keys have pitch-math's pitches.
@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { DRUM_PATTERNS, PADS, hzOfNote } from '../../src/kinds.js';
 import { ENVELOPE_RATE, blocksNeeded, envelopeOf, sumsOf } from '../../src/sound.js';
 import { TABLE, heardAt } from '../../src/device.js';
-import { setupOf } from '../../src/setups.js';
+import { setupOf } from '../desks.mjs';
 import { Rig, beatOf, removeModule } from '../../src/rig.js';
 import { desk, sleep, tone, until } from './node-engine.mjs';
 
@@ -19,7 +19,7 @@ const blocksOf = (sound, id) => sound.made.get(id)?.blocks ?? [];
 const readingOf = (sound, id) => sound.engine.reading(blocksOf(sound, id)[0]);
 const valueOf = (sound, id, control) => sound.blocks.value(blocksOf(sound, id)[0], control);
 
-/** A desk at level 6 with every built-in sound loaded. */
+/** A desk at desk 6 with every built-in sound loaded. */
 async function level6() {
   const d = await desk(6);
   await d.sound.loading;
@@ -27,7 +27,7 @@ async function level6() {
   return d;
 }
 
-test('level 6: the players are made, the master sums its four inputs with two gains, the built-in sounds load', async (t) => {
+test('desk 6: the players are made, the master sums its four inputs with two gains, the built-in sounds load', async (t) => {
   const { engine, rig, sound, close } = await level6();
   try {
     for (const [id, kind] of [['pads', 'pads'], ['drums', 'drums'], ['synth', 'synth']]) assert.deepEqual(blocksOf(sound, id).map((b) => sound.blocks.blocks[b].kind), [kind], id);
@@ -44,7 +44,7 @@ test('level 6: the players are made, the master sums its four inputs with two ga
     assert.equal([...sound.envelopes.keys()].filter((k) => k.startsWith('pads|')).length, PADS);
     assert.equal([...sound.envelopes.keys()].filter((k) => k.startsWith('drums|')).length, 4);
     assert.equal(engine.x.eng_refused(), 0);
-    t.diagnostic(`level 6 holds ${sound.blocks.blocks.filter((b) => b.present).length} blocks`);
+    t.diagnostic(`desk 6 holds ${sound.blocks.blocks.filter((b) => b.present).length} blocks`);
   } finally {
     close();
   }

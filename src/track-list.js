@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The Library's face: <pd-tracks>. Add files (the device's own file picker reaches a memory card
-// or a USB drive too), add a folder, or drop files and folders on the list; choose tracks and remove
-// them; load one onto a deck. It shows what the model (tracks.js) holds and asks the device
-// module what this browser can do. It sends "pd-load" { id, deck } and leaves the loading to the page.
-// Since 0.6 it is the Library:
-//   - the Keep switch, the copies kept on this device with their size and the room left, and whether the browser has
-//     promised to keep them (in words, from what the browser says, never from its name);
-//   - the person's own lists (crates): one is shown at a time, or all tracks; New, Rename, Delete (a second press);
-//     the chosen tracks are added to a list or taken out of the one shown;
-//   - the order (when added, name, tempo, key, length; either way round) and a search (library.js);
-//   - Fits: only the tracks that fit what a deck plays, each with the speed change and how the keys stand;
-//   - copies of the chosen tracks kept or freed on purpose.
+// The person's songs: <pd-tracks>, in the sheet that opens from a song's deck (Pick a song, Another song). On top stand the search
+// and Add songs (the device's own file picker, which reaches a memory card or a USB drive too; files and folders may be dropped on
+// it as well); under them every song, one a row: a tap puts it on the deck the sheet was opened from. A row says how well the song
+// goes with the one that leads: its speed, and how the keys stand. It sends "pd-load" { id, deck } and leaves the loading to the
+// page. It shows what the model (tracks.js) holds and asks the device module what this browser can do.
+// Order and lists (data-tidy) opens what is needed less often:
+//   - the order (when added, name, tempo, key, length; either way round), and Fits: only the songs that go with what a deck plays;
+//   - the person's own lists (crates): one is shown at a time, or all; New, Rename, Delete (a second press); the chosen songs are
+//     added to a list or taken out of the one shown;
+//   - a folder; the Keep switch, the copies kept on this device with their size and the room left, and whether the browser has
+//     promised to keep them (in words, from what the browser says, never from its name); copies kept or freed on purpose;
+//   - a box on every row, to choose songs and remove them.
 // What the person chose for the list (its order, the list shown, the Keep switch) is sent as "pd-library" for the page
 // to keep on the device; the search and Fits are this visit's. Every control is a plain element of the browser (a
 // select, a box, a field, a key), so keys, a mouse and a finger work each the same way. A row is made once and written
-// again only when what it shows has changed, so a list of hundreds of tracks stays quick. The focus is moved with the
+// again only when what it shows has changed, so a list of hundreds of songs stays quick. The focus is moved with the
 // press that asks for it, never a moment later, when the person may have gone on.
 
 import { announce, say } from "@chethandvg/design-system";
@@ -27,7 +27,7 @@ import { SORTS, fitOf, matches, order, query } from "./library.js";
 import { att, both, esc, html, joined, t, words } from "./text.js";
 import { filesOfEntry } from "./tracks.js";
 import { twice } from "./twice.js";
-import { sayBytes } from "./units.js";
+import { sayBytes, sayKey } from "./units.js";
 
 /** @typedef {import("./tracks.js").Tracks} Tracks */
 /** @typedef {import("./tracks.js").Entry} Entry */
@@ -46,8 +46,8 @@ const dotted = (/** @type {readonly string[]} */ extensions) => extensions.map((
 const ACCEPT = ["audio/*", "video/*", ...dotted(MUSIC_EXTENSIONS)].join(",");
 /** The orders by name, as the Sort choice says them. */
 const SORT_WORDS = words({ added: "library.sort.added", name: "library.sort.name", tempo: "library.sort.tempo", key: "library.sort.key", length: "library.sort.length" });
-/** How a track's key stands to the playing one, in words. */
-const KEY_WORDS = words({ same: "library.key.same", up: "library.key.up", down: "library.key.down", relative: "library.key.relative", unknown: "library.key.unknown" });
+/** A song whose speed has to change by no more than this goes well with the other: nobody hears the change. */
+const WELL = 0.04;
 
 export class PdTracks extends HTMLElement {
   /** @type {Tracks | null} */
@@ -89,32 +89,29 @@ export class PdTracks extends HTMLElement {
     const folder = caps.folderPicker || caps.folderInput;
     const key = (/** @type {string} */ name, /** @type {import("./text.js").TextKey} */ text, more = "") => `<button type="button" class="pd-key" name="${name}"${more}>${html(text)}</button>`;
     const field = (/** @type {import("./text.js").TextKey} */ text, /** @type {string} */ control) => `<label class="pd-lib-field"><span>${html(text)}</span>${control}</label>`;
-    this.classList.add("pd-tracks", "dj-shell");
-    this.setAttribute("role", "region");
-    this.setAttribute("aria-labelledby", "pd-tracks-h");
-    this.innerHTML = `<div class="pd-tr-head"><h2 id="pd-tracks-h">${html("tracks.name")} <span class="pd-tr-count" name="count"></span></h2>
-      <div class="pd-tr-add"><dj-button name="files" ${att("label", "tracks.add.files")}></dj-button>${folder ? `<dj-button name="folder" ${att("label", "tracks.add.folder")}></dj-button>` : ""}</div></div>
-      <p class="pd-tr-note">${html("tracks.note")}${!caps.folderPicker && caps.folderInput ? ` ${html("tracks.note.folder")}` : ""}</p>
+    this.classList.add("pd-tracks");
+    this.innerHTML = `<div class="pd-tr-top"><input type="search" name="search" ${att("placeholder", "library.search")} ${att("aria-label", "library.search.how")} autocomplete="off" spellcheck="false"><button type="button" class="pd-cap" name="files"><span>${html("tracks.add.files")}</span></button></div>
+      <p class="pd-tr-msg" name="msg" hidden></p>
+      <div class="pd-roll pd-list">
+        <div class="pd-tr-tidy" name="tidyBox" hidden><div class="pd-lib-view" name="viewBox" hidden><div class="pd-lib-bar">${field("library.crate", '<select name="crate"></select>')}${key("newCrate", "library.crate.new")}${key("rename", "library.crate.rename")}${key("dropCrate", "library.crate.delete")}</div>
+        <form class="pd-lib-bar" name="naming" hidden><label class="pd-lib-field"><span name="namingSay"></span><input type="text" name="named" maxlength="60" autocomplete="off" required></label><button type="submit" class="pd-key" name="saveCrate">${html("library.crate.save")}</button>${key("unnamed", "library.crate.cancel")}</form>
+        <div class="pd-lib-bar">${field("library.sort", '<select name="sort"></select>')}<label class="pd-lib-check"><input type="checkbox" name="down"> ${html("library.sort.down")}</label>${field("library.fits", '<select name="fits"></select>')}</div>
+        <p class="pd-tr-note" name="fitSay" hidden></p></div>
+      <div class="pd-lib-bar">${folder ? key("folder", "tracks.add.folder") : ""}<span class="pd-tr-folders" name="folders"></span></div>${!caps.folderPicker && caps.folderInput ? `<p class="pd-tr-note">${html("tracks.note.folder")}</p>` : ""}
       <div class="pd-lib-room" name="roomBox"${caps.keepCopies ? "" : " hidden"}><label class="pd-lib-check"><input type="checkbox" name="keep"> ${html("library.keep")}</label>
         <p class="pd-tr-note">${html("library.keep.how")}</p><p class="pd-tr-note" name="room"></p><p class="pd-tr-note" name="lasting"></p></div>
-      <div class="pd-lib-view" name="viewBox" hidden><div class="pd-lib-bar">${field("library.crate", '<select name="crate"></select>')}${key("newCrate", "library.crate.new")}${key("rename", "library.crate.rename")}${key("dropCrate", "library.crate.delete")}</div>
-        <form class="pd-lib-bar" name="naming" hidden><label class="pd-lib-field"><span name="namingSay"></span><input type="text" name="named" maxlength="60" autocomplete="off" required></label><button type="submit" class="pd-key" name="saveCrate">${html("library.crate.save")}</button>${key("unnamed", "library.crate.cancel")}</form>
-        <div class="pd-lib-bar">${field("library.sort", '<select name="sort"></select>')}<label class="pd-lib-check"><input type="checkbox" name="down"> ${html("library.sort.down")}</label>${field("library.fits", '<select name="fits"></select>')}
-          <label class="pd-lib-field pd-lib-search"><span>${html("library.search")}</span><input type="search" name="search" autocomplete="off" spellcheck="false" aria-describedby="pd-lib-how"></label></div>
-        <p class="pd-tr-note" id="pd-lib-how">${html("library.search.how")}</p>
-        <p class="pd-tr-note" name="fitSay" hidden></p></div>
-      <div class="pd-tr-folders" name="folders"></div>
-      <p class="pd-tr-msg" name="msg" hidden></p>
       <div class="pd-tr-tools" name="tools" hidden><label class="pd-tr-all"><input type="checkbox" name="all"> ${html("tracks.choose.all")}</label>
         <span class="pd-lib-bar" name="toBox">${field("library.to", '<select name="to"></select>')}${key("toCrate", "library.to.add", " disabled")}</span>${caps.keepCopies ? `${key("keepChosen", "library.keep.chosen", " disabled")}${key("freeChosen", "library.free.chosen", " disabled")}` : ""}
-        ${key("outChosen", "library.out.chosen", " disabled")}${key("chosen", "tracks.remove.chosen", " disabled")}${key("clear", "tracks.remove.all")}</div>
+        ${key("outChosen", "library.out.chosen", " disabled")}${key("chosen", "tracks.remove.chosen", " disabled")}${key("clear", "tracks.remove.all")}</div></div>
       <ul class="pd-tr-list" name="list"></ul>
       <p class="pd-tr-empty" name="empty">${html(folder ? "tracks.empty.folder" : "tracks.empty")}</p>
       <p class="pd-tr-empty" name="none" hidden>${html("library.none")}</p>
       <div class="pd-tr-drop" aria-hidden="true">${html("tracks.drop")}</div>
-      <input type="file" name="pick" multiple accept="${ACCEPT}" hidden><input type="file" name="pickDir" webkitdirectory hidden><input type="file" name="pickOne" accept="${ACCEPT}" hidden>`;
+      <input type="file" name="pick" multiple accept="${ACCEPT}" hidden><input type="file" name="pickDir" webkitdirectory hidden><input type="file" name="pickOne" accept="${ACCEPT}" hidden></div>
+      <div class="pd-tr-foot"><span class="pd-tr-count" name="count"></span><button type="button" class="pd-key" name="tidy" aria-expanded="false">${html("tracks.tidy")}</button></div>`;
     for (const node of this.querySelectorAll("[name]")) this.parts[/** @type {string} */ (node.getAttribute("name"))] = node;
     const p = this.parts;
+    p.tidy.addEventListener("click", () => this.tidy(p.tidyBox.hidden));
     p.files.addEventListener("click", () => this.#pickFiles());
     p.folder?.addEventListener("click", () => this.#pickFolder());
     p.pick.addEventListener("change", () => this.#fromInput(p.pick));
@@ -179,6 +176,23 @@ export class PdTracks extends HTMLElement {
     });
   }
 
+  /** Shows or hides what is needed less often: the order, the lists, the copies, the boxes. @param {boolean} on */
+  tidy(on) {
+    this.parts.tidyBox.hidden = !on;
+    this.parts.tidy.setAttribute("aria-expanded", String(on));
+    this.toggleAttribute("data-tidy", on);
+  }
+
+  /** The deck a tap on a song puts it on: the one the sheet was opened from. @param {string} id */
+  set deck(id) {
+    this.#deck = id;
+    this.render();
+  }
+  get deck() {
+    return this.#deck;
+  }
+  #deck = "deck:A";
+
   /** The model to show. @param {Tracks} tracks */
   set tracks(tracks) {
     this.#tracks = tracks;
@@ -215,6 +229,14 @@ export class PdTracks extends HTMLElement {
     return { ...this.#view };
   }
 
+  /** Shows what `text` finds; "": everything. @param {string} text */
+  find(text) {
+    const { search } = this.parts;
+    if (search.value === text) return;
+    search.value = text;
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
   /** The list as it was at `view`, with no search and no Fits: the visitor mode's way back (visitor-mode.js). @param {Partial<View>} view */
   reset(view) {
     this.parts.search.value = "";
@@ -245,7 +267,9 @@ export class PdTracks extends HTMLElement {
     const { msg } = this.parts;
     msg.textContent = text;
     msg.hidden = !text;
-    if (text) announce(text);
+    if (!text) return;
+    announce(text);
+    this.dispatchEvent(new CustomEvent("pd-said", { bubbles: true, detail: { text } })); // where the sheet is closed the page shows it
   }
 
   /** A change of the model. @param {{ what: string, id?: string, n?: number }} detail */
@@ -320,6 +344,11 @@ export class PdTracks extends HTMLElement {
     if (this.#words.length) entries = entries.filter((e) => matches(e, this.#words));
     this.#fit.clear();
     fitSay.hidden = !this.#fits;
+    const lead = this.#fits ? null : this.playing("lead");
+    if (lead) for (const e of entries) {
+      const fit = e.id === lead.id ? null : fitOf(e, lead);
+      if (fit) this.#fit.set(e.id, fit);
+    }
     if (this.#fits) {
       const playing = this.playing(this.#fits);
       const deck = this.#decks.find((d) => d.id === this.#fits)?.letter;
@@ -387,6 +416,7 @@ export class PdTracks extends HTMLElement {
     p.empty.hidden = n > 0;
     p.none.hidden = n === 0 || shown.length > 0;
     p.tools.hidden = n === 0;
+    p.search.hidden = n === 0;
     p.viewBox.hidden = n === 0 && !crates.length;
     p.toBox.hidden = !crates.length;
     p.rename.hidden = p.dropCrate.hidden = p.outChosen.hidden = !inCrate;
@@ -423,7 +453,7 @@ export class PdTracks extends HTMLElement {
     const li = document.createElement("li");
     li.dataset.id = e.id;
     // the box's label is its target: as large as every other target (--dj-target), the box drawn inside it
-    li.innerHTML = `<label class="pd-tr-box"><input type="checkbox" ${att("aria-label", "tracks.choose", { name: e.name })}></label><span class="pd-tr-name" translate="no"></span><span class="pd-tr-len"></span><span class="pd-tr-beat"></span><span class="pd-tr-state"></span>`;
+    li.innerHTML = `<label class="pd-tr-box"><input type="checkbox" ${att("aria-label", "tracks.choose", { name: e.name })}></label><button type="button" class="pd-tr-go" data-act="load"><span class="pd-tr-name" translate="no"></span><span class="pd-tr-beat"></span><span class="pd-tr-state"></span><span class="pd-tr-len"></span></button>`;
     return { li, box: /** @type {HTMLInputElement} */ (li.querySelector("input")), sig: "" };
   }
 
@@ -441,15 +471,15 @@ export class PdTracks extends HTMLElement {
     const fit = this.#fit.get(e.id);
     const out = !!this.#view.crate;
     const pick = status === "missing" || status === "refused";
-    const acts = `${pick}|${out}|${this.#decks.map((d) => d.id).join()}`;
+    const acts = String(out);
     const sig = [e.name, e.seconds, e.bpm, e.tempoSure, e.key, e.keySure, e.stored, e.folder !== undefined, status, decks.join(""), analysis, share, copy, unkept, fit && [fit.rate, fit.times, fit.key, fit.sure].join(), acts].join("|");
     if (row.sig === sig) return;
     row.sig = sig;
     const part = (/** @type {string} */ cls) => /** @type {HTMLElement} */ (li.querySelector(cls));
-    part(".pd-tr-name").textContent = e.name;
+    part(".pd-tr-name").textContent = e.name.replace(/\.[^.]+$/, ""); // as the decks say it: without its ending
     part(".pd-tr-len").textContent = e.seconds == null ? "" : say.time(e.seconds);
     // its tempo and key once analysed (analysis.js), or how far its analysis is; with Fits, what it takes to fit
-    const done = e.bpm !== undefined ? sayFacts(e) : ""; // in the deck's words: a tempo not chosen is "as analysed", a weak key "uncertain"
+    const done = e.bpm === undefined ? "" : !e.bpm ? t("tracks.nobeat") : e.key ? t("tracks.facts", { bpm: Math.round(e.bpm), key: sayKey(e.key) }) : t("tracks.facts.bpm", { bpm: Math.round(e.bpm) });
     // the share counts the peaks; the tempo and the key, the longest step, come after them and give no share
     const running = !share ? t("tracks.analysis.running") : share >= 1 ? t("tracks.analysis.tempo") : t("tracks.analysis.share", { share: say.share(share) });
     const doing = { running, queued: t("tracks.analysis.queued"), failed: t("tracks.analysis.failed"), done: "" }[analysis];
@@ -458,6 +488,9 @@ export class PdTracks extends HTMLElement {
     const where = status === "ready" || status === "stored" ? "" : t(status === "kept" ? "tracks.is.kept" : status === "folder" ? "tracks.is.folder" : status === "refused" ? "tracks.is.refused" : e.folder ? "tracks.is.lost" : "tracks.is.missing");
     const kept = copy !== undefined ? t("library.is.keeping", { share: say.share(copy) }) : e.stored !== undefined ? t("library.is.kept") : unkept ? t(unkept === "full" ? "library.is.unkept.full" : "library.is.unkept.error") : "";
     part(".pd-tr-state").textContent = joined([decks.length > 0 && t("tracks.on.deck", { decks: both(decks) }), where, kept]);
+    const go = part(".pd-tr-go");
+    go.dataset.act = pick ? "find" : "load"; // its file is not at hand: a tap asks for it
+    li.toggleAttribute("data-fits", !!fit);
     li.dataset.status = status;
     li.toggleAttribute("data-kept", e.stored !== undefined);
     let keys = /** @type {HTMLElement | null} */ (li.querySelector(".pd-tr-acts"));
@@ -468,20 +501,17 @@ export class PdTracks extends HTMLElement {
     keys.className = "pd-tr-acts";
     keys.dataset.key = acts;
     const { name } = e;
-    const load = pick ? `<button type="button" class="pd-key" data-act="find" ${att("aria-label", "tracks.pick.of", { name })}>${html("tracks.pick")}</button>` : this.#decks.map((d) => `<button type="button" class="pd-key" data-act="load" data-deck="${d.id}" ${att("aria-label", "tracks.load.of", { name, deck: d.letter })}>${html("tracks.load", { deck: d.letter })}</button>`).join("");
     // inside a list a track is taken out of it; Remove, in the whole Library, takes it off the Library
     const leave = out ? `<button type="button" class="pd-key" data-act="out" ${att("aria-label", "library.out.of", { name })}>${html("library.out")}</button>` : `<button type="button" class="pd-key" data-act="remove" ${att("aria-label", "tracks.remove.of", { name })}>${html("tracks.remove")}</button>`;
-    keys.innerHTML = `${load}${leave}`;
+    keys.innerHTML = leave;
     li.append(keys);
     if (focused) /** @type {HTMLElement | null} */ (keys.querySelector("button"))?.focus();
   }
 
-  /** What a track takes to fit the playing one: its speed change, and how the keys stand. @param {Fit} fit */
+  /** How a song goes with the one that leads: its speed change, and how the keys stand. @param {Fit} fit */
   #fitWords(fit) {
-    const change = say.percent(fit.rate - 1);
-    const tempo = fit.times === 1 ? change : t(fit.times === 2 ? "library.fit.double" : "library.fit.half", { change });
-    const key = KEY_WORDS[fit.key];
-    return t("library.fit", { tempo, key: fit.sure ? key : t("library.key.unsure", { key }) });
+    const near = Math.abs(fit.rate - 1) <= WELL;
+    return near ? t(fit.key !== "unknown" ? "tracks.fits.well" : "tracks.fits.beat") : t("tracks.fits.far", { change: say.percent(fit.rate - 1) });
   }
 
   /** A key on a row. @param {HTMLElement | null} key */
@@ -489,7 +519,7 @@ export class PdTracks extends HTMLElement {
     const id = key?.closest("li")?.dataset.id;
     if (!key || !id) return;
     const act = key.dataset.act;
-    if (act === "load") this.dispatchEvent(new CustomEvent("pd-load", { bubbles: true, detail: { id, deck: key.dataset.deck } }));
+    if (act === "load") this.dispatchEvent(new CustomEvent("pd-load", { bubbles: true, detail: { id, deck: this.#deck } }));
     else if (act === "remove") this.#remove([id]);
     else if (act === "out") this.#out([id]);
     else if (act === "find") {
@@ -509,7 +539,7 @@ export class PdTracks extends HTMLElement {
     if (now !== pressed && now !== document.body && now?.isConnected) return;
     const left = [...this.parts.list.children];
     const target = left[Math.min(at, left.length - 1)];
-    /** @type {HTMLElement | null} */ (target?.querySelector("button") ?? this.parts.files.querySelector("button"))?.focus();
+    /** @type {HTMLElement | null} */ (target?.querySelector("button") ?? this.parts.files)?.focus();
   }
 
   /** Where the first of these tracks stands among the rows. @param {string[]} ids */
@@ -539,7 +569,7 @@ export class PdTracks extends HTMLElement {
     if (!twice(this.parts.clear, t("tracks.remove.all"), t("tracks.remove.all.again", { n }), t("tracks.remove.all.ask", { n }))) return;
     const freed = await this.tracks.clear();
     this.tell(joined([t("tracks.removed.all", { n }), this.#freedSaid(freed)], "kit.sentences.stopped"));
-    /** @type {HTMLElement | null} */ (this.parts.files.querySelector("button"))?.focus();
+    this.parts.files.focus();
   }
 
   // --- the person's own lists --------------------------------------------------------------------------------------

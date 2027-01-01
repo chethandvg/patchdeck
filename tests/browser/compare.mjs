@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The recorder's files against what was heard, in Node (tests/browser/recvis.mjs): a take downloaded with the app's
+// The recorder's files against what was heard, in Node (tests/browser/features.mjs): a take downloaded with the app's
 // own Download key, and a capture of the engine's output channels 1 and 2 (what the speakers got) made in the same
 // browser by a worklet of the test. Each frame of the take is found in the capture by the engine's frame (the
 // capture's frames are the context's; the engine's readings say which context frame is engine frame 0), and

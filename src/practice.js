@@ -16,8 +16,8 @@ import { STORES, Store } from "./store.js";
 /** Whether this page is a lesson's practice desk. */
 export const practising = new URLSearchParams(globalThis.location?.search ?? "").has("practice");
 
-/** What a practice desk does not take from the person's settings: their own free desk. */
-const NOT_READ = new Set(["desk:free"]);
+/** What a practice desk does not take from the person's settings: their own desk. */
+const NOT_READ = new Set(["desk"]);
 
 export class PracticeStore extends Store {
   /** @type {Map<string, Map<string, any>>} */

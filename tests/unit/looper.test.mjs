@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The looper (level 7): its sound half on the real engine (web-audio-kit's WebAssembly in Node), the page following
+// The looper (desk 7): its sound half on the real engine (web-audio-kit's WebAssembly in Node), the page following
 // its takes and turns from the readings, and its rules on the demo desk.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CLEAR_GAP_MS, CLEAR_MS, LOOP_BARS, deskBpmOf, followLoop } from '../../src/kinds.js';
 import { TABLE, loopBars, loopRoom } from '../../src/device.js';
 import { Rig } from '../../src/rig.js';
-import { setupOf } from '../../src/setups.js';
+import { setupOf } from '../desks.mjs';
 import { HALVES, blocksNeeded, sumsOf } from '../../src/sound.js';
 import { LOOPER_DESK, NodeEngine, desk, sleep, until } from './node-engine.mjs';
 
@@ -45,7 +45,7 @@ async function driven() {
   return { ...d, looper, block, step, go, until: until_, layers, inEngine: () => d.engine.reading(block).state };
 }
 
-test('the looper is one engine block with its level and Play; level 7 counts it, and one gain that sums its three inputs', () => {
+test('the looper is one engine block with its level and Play; desk 7 counts it, and one gain that sums its three inputs', () => {
   assert.deepEqual(HALVES.looper.chain, ['looper']);
   assert.deepEqual(HALVES.looper.values(/** @type {any} */ ({ on: true, controls: { level: 0.6, playing: false } })), [[0, 'on', 1], [0, 'level', 0.6], [0, 'play', 0]]);
   assert.deepEqual(HALVES.looper.values(/** @type {any} */ ({ on: false, controls: { level: 2, playing: true } })), [[0, 'on', 0], [0, 'level', 1], [0, 'play', 1]]);
@@ -81,7 +81,7 @@ test("the looper on the desk: made with its room, fed by the players summed, hea
     rig.set('drums', 'play', true);
     rig.set('looper', 'bars', 1);
     assert.match(looper.record(), /recording 1 bar from the next bar/);
-    assert.match(looper.overdub(), /the first take is still waiting or recording/, 'an Overdub during the first take says so');
+    assert.match(looper.overdub(), /the first recording is still waiting or running/, 'an Overdub during the first take says so');
     await until(() => looper.layers[0]?.from >= 0, 3000, 'the take\'s first frame');
     const from = looper.layers[0].from;
     // the take begins on the first frame of a bar of the desk's clock (a whole multiple of 4 beats, its frame rounded up)
@@ -97,7 +97,7 @@ test("the looper on the desk: made with its room, fed by the players summed, hea
     // an overdub records the next turn and is heard from the one after; refusals are said
     assert.match(looper.record(), /a loop is there/);
     assert.match(looper.overdub(), /layer 2 records the next turn/);
-    assert.match(looper.overdub(), /a take is there already/);
+    assert.match(looper.overdub(), /one is waiting or running already/);
     await until(() => looper.layers[1]?.state === 'recording', 8000, 'the overdub recording');
     assert.ok(looper.layers[1].from > from);
     await until(() => looper.layers[1].state === 'heard', 8000, 'the overdub heard');
@@ -155,7 +155,7 @@ test('a looper that is not made yet carries nothing: a module made before it nev
     const sumOf = (/** @type {string} */ id) => blocksOf(sound, /** @type {string} */ (sumsOf(id, rig.get(id).inputs, 2).ports[0]))[0];
     assert.deepEqual(sound.blocks.inputs(fx2), [sumOf('fx:2'), looper]);
     assert.equal(engine.x.eng_refused(), 0);
-    // going back to level 6 removes the looper into nothing: the master hears the players once, through its sums
+    // going back to desk 6 removes the looper into nothing: the master hears the players once, through its sums
     rig.load(setupOf(6));
     await sound.follow();
     assert.ok(!sound.blocks.blocks[looper].present);
@@ -253,7 +253,7 @@ test('Undo then Overdub at once with four layers: the page refuses the Overdub w
   assert.match(looper.overdub(), /layer 4 records the next turn/);
   go(9600);
   assert.deepEqual([layers(), inEngine()], ['heard,heard,heard,waiting', -4]);
-  assert.match(looper.undo(), /the take is cancelled/);
+  assert.match(looper.undo(), /the recording is cancelled/);
   go(9600);
   assert.match(looper.undo(), /layer 3 taken away/);
   go(9600);
@@ -284,10 +284,10 @@ test('a take the engine cancels by itself is said, with why; one the page took a
   const take = (state) => ({ state, from: -1 });
   const looper = (over) => ({ on: true, bars: 8, fits: [1, 2, 4], layers: [take('waiting')], controls: { bars: 8 }, turnAt: -1, loopBpm: 120, ...over });
   // the desk went to 59 BPM, where 8 bars no longer fit the room: the engine's reading keeps no layer
-  assert.equal(followLoop(looper({}), -1, 1000, 0, 59), 'the take is cancelled: 8 bars no longer fit at 59.0 BPM');
-  assert.equal(followLoop(looper({ on: false }), -1, 1000, 0, 120), 'the take is cancelled: the looper is off');
+  assert.equal(followLoop(looper({}), -1, 1000, 0, 59), 'the recording is cancelled: 8 bars no longer fit at 59.0 BPM');
+  assert.equal(followLoop(looper({ on: false }), -1, 1000, 0, 120), 'the recording is cancelled: Loops is off');
   // an overdub's take dropped (two layers heard, the third waiting): the reading keeps two
-  assert.equal(followLoop(looper({ fits: LOOP_BARS, layers: [take('heard'), take('heard'), take('waiting')] }), 500, 1000, 2, 120), 'the take is cancelled');
+  assert.equal(followLoop(looper({ fits: LOOP_BARS, layers: [take('heard'), take('heard'), take('waiting')] }), 500, 1000, 2, 120), 'the recording is cancelled');
   // the page's own Undo took the take away before it asked: nothing more is said
   assert.equal(followLoop(looper({ layers: [] }), -1, 1000, 0, 120), '');
   // a reading that keeps the take says nothing

@@ -33,7 +33,7 @@ export const PACKINGS = Object.freeze(["z", "b"]);
  * @typedef {{ limits?: Record<string, number>, midi?: boolean }} Ctx
  *   What the page knows that a file is read against: the engine's limits on this device (a setup), whether the browser has
  *   MIDI (a mapping).
- * @typedef {{ use: any, dropped?: import("./free.js").Dropped[], level?: number, named?: string }} Read
+ * @typedef {{ use: any, dropped?: import("./free.js").Dropped[], named?: string }} Read
  */
 
 /** @type {Readonly<Record<Kind, { format: string, version: number, schema: object, versionOf: (v: any) => unknown, nameOf: (v: any) => string, read: (v: any, ctx: Ctx) => Read | { error: string } }>>} */
@@ -46,7 +46,7 @@ export const SHARE = Object.freeze({
     nameOf: (v) => v.name,
     read: (v, { limits = {} }) => {
       const r = fromSaved(v, limits);
-      return "error" in r ? r : { use: r.setup, dropped: r.dropped, ...(r.level && { level: r.level }) };
+      return "error" in r ? r : { use: r.setup, dropped: r.dropped };
     },
   },
   theme: {

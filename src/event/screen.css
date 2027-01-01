@@ -1,52 +1,46 @@
 /* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
    SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
-/* The host's screen of an event (screen.js). It lays itself out by its own width, in the module and in the header's panel. Where
-   it is wide, the waiting line grows over the invite alone, whose keys do no guest any harm; and a press that comes just after
-   a list has moved its key is not taken (screen.js, SETTLE_MS). */
-@layer modules {
-  pd-host { display: block; container: pd-host / inline-size; min-inline-size: 0; transition: opacity var(--dj-slow) var(--dj-ease); }
-  @starting-style { pd-host { opacity: 0; } } /* it comes in place of the form: a cross-fade, no jump of light */
-  .eh { max-inline-size: 1400px; display: grid; gap: calc(var(--dj-gap) * 1.5); align-content: start; }
-  .eh-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 18px; }
-  .eh-title { margin: 0; font-family: var(--dj-font-display); font-size: var(--dj-t-3); font-weight: 800; overflow-wrap: anywhere; }
-  .eh h3, .eh .eh-invite > summary { margin: 0; font-family: var(--dj-font-display); font-size: var(--dj-t-2); font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; }
-  .eh :is(h3, .eh-title, .eh-list > li):focus-visible, .eh :is(input, select):focus-visible { outline: var(--dj-stroke-2) solid var(--dj-focus); outline-offset: 2px; box-shadow: 0 0 0 calc(var(--dj-stroke-2) * 2 + 2px) var(--dj-focus-2); }
-  .eh-keys { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
-  .eh-line { margin: 0; font-family: var(--dj-font-num); font-size: var(--dj-t-1); font-stretch: 87.5%; line-height: 1.45; color: var(--dj-ink-2); overflow-wrap: anywhere; }
-  .eh-line:empty { display: none; }
-  /* why a press was not taken: over the heading of its list, so nothing moves under the hand */
-  .eh section.eh-part { position: relative; }
-  .eh-settle { position: absolute; inset: 0 0 auto; padding-block: 2px; background: var(--dj-body); color: var(--dj-ink); font-weight: 700; pointer-events: none; }
-  .eh-col, .eh-part { display: grid; gap: var(--dj-gap); align-content: start; min-inline-size: 0; }
-  .eh-invite > summary { display: flex; align-items: center; gap: 8px; min-block-size: var(--dj-target); cursor: pointer; inline-size: fit-content; }
-  .eh-invite > summary::after { content: "+"; font-family: var(--dj-font-num); font-size: var(--dj-t-3); line-height: 1; }
-  .eh-invite[open] > summary::after { content: "\2212"; }
-  .eh-invite > summary:focus-visible { outline: var(--dj-stroke-2) solid var(--dj-focus); outline-offset: 2px; box-shadow: 0 0 0 calc(var(--dj-stroke-2) * 2 + 2px) var(--dj-focus-2); border-radius: var(--dj-r-1); }
-  .eh-invite canvas { display: block; inline-size: min(100%, 380px); aspect-ratio: 1; image-rendering: pixelated; border-radius: var(--dj-r-1); }
-  .eh-invite .pd-lib-field input { inline-size: 100%; font-family: var(--dj-font-num); }
-  .eh-list { display: grid; margin: 0; padding: 0; list-style: none; border-block-start: var(--dj-stroke) solid var(--dj-line); }
-  .eh-list:empty { display: none; }
-  .eh-list > li { display: grid; gap: 6px 12px; padding-block: 8px; border-block-end: var(--dj-stroke) solid var(--dj-line); }
-  .eh-name { min-inline-size: 0; font-weight: 700; font-size: var(--dj-t-2); overflow-wrap: anywhere; }
-  .eh-facts { font-family: var(--dj-font-num); font-size: var(--dj-t-1); font-variant-numeric: tabular-nums; line-height: 1.45; color: var(--dj-ink-2); }
-  .eh-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
-  .eh-top > .eh-who { display: grid; gap: 4px; flex: 1 1 180px; min-inline-size: 0; }
-  .eh-held { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-  .eh-held:empty { display: none; }
-  .eh-held > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; font-family: var(--dj-font-num); font-size: var(--dj-t-1); font-variant-numeric: tabular-nums; }
-  .eh-more { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; padding: 8px; border-radius: var(--dj-r-2); background: color-mix(in oklch, var(--dj-ink) 5%, transparent); }
-  .eh .pd-key[aria-pressed="true"] { background: var(--dj-ink); color: var(--dj-body); }
-  .eh .pd-key[aria-disabled="true"] { cursor: default; color: var(--dj-ink-2); box-shadow: none; background: transparent; }
-  /* a key that asks for a second press holds the room of both its faces, so nothing beside it moves between the two */
-  .eh-face { display: grid; justify-items: center; }
-  .eh-face > span { grid-area: 1 / 1; }
-  .pd-key:not([data-sure]) > .eh-face > :last-child, .pd-key[data-sure] > .eh-face > :first-child { visibility: hidden; }
-  .pd-key[data-sure] { border-color: var(--dj-ink); box-shadow: inset 0 0 0 var(--dj-stroke-2) var(--dj-ink); }
-  @container pd-host (min-width: 700px) {
-    .eh-cols { display: grid; grid-template-columns: minmax(280px, 0.8fr) minmax(0, 1.2fr); gap: 28px; align-items: start; }
-    .eh-cols > .eh-col { gap: calc(var(--dj-gap) * 1.5); }
-  }
-  @container pd-host (max-width: 699px) {
-    .eh-cols { display: grid; gap: calc(var(--dj-gap) * 1.5); }
-  }
+/* Play together's sheet (screen.js) and the friend's own page (guest.js): the code, who is there, what is asked for. */
+@layer sheets {
+  pd-together { display: contents; }
+  .pd-say:empty, .pt-list:empty, .pd-tiles:empty, .pt-speakers:empty { display: none; }
+  .pt-home { display: grid; gap: 14px; }
+  .pt-code { display: grid; justify-items: center; gap: 10px; text-align: center; }
+  .pt-code canvas { display: block; inline-size: min(100%, 252px, calc(var(--pd-vh) - 340px)); min-inline-size: 176px; aspect-ratio: 1; image-rendering: pixelated; border-radius: var(--dj-r-2); }
+  .pt-code canvas[data-none] { visibility: hidden; }
+  .pt-code p { margin: 0; max-inline-size: 30ch; font: 600 0.92rem/1.4 var(--dj-font-label); }
+  .pt-wrong { text-align: center; } .pt-wrong .pd-input { margin-block-start: 8px; }
+  .pt-who { display: grid; gap: 12px; } pd-together:not([data-met]) .pt-who .pd-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+  #together .pd-who { background: var(--dj-ground); color: var(--dj-ink); } #together small { color: inherit; }
+  .pt-seat { display: grid; place-items: center; align-content: center; gap: 4px; min-block-size: 74px; border-radius: var(--dj-r-2); box-shadow: inset 0 0 0 var(--dj-stroke) var(--dj-line); font: 700 0.7rem/1.2 var(--dj-font-label); color: var(--dj-ink-2); } .pt-seat small { font: 400 var(--dj-t-1)/1.2 var(--dj-font-num); }
+  .pt-who .pd-cap b { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pt-list { display: grid; margin: 0; padding: 0; list-style: none; }
+  .pt-list li { display: flex; align-items: center; gap: 8px; padding-block: 8px; border-block-end: var(--dj-stroke) solid var(--dj-line); font: 700 var(--dj-t-2)/1.3 var(--dj-font-label); }
+  .pt-list li > span { flex: 1; min-inline-size: 0; display: grid; overflow-wrap: anywhere; } .pt-list small { font: 400 var(--dj-t-1)/1.4 var(--dj-font-num); color: var(--dj-ink-2); } .pt-list .pd-key { flex: none; }
+  .pd-key[data-main] { background: var(--dj-ink); color: var(--dj-ground); }
+  .pd-key[aria-pressed="true"] { background: var(--dj-ink); color: var(--dj-body); }
+  .pt-does { display: flex; align-items: center; gap: 10px; margin: 0; font: 700 var(--dj-t-3)/1.3 var(--dj-font-label); } .pt-does .pd-who { inline-size: 34px; block-size: 34px; font-size: 0.95rem; }
+  .pd-tiles .pd-cap .pd-who { position: static; }
+  .pt-learns summary { min-block-size: var(--dj-target); display: flex; align-items: center; cursor: pointer; font: 700 var(--dj-t-2)/1.3 var(--dj-font-label); } .pt-learns p { margin: 0 0 10px; font: 400 var(--dj-t-1)/1.5 var(--dj-font-label); color: var(--dj-ink-2); }
+  /* with somebody there, the code makes room for them */
+  [data-met] .pt-code { grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; text-align: start; } [data-met] .pt-code canvas { inline-size: 132px; min-inline-size: 132px; }
+  [data-view="side"] pd-together:not([data-met]) .pt-home { grid-template-columns: auto minmax(0, 1fr); align-items: center; } [data-view="side"] pd-together .pt-code canvas { inline-size: min(190px, calc(var(--pd-vh) - 150px)); min-inline-size: 120px; }
+  [data-view="side"] pd-together:not([data-met]) .pt-code { grid-row: 1 / span 4; grid-template-columns: auto; } [data-view="side"] pd-together:not([data-met]) .pt-code p { display: none; } [data-view="side"] .pt-who .pd-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  [data-low] .pt-code canvas { inline-size: 190px; } [data-low] .pt-seat { min-block-size: 56px; }
+
+  /* --- the friend's own page: what stands over the frame until they play ------------------------------------------------------ */
+  pd-guest { display: contents; }
+  .gu-screen[hidden] { display: none; } .gu-screen h1 { outline: none; }
+  .gu-screen .pd-first-go { gap: 30px; } .gu-say { min-block-size: 2.8em; }
+  .gu-ring { position: relative; display: grid; place-items: center; inline-size: 210px; block-size: 210px; } .gu-ring > svg:first-child { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; } .gu-ring line { stroke-width: 6; stroke-linecap: round; stroke: oklch(var(--dj-light-l) var(--dj-light-c) calc(var(--dj-hue-lo) + (var(--dj-hue-hi) - var(--dj-hue-lo)) * var(--f))); } .gu-ring > .pd-icon { inline-size: 54px; block-size: 54px; } .gu-ring > .pd-who { inline-size: 84px; block-size: 84px; font-size: 2.1rem; }
+  [name="way"][data-looks] .gu-ring line { animation: pd-breathe 1.3s var(--dj-ease) infinite; animation-delay: calc(var(--k) * 54ms); }
+  .gu-picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; inline-size: min(100%, 560px); place-self: center; } .gu-picks .pd-cap { min-block-size: 116px; } .gu-picks .pd-cap > span { font-size: 1rem; gap: 8px; } .gu-picks .pd-cap .pd-icon { scale: 1.3; } .gu-picks .pd-cap[data-small] { min-block-size: 72px; } .gu-picks .pd-cap[data-small] .pd-icon { scale: 1; }
+  .gu-screen .pd-two > :not([hidden]):only-child, .gu-screen .pd-two > .pd-cap:not([hidden]):last-child:nth-last-child(1 of :not([hidden])):nth-child(1 of :not([hidden])) { grid-column: 1 / -1; } .gu-screen .pd-cap[name="listen"][aria-pressed="true"] > span { background: var(--dj-ink); color: var(--dj-ground); }
+  .gu-me { justify-self: center; min-block-size: var(--dj-target); border: 0; background: none; color: var(--dj-ink-2); font: 400 var(--dj-t-2)/1.4 var(--dj-font-label); cursor: pointer; } .gu-me b { color: var(--dj-ink); text-decoration: underline; text-underline-offset: 3px; } .gu-me:focus-visible { outline: var(--dj-stroke-2) solid var(--dj-focus); border-radius: var(--dj-r-1); }
+  .pd-menu .pd-who { flex: none; }
+  .gu-list { display: grid; margin: 0; padding: 0; list-style: none; } .gu-list li { display: flex; align-items: center; gap: 10px; padding-block: 8px; border-block-end: var(--dj-stroke) solid var(--dj-line); } .gu-list li > :first-child { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; } .gu-list small { color: var(--dj-ink-2); font: 400 var(--dj-t-1)/1.4 var(--dj-font-num); } .gu-wished { display: grid; } .gu-votes { display: flex; align-items: center; gap: 6px; } .gu-list li[data-played] { opacity: 0.7; } .gu-list progress { inline-size: 80px; }
+  /* a friend works the desk and does not rebuild it */
+  :root[data-pd-guest] :is([data-leaves], dj-deck [name="another"], dj-deck [name="unload"]) { display: none; } :root[data-pd-guest]:not([data-pd-whole]) dj-pads :is([name="beat"], [name="mode"]) { display: none; }
+  [data-view="side"] .gu-picks { grid-template-columns: repeat(3, minmax(0, 1fr)); inline-size: 100%; gap: 10px; } [data-view="side"] .gu-picks .pd-cap { min-block-size: 76px; } [data-view="side"] .gu-picks .pd-cap[data-small] { min-block-size: 54px; } [data-view="side"] .gu-ring { inline-size: 130px; block-size: 130px; }
+  [data-low] .gu-picks .pd-cap { min-block-size: 88px; } [data-low] .gu-picks .pd-cap[data-small] { min-block-size: 60px; } [data-low] .gu-ring { inline-size: 160px; block-size: 160px; }
 }

@@ -62,9 +62,13 @@ export class El extends EventTarget {
   toggleAttribute(name, on = !this.hasAttribute(name)) { on ? this.setAttribute(name, '') : this.removeAttribute(name); return on; }
   get attributes() { return [...this.#attributes].map(([name, value]) => ({ name, value })); }
   get id() { return this.getAttribute('id') ?? ''; }
+  set id(v) { this.setAttribute('id', v); }
   get className() { return this.getAttribute('class') ?? ''; }
   set className(v) { this.setAttribute('class', v); }
   get name() { return this.getAttribute('name') ?? ''; }
+  set name(v) { this.setAttribute('name', v); }
+  get open() { return this.hasAttribute('open'); }
+  get childElementCount() { return this.children.length; }
   get hidden() { return this.hasAttribute('hidden'); }
   set hidden(v) { this.toggleAttribute('hidden', !!v); }
   get firstElementChild() { return this.children[0] ?? null; }
@@ -95,7 +99,9 @@ export class El extends EventTarget {
   /** A picture that takes everything and shows nothing: each of its points is black. */
   getContext() { const of = (w, h) => ({ data: Uint8ClampedArray.from({ length: 4 * w * h }, (_, i) => (i % 4 === 3 ? 255 : 0)) }); return new Proxy({}, { get: (_, name) => (name === 'createImageData' ? of : name === 'getImageData' ? (_x, _y, w, h) => of(w, h) : () => {}), set: () => true }); }
   showModal() { this.setAttribute('open', ''); }
-  close() { this.removeAttribute('open'); }
+  close() { if (!this.open) return; this.removeAttribute('open'); this.dispatchEvent(new Event('close')); }
+  select() {}
+  scrollIntoView() {}
   /** An event that goes up: every element on the way hears it, with the first as its target. */
   dispatchEvent(event) {
     if (!event.bubbles) return super.dispatchEvent(event);

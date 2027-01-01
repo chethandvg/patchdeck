@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The page: one rig (the single truth of the desk), its modules on one stage, the Library (the track list, with
-// the music it keeps on the device), and the sound, which starts with one tap. The levels of setups.js this device holds, and Free: the person's own desk (free.js), edited
-// in edit mode (edit.js) and kept on the device.
+// The page: one rig (the single truth of the desk), the frame that shows its parts one at a time (frame.js), the sheets that lie
+// over it, the person's songs, with the music they keep on the device, and the sound, which starts with the first tap. The desk is
+// the person's own: it opens as it was left (keep-desk.js), on a first visit as two songs, drums and keys (desks.js).
 //   ?demo   the desk runs on the made-up signal, with no sound (pictures, a machine without sound)
 //   ?all    what is off screen keeps drawing (pictures of the whole page)
 
@@ -11,19 +11,28 @@ import { both, html, joined, list as listed, t } from "./text.js"; // first: the
 import "@chethandvg/design-system/tokens.css";
 import "@chethandvg/design-system/kit.css";
 import "./app.css";
-import "./desk.css";
-import { announce, clock, drive, release, setControls, setMotion, setSeeds, setTheme, setTouch, viewOf } from "@chethandvg/design-system";
+import "./frame.css";
+import "./modules/parts.css";
+import { announce, clock, drive, release, setMotion, setSeeds, setTheme, viewOf } from "@chethandvg/design-system";
 import { Engine, PROCESSOR_URL, compileEngine } from "@chethandvg/web-audio-kit/host.js";
 import { decodeFile, soundFormat } from "@chethandvg/web-audio-kit/decode.js";
 import { mp4Header } from "@chethandvg/web-audio-kit/mp4.js";
 import { ANALYSIS_RATE, Analyses, analysisDue, factsOf, fitsAnalysis, keepMarks } from "./analysis.js";
-import { askLastingStorage, blockMs, canAnalyse, canPlay, capabilities, watchFinger, connectRoute, decoderAt, deckRoom, deckShare, deviceSettings, engineLimits, fitsMemory, headerSound, keepGuest, keepPhones, keptEars, keptRoute, keptSink, keptVisitors, keepVisitors, keepLibrary, keptLibrary, keptMidiKeys, lockScreen, playsType, routesHere, screenAwake, soundOf, startFromTap, tooBusy, watchSound } from "./device.js";
+import { askLastingStorage, blockMs, canAnalyse, canPlay, capabilities, connectRoute, decoderAt, deckRoom, deckShare, deviceSettings, engineLimits, fitsMemory, headerSound, keepGuest, keepPhones, keptEars, keptRoute, keptSink, keptVisitors, keepVisitors, keepLibrary, keptLibrary, keptMidiKeys, lockScreen, playsType, routesHere, screenAwake, soundOf, startFromTap, watchSound } from "./device.js";
+import { Blend } from "./blend.js";
 import { calmly } from "./calm.js";
-import { FREE_KEY, editDesk, keepLeftDesk, orderDesk, placeModules } from "./edit.js";
-import { formOf, fourAcross, isLow, stacks, stripsAcross, wholeHands } from "./forms.js";
-import { freeOf, fromSaved, levelsHeld, openingLevel, toSaved, unfollowedWords } from "./free.js";
+import { DeskSheet } from "./desk-sheet.js";
+import { withSongs } from "./demo-songs.js";
+import { deskOf } from "./desks.js";
+import { Frame } from "./frame.js";
+import { fromSaved, sideOf, toSaved } from "./free.js";
+import { icon } from "./icons.js";
+import { DESK_KEY, keepDesk, keepLeftDesk } from "./keep-desk.js";
 import { moduleWords } from "./names.js";
-import { rotateKey } from "./rotate.js";
+import { SONGS } from "./parts.js";
+import { turnKey } from "./rotate.js";
+import { listenSheets, openSheet, shutAll } from "./sheet.js";
+import { goOn, isOurs, lend, starterId } from "./starters.js";
 import { fileWorker, pageReader } from "./reader.js";
 import "./modules/deck.js";
 import "./modules/fx.js";
@@ -31,7 +40,6 @@ import "./modules/mixer.js";
 import "./modules/strip.js";
 import "./modules/players.js";
 import "./modules/instrument.js";
-import "./modules/waves.js";
 import "./modules/recorder.js";
 import "./modules/visuals.js";
 import "./modules/looper.js";
@@ -40,12 +48,12 @@ import "./modules/controller.js";
 import { Inputs } from "./inputs.js";
 import "./modules/inputs.js";
 import { PageEvent } from "./event/event.js";
-import "./modules/event.js";
+import { Together } from "./together.js";
+import { ownMoves } from "./touch.js";
 import "./modules/space.js";
 import "./share-panel.js";
 import "./credits.js";
 import "./help.js";
-import "./event/join.js";
 import { Control } from "./control.js";
 import { LevelLimit } from "./level-limit.js";
 import "./limit-panel.js";
@@ -53,10 +61,9 @@ import { Packs } from "./instruments.js";
 import "./lessons.js";
 import { PlayKeys } from "./play-keys.js";
 import { PracticeStore, practising } from "./practice.js";
-import { HEADS, LINES, Rig, formOf as formOfDeck, leadDeck as leadOf, tempoBpm } from "./rig.js";
+import { LINES, Rig, leadDeck as leadOf, sidesOf, tempoBpm } from "./rig.js";
 import { FOLDERS, MIB } from "./room.js";
 import { OwnTake } from "./own-take.js";
-import { LEVELS as LADDER, setupOf } from "./setups.js";
 import { isInvite } from "./share.js";
 import "./settings-doors.js";
 import { Sound, TrackDeck } from "./sound.js";
@@ -71,46 +78,26 @@ import { because, plain, whyOf } from "./why.js";
 
 const ask = new URLSearchParams(location.search);
 const demo = ask.has("demo");
-/** This page was opened with an invite, or its tab has a place at an event: it is a guest's, and no desk loads (index.html says so before the first drawing). */
+/** This page was opened with an invite, or its tab has a place at somebody's desk: it is a guest's, and no desk loads (index.html says so before the first drawing). */
 const asGuest = document.documentElement.hasAttribute("data-pd-guest");
 const $ = (/** @type {string} */ id) => /** @type {any} */ (document.getElementById(id));
 const app = $("app");
 const desk = $("desk");
 const list = $("tracks");
-const status = $("status");
 app.toggleAttribute("data-practice", practising);
 const store = practising ? new PracticeStore() : new Store(); // a lesson's practice desk keeps nothing (practice.js)
 const row = deviceSettings();
 const caps = capabilities();
-/** The engine's limits on this device, as the sound will have them (at 48 kHz; the Add list counts blocks, not samples). */
+/** The engine's limits on this device, as the sound will have them (at 48 kHz; what can be added is counted in blocks, not samples). */
 const limits = engineLimits(row, 48000);
-/**
- * The levels the level choice offers: those of setups.js this device holds, counted as the Add list counts (free.js,
- * levelsHeld), then 0, Free, the person's own desk; `leftOut` says in words why a level is not offered (level 7's four
- * decks on a small device), on the skill line of the highest level offered.
- */
-const { held, words: leftOut } = levelsHeld(LADDER, limits);
-const LEVELS = [...held, 0];
-const top = Math.max(...held);
-/** The skill line of a level: its setup's skill, and at the highest level offered why the next one is not. @param {string | undefined} skill @param {number} level */
-const skillSaid = (skill, level) => joined([skill, level === top && leftOut], "kit.sentences.stopped");
-// The header has its height before the page first waits for anything, so nothing in it moves after the frame in which
-// Start sound first works: the level choice has its keys (set after the waits, they moved Start down by 176 px on a
-// phone), and the skill line holds, unseen in one place, each sentence it may say, so it neither grows when the level's
-// sentence comes (16 to 32 px) nor changes its height with the level.
-const level = $("level");
-level.options = LEVELS.map((n) => [n, n ? t("level.option", { number: n, name: setupOf(n).name }) : setupOf(n).name]);
+listenSheets();
+/** Where the slider stands on a new desk: the first song is heard, and a little of the second. */
+const OPENS_AT = 0.12;
 /** The body colours of the Settings choice: the system's, the four of the design system (and then the person's own: themeChoices). */
 const THEME_CHOICES = [["", t("settings.theme.system")], ["olive", t("settings.theme.olive")], ["putty", t("settings.theme.putty")], ["graphite", t("settings.theme.graphite")], ["clay", t("settings.theme.clay")]];
 $("theme").options = THEME_CHOICES;
-$("controls").options = [["sliders", t("settings.controls.sliders")], ["knobs", t("settings.controls.knobs")]];
-const said = document.createElement("span");
-$("skill").replaceChildren(said, ...LEVELS.map((n) => Object.assign(document.createElement("span"), { className: "pd-room", ariaHidden: "true", textContent: skillSaid(setupOf(n).skill, n) })));
-// The Rotate key (rotate.js): offered or not, and the desk turned as the kept choice says, before the first wait too; it
-// lays the desk out again (fit) once it has turned it, before the page's own resize listener runs
-const turn = rotateKey({ key: $("turn"), caps, row, laid: () => fit() });
-// a finger works the page: the players' grids keep 56 px cells in the laptop form too (players.css, data-pd-finger)
-watchFinger((on) => document.documentElement.toggleAttribute("data-pd-finger", on));
+$("ring").innerHTML = Array.from({ length: 24 }, (_, k) => `<line style="--f:${(k / 23).toFixed(3)};--k:${k}" x1="126" y1="6" x2="126" y2="19" transform="rotate(${k * 15} 126 126)"/>`).join("");
+for (const el of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-icon]"))) el.insertAdjacentHTML("afterbegin", icon(String(el.dataset.icon)));
 
 // --- the rig: the single truth of the desk ------------------------------------------------------
 const rig = new Rig(undefined, demo ? {} : { makeDeck: (module, r) => new TrackDeck(module, r) });
@@ -123,12 +110,18 @@ if (!practising) /** @type {any} */ ($("limit")).mount(levelLimit);
 drive(rig);
 rig.addEventListener("stop", () => release(rig));
 desk.rig = rig;
-// the recorder of level 7 (recorder.js): one for the page; it records once the sound is on
+const frame = new Frame({ app, desk, rig, row: $("dock"), hint: $("hint"), where: $("where"), toasts: $("toasts"), volume: $("volume") });
+// the key that turns the page for a phone whose own turning is locked (rotate.js); before the page first waits for anything, so it
+// has its shape from the first frame
+ownMoves(/** @type {HTMLElement} */ (document.querySelector(".pd")));
+const turn = turnKey({ key: $("turn"), caps, laid: () => frame.fit() });
+frame.fit();
+// the recorder (recorder.js): one for the page; it records once the sound is on
 const recorder = (rig.recorder = new Recorder({ row, caps, folder: practising ? FOLDERS.practice : FOLDERS.takes }));
 // the page's one event (event/event.js): nothing of it is loaded and no server is asked before it is started. It listens
 // to the rig before the desk does, so what a load took from its guests is known when the load is said (loadSaid)
 const pageEvent = (/** @type {any} */ (rig).event = new PageEvent({ rig, row, caps, base: new URL("./", location.href).href, say: announce }));
-pageEvent.alone = practising; // from the page's first line, whichever lesson it is and whenever Start event is pressed
+pageEvent.alone = practising; // from the page's first line, whichever lesson it is
 // the recorded instruments' packs, fetched only when one is chosen and kept on the device from then on (instruments.js)
 rig.packs = new Packs({ store: caps.caches ? caches : null });
 // the computer's keys and a MIDI keyboard, for the module of the desk that has them (play-keys.js)
@@ -137,7 +130,10 @@ rig.keys.listen();
 // the hardware controller's glue: it works the desk's controls as a hand does, while a controller module is on the desk
 const control = (desk.control = new Control({ rig, stage: desk, store, caps }));
 /** Hooks for the browser tests (tests/browser) and for a lesson on its practice desk (src/lessons/): the rig, the list, once started the sound, and what read the last track. */
-const hooks = ((/** @type {any} */ (window)).patchdeck = { rig, control, turn, ready: false, sound: /** @type {Sound | null} */ (null), problem: "", via: "", load: /** @type {number | null} the audio thread's latest mean share of a block */ (null), recorder, /** The ground of events (src/link/), fetched only when it is asked for. */ link: () => import("./link/index.js"), /** What stands on the two screens of an event besides their own things. */ parts: () => import("./event/parts.js") });
+const hooks = ((/** @type {any} */ (window)).patchdeck = { rig, control, turn, frame, ready: false, sound: /** @type {Sound | null} */ (null), problem: "", via: "", load: /** @type {number | null} the audio thread's latest mean share of a block */ (null), recorder, /** The ground of events (src/link/), fetched only when it is asked for. */ link: () => import("./link/index.js"), /** What stands on the two screens of an event besides their own things. */ parts: () => import("./event/parts.js") });
+
+/** The desk goes over to the other song by itself (blend.js). */
+const blend = (/** @type {any} */ (rig).blend = new Blend(rig));
 
 /** @type {Sound | null} */
 let sound = null;
@@ -145,14 +141,11 @@ let sound = null;
 let starting = null;
 const awake = screenAwake();
 
-/** @param {string} text */
-const tell = (text) => {
-  status.textContent = text;
-  announce(text);
-};
-
-/** The decks of the level, for the track list: those a hand here may work. */
-const decksOf = () => [...rig.modules.values()].filter((m) => m.type === "deck" && rig.may(m.id)).map((m) => ({ id: m.id, letter: m.spec.deck ?? m.id.slice(-1) }));
+/** What a person has to see: a line over the part for a few seconds, which is said too. @param {string} text */
+const tell = (text) => void (text && frame.toast(text));
+document.addEventListener("pd-line", (e) => tell(/** @type {CustomEvent} */ (e).detail.text)); // line.js
+/** The song sheet says its own news; with the sheet closed the page does. */
+list.addEventListener("pd-said", (/** @type {CustomEvent} */ e) => $("sheet-songs").open || frame.toast(e.detail.text));
 
 /** The decks that hold a track. */
 const loadedDecks = () => [...rig.modules.values()].filter((m) => m.type === "deck" && m.deck?.track.loaded);
@@ -170,7 +163,8 @@ const lock = lockScreen((on) => /** @type {any} */ (leadDeck())?.play?.(on));
 function musicChanged() {
   const on = musicOn();
   awake.set(on || !!rig.visitors); // in the visitor mode the screen stays awake whether music plays or not
-  $("update").button?.setAttribute("aria-disabled", String(on)); // it stays a tab stop, and says why when pressed
+  $("update").setAttribute("aria-disabled", String(on)); // it stays a tab stop, and says why when pressed
+  app.toggleAttribute("data-plays", on);
   const lead = leadDeck();
   lock.show(lead ? { title: lead.deck.track.title, artist: t("app.title"), playing: lead.deck.playing } : null);
 }
@@ -188,82 +182,51 @@ recorder.addEventListener("change", musicChanged);
 pageEvent.addEventListener("change", musicChanged);
 
 /**
- * The free desk: the one kept on this device, whose modules take its power and controls (`take`: also those that stay
- * from the desk in use), else one made from the desk in use (free.js, freeOf: its modules, decks of the full form, the
- * headphones on). A kept desk that does not load here says why, and a new one is made.
- * @returns {Promise<{ setup: { skill?: string, modules: any[] }, take: boolean }>}
+ * The desk this page opens with: the one kept on this device, or the first visit's. A kept desk that does not load here says why, and
+ * a new one is made.
+ * @returns {Promise<{ setup: { name?: string, modules: any[] }, take: boolean }>}
  */
-async function freeDesk() {
-  const kept = await store.get("settings", FREE_KEY).catch(() => null);
+async function openingDesk() {
+  if (demo) return { setup: withSongs(deskOf("band")), take: true };
+  const kept = await store.get("settings", DESK_KEY).catch(() => null);
   if (kept) {
     const read = fromSaved(kept, limits);
     if ("setup" in read) {
       // what this device cannot run is left out (a desk kept on a larger device's row), and said
-      if (read.dropped.length) tell(t("share.free.left", { names: listed(read.dropped.map((d) => d.what ?? moduleWords(d.id))) }));
+      if (read.dropped.length) tell(t("desk.kept.left", { names: listed(read.dropped.map((d) => d.what ?? moduleWords(d.id))) }));
       return { setup: read.setup, take: true };
     }
-    tell(joined([read.error, t("app.free.new")]));
+    tell(joined([read.error, t("desk.kept.new")]));
   }
-  return { setup: freeOf(rig.setup ? rig.current() : setupOf(6)), take: false }; // on a first visit that opens at Free: level 6's desk
+  return { setup: deskOf("band", deskSheet.fits), take: false };
 }
 
-/** @param {number} level */
-async function useLevel(level) {
-  if (level !== 0) return useSetup(setupOf(level), level);
-  const { setup, take } = await freeDesk();
-  return useSetup(setup, 0, { take });
-}
-
-/** What a load did, in words (Rig.load): the decks it paused, the outside inputs it took out, and the decks that left their loop; "" for none. @param {{ paused?: string[], left?: string[] }} done */
-const loadSaid = ({ paused = [], left = [] }) => {
-  const decks = (/** @type {string[]} */ ids) => both(ids.map((id) => rig.get(id)?.spec.deck ?? id));
+/** What a load did, in words (Rig.load): the songs it paused and the outside inputs it took out; "" for none. @param {{ paused?: string[] }} done */
+const loadSaid = ({ paused = [] }) => {
   const lines = paused.filter((id) => LINES.has(rig.get(id)?.type ?? ""));
   const stopped = paused.filter((id) => !lines.includes(id));
-  return joined([stopped.length > 0 && t("app.paused", { n: stopped.length, decks: decks(stopped) }), lines.length > 0 && t("app.unheard", { n: lines.length, names: both(lines.map(moduleWords)) }), left.length > 0 && t("app.left.loop", { n: left.length, decks: decks(left) }), pageEvent.rests]);
+  return joined([stopped.length > 0 && t("app.paused", { n: stopped.length, decks: both(stopped.map((id) => rig.get(id)?.spec.deck ?? id)) }), lines.length > 0 && t("app.unheard", { n: lines.length, names: both(lines.map(moduleWords)) }), pageEvent.rests]);
 };
 
 /**
- * Puts a setup on the desk (a level's, the free desk, or another one: the tests use it). A deck that its strip had
- * silenced and that would now be heard is paused, and a deck that goes below form 5 leaves its loop (Rig.load);
- * returns that in words, or "". Every live input closes first: another desk never comes with one open.
- * @param {{ skill?: string, modules: any[] }} setup
- * @param {number} level The level whose layout the desk takes (0: Free).
+ * Puts a desk in the place of this one: a ready desk, a kept or a shared one. A song that its strip had silenced and that would now
+ * be heard is paused (Rig.load); gives that in words, or "". Every live input closes first: another desk never comes with one open.
+ * @param {{ name?: string, modules: any[] }} setup
  * @param {{ take?: boolean }} [options] `take`: the modules that stay take the setup's power and controls (Rig.load).
  */
-function useSetup(setup, level, options) {
+function useSetup(setup, options) {
   inputs.closeAll();
-  desk.dataset.level = String(level);
-  said.textContent = skillSaid(setup.skill, level);
-  if (level !== 0) {
-    editing?.flush(); // a change of the free desk still waiting is kept before another desk loads
-    editing?.edit(false); // edit mode is the free desk's
-  }
   return loadSaid(rig.load(setup, options));
 }
 
-/**
- * The desk follows the rig on every change (a level, an edit of the free desk, a power switch, a track): what it holds
- * (data-strips, data-players, data-fx, data-watch), every module's element in its place (edit.js), the track list's decks, and the
- * arrangement (fit). A load that paused a deck or left a loop says so.
- * @param {Event} [e]
- */
+/** The desk follows the rig on every change (a part added, a power switch, a song): its elements in their places, and what it says. @param {Event} [e] */
 function deskChanged(e) {
-  list.decks = decksOf();
+  list.decks = [...rig.modules.values()].filter((m) => m.type === "deck" && rig.may(m.id)).map((m) => ({ id: m.id, letter: m.spec.deck ?? m.id.slice(-1) }));
   decksChanged();
-  dress(rig);
+  frame.place();
   const detail = /** @type {CustomEvent} */ (e)?.detail;
   const said = detail?.what === "load" ? loadSaid(detail) : "";
-  if (said) status.textContent = said;
-}
-/** What the desk holds, its elements in their places, and its arrangement, from the rig it shows: this device's, or on a guest's page the host's (event/guest.js). @param {Rig} rig */
-function dress(rig) {
-  const types = new Set([...rig.modules.values()].map((m) => m.type));
-  desk.toggleAttribute("data-strips", types.has("channel")); // the mixer holds the channel strips
-  desk.toggleAttribute("data-players", types.has("pads") || types.has("drums") || types.has("synth") || types.has("looper") || types.has("instrument"));
-  desk.toggleAttribute("data-fx", types.has("fx")); // and the effects unit, between the crossfader and the master
-  desk.toggleAttribute("data-watch", types.has("recorder") || types.has("visuals") || types.has("controller") || types.has("space") || types.has("event")); // the watchers' row
-  placeModules(desk, rig);
-  fit();
+  if (said) tell(said);
 }
 rig.addEventListener("change", deskChanged);
 
@@ -296,31 +259,28 @@ function startSound() {
   if (!ctx) return Promise.reject(plain(t("app.noengine")));
   const resumed = startFromTap(ctx); // first, while the tap still counts
   starting = (async () => {
-    tell(t("app.starting"));
     await resumed;
     const [wasm] = await fetchEngine(ctx);
     // four channels: the main output on 1 and 2, the headphones on 3 and 4 (connectRoute routes them)
     const engine = await Engine.create(ctx, wasm, { limits: engineLimits(row, ctx.sampleRate), readingsPerSecond: row.readingsPerSecond, channels: 4 });
     await engine.ready;
     const s = new Sound({ ctx, engine, wasm, row, packs: rig.packs });
-    s.onsay = tell;
+    s.onsay = announce;
     // a change of the desk the engine could not follow (it had no room for it): said in words, the technical ones kept
     s.onproblem = (err) => {
       hooks.problem = String(err?.message ?? err);
-      tell(unfollowedWords(desk.dataset.level === "0"));
+      tell(t("app.unfollowed"));
     };
     sound = s;
     recorder.attach(s, rig);
     await route();
     await s.attach(rig);
     watchSound(ctx, ({ needsTap, context }) => {
-      app.toggleAttribute("data-stopped", needsTap);
-      $("start").hidden = !needsTap;
+      $("start").hidden = !needsTap; // the sound was interrupted (a call, another app): one tap brings it back
       if (needsTap) tell(t(context === "interrupted" ? "app.stopped.interrupted" : "app.stopped"));
     });
-    $("start").hidden = true;
-    tell(t("app.on.load"));
     hooks.sound = s;
+    app.toggleAttribute("data-sounds", true);
     pageEvent.host?.soundOn(); // guests may have asked for the mix before there was a sound
     return s;
   })();
@@ -334,7 +294,7 @@ function startSound() {
 }
 
 $("start").addEventListener("click", () => {
-  if (sound) startFromTap(sound.ctx).then((on) => on && tell(t("app.on.again")));
+  if (sound) startFromTap(sound.ctx).then((on) => on && ($("start").hidden = true));
   else startSound().catch(() => {});
 });
 
@@ -342,13 +302,11 @@ $("start").addEventListener("click", () => {
 const inputs = /** @type {any} */ (rig).inputs = new Inputs({ rig, ctx, row, start: startSound, say: announce, tabs: caps.tabSound });
 inputs.addEventListener("change", musicChanged);
 $("inputs").mount({ rig, inputs, desk });
-$("event").mount({ rig, event: pageEvent, desk });
 // an instrument was chosen: its sound is brought in once the sound is on, which this tap may start (instruments.js, want)
 desk.addEventListener("pd-start", () => asGuest || startSound().catch(() => {})); // on a co-host's desk the host has the sound
 
-// how late this output is: the delay tool stands where the outputs are chosen, on the master, and in Settings (delay.js)
+// how late this output is: the delay tool stands where the outputs are chosen, with the volume (delay.js)
 const delay = /** @type {any} */ (rig).delay = { row, start: startSound };
-/** @type {any} */ ($("delay")).mount(delay);
 /** Finished sound that may be handed to the phones of an event (event/speakers.js): files alone, so a live input can never be picked. */
 /** @type {any} */ (rig).finished = {
   start: startSound,
@@ -427,6 +385,7 @@ let refit;
 rig.addEventListener("set", (/** @type {CustomEvent} */ e) => {
   const { id, control, value } = e.detail;
   if (control === "play" || control === "playing") musicChanged(); // the drum machine's Play, the looper's
+  if (id === "cross" && control === "value" && Math.abs(value - OPENS_AT) > 0.25) frame.did("slide");
   if (control === "tempo") {
     // a deck's tempo moved: once it rests, the tracks that fit it are found again (the Library's Fits)
     clearTimeout(refit);
@@ -536,8 +495,52 @@ keepMarks({ rig, desk, analyses }); // a deck's cue points and its Tempo reading
  */
 const decodeRead = (s, read) => decodeFile(s.ctx, read.bytes, { maxSamples: deckRoom(row, s.ctx.sampleRate), transfer: true });
 
-list.addEventListener("pd-load", (/** @type {CustomEvent} */ e) => rig.may(e.detail.deck) && loadOnto(e.detail.id, e.detail.deck));
-/** A track of the Library onto a deck; inside a press, which may start the sound. @param {string} id @param {string} deckId */
+list.addEventListener("pd-load", (/** @type {CustomEvent} */ e) => {
+  if (!rig.may(e.detail.deck)) return;
+  shutAll();
+  playOn(e.detail.id, e.detail.deck);
+});
+/** Opens the songs for a deck: a tap on one puts it there. */
+desk.addEventListener("pd-songs", (/** @type {CustomEvent} */ e) => songsFor(e.detail.deck));
+/** @param {string} deck @param {string} [title] Shown at once: what a friend asked for. */
+function songsFor(deck, title = "") {
+  const sheet = $("sheet-songs");
+  sheet.querySelector("h2").textContent = t("songs.for", { deck: String(rig.get(deck)?.spec.deck ?? "") });
+  list.deck = deck;
+  list.find(title);
+  shutAll();
+  openSheet(sheet);
+}
+/** The deck that is heard least: for the song that comes next. */
+function quietDeck() {
+  const heard = (/** @type {any} */ m) => (m.deck.playing ? 1 + shareOf(m.spec.deck) : 0);
+  return [...rig.modules.values()].filter((m) => m.type === "deck").sort((a, b) => heard(a) - heard(b))[0]?.id ?? "deck:A";
+}
+/** A song onto a deck, where it starts by itself: on the beat of the one that plays. @param {string} id @param {string} deckId */
+async function playOn(id, deckId) {
+  if (!(await loadOnto(id, deckId))) return false;
+  const m = /** @type {any} */ (rig.get(deckId));
+  const beside = () => loadedDecks().some((x) => x.id !== deckId && x.deck.playing);
+  const together = () => m.sync(true).catch(() => {});
+  if (beside() && m.deck.grid) await together();
+  else if (beside()) {
+    // its beat is not known yet: once it is, the song goes onto the beat of the other, as long as it is not heard yet
+    const known = () => {
+      if (m.deck.track.id !== id) return rig.removeEventListener("change", known);
+      if (!m.deck.grid) return;
+      rig.removeEventListener("change", known);
+      if (beside() && shareOf(m.spec.deck) < UNHEARD) together();
+    };
+    rig.addEventListener("change", known);
+  }
+  m.play(true);
+  return true;
+}
+/** Below this share of the slider a song counts as not heard yet. */
+const UNHEARD = 0.3;
+/** How much of a song the slider lets through. @param {string} letter */
+const shareOf = (letter) => sidesOf(/** @type {any} */ (rig.get("cross") ?? { on: false }))[sideOf(letter)];
+/** A track of the Library onto a deck; inside a press, which may start the sound. True once the deck has it. @param {string} id @param {string} deckId */
 async function loadOnto(id, deckId) {
   const module = rig.get(deckId);
   const entry = tracks.list.get(id);
@@ -547,6 +550,15 @@ async function loadOnto(id, deckId) {
   begun.catch(() => {});
   loading.push(id);
   try {
+    if (entry.lent) {
+      const s = await begun;
+      await s.load(module, entry.lent.sound(s.ctx.sampleRate), { id, title: entry.name }, (await analyses.get(id)) ?? null);
+      const now = await analyses.get(id); // its picture may have been drawn while it loaded
+      if (now) s.analysed(id, now);
+      module.setCues?.(module.twinCues?.() ?? []);
+      announce(t("load.done", { name: entry.name, deck: letter }));
+      return true;
+    }
     const file = await tracks.file(id, true);
     if (!file) return tracks.list.has(id) ? list.tell(t("load.nofile", { name: entry.name })) : undefined; // else another page removed it: its row went
     if (!fitsMemory(file, row)) return list.tell(t("load.large.most", { name: entry.name, size: sayMB(file.size), most: t("unit.mb", { v: row.maxFileMB }) }));
@@ -558,7 +570,7 @@ async function loadOnto(id, deckId) {
     const byHeader = headerSound((await mp4Header(file)) ?? { seconds: entry.seconds }, row, rate);
     if (byHeader && !fits(byHeader)) return;
     if (module.deck.playing) announce(t("load.paused", { deck: letter }));
-    list.tell(t("load.reading", { name: entry.name, deck: letter }));
+    announce(t("load.reading", { name: entry.name, deck: letter }));
     let decoded;
     /** @type {{ name: string, type: string | null } | null} */
     let kind = null;
@@ -590,8 +602,8 @@ async function loadOnto(id, deckId) {
     // also when it came meanwhile; null: it will not come, and the engine measures the waveform from the file read again
     if (coming) analyses.want(id, file, true).then((a) => s.analysed(id, a, async () => decodeRead(s, await readFile(file, false)))).catch((err) => console.warn("Patchdeck: the waveform was not measured:", err));
     await tracks.setSeconds(id, seconds);
-    list.tell(t("load.done", { name: entry.name, deck: letter }));
-    status.textContent = t("app.on");
+    announce(t("load.done", { name: entry.name, deck: letter }));
+    return true;
   } catch (err) {
     list.tell(err?.plain ? err.message : t("load.failed", { name: entry.name, why: whyOf(err) }));
   } finally {
@@ -631,69 +643,30 @@ desk.addEventListener("pd-pad-sound", async (/** @type {CustomEvent} */ e) => {
   }
 });
 
-// --- the four forms: phone, laptop, long, tall (forms.js), from the page's box and what the desk holds;
-// a laptop desk too narrow for its decks beside the mixer stacks them (data-stack). With three or four decks (or
-// their sockets in edit mode) the desk takes their arrangement (data-four: across, or two by two, desk.css), and
-// shows their close-ups in the shared strip (data-waves, pd-waves) where three or more have one ------------------
-function fit() {
-  // the desk's box in its own directions: the window (its width without a scrollbar), or the body the Rotate key turned
-  // beside the colour editor it has the rest (theme-editor.css, data-pd-side)
-  const { room, height } = viewOf();
-  const w = room - (/** @type {HTMLElement | null} */ (document.querySelector(":root[data-pd-side] .pd-th"))?.offsetWidth ?? 0);
-  const strips = desk.hasAttribute("data-strips");
-  const modules = [.../** @type {Rig} */ (desk.rig).modules.values()]; // a co-host's desk shows the host's rig
-  const decks = modules.filter((m) => HEADS.has(m.type)).length + (editing?.sockets() ?? 0); // an outside input stands in a deck's place
-  const four = decks > 2;
-  const full = four || desk.hasAttribute("data-fx") || desk.hasAttribute("data-players"); // level 5's modules or more
-  const form = formOf(w, height, strips, full, decks);
-  // a free desk with one deck, or none, keeps the columns of two: it stacks where two decks do
-  const stack = stacks(form, w, { decks: rig.setup && /** @type {{ level?: number }} */ (rig.setup).level === 0 ? Math.max(2, decks) : decks, strips });
-  const far = modules.some((m) => m.deck?.far); // decks told by a host: their small picture is no close-up (link/far-rig.js)
-  const closeUps = modules.filter((m) => m.type === "deck" && m.deck && !far && formOfDeck(m.spec) >= 4).length;
-  const waves = form !== "phone" && closeUps >= 3;
-  desk.toggleAttribute("data-four", four);
-  desk.toggleAttribute("data-waves", waves);
-  for (const el of desk.querySelectorAll("dj-deck")) {
-    if (waves || far) el.setAttribute("without", "wave"); // the shared strip shows its close-up
-    else el.removeAttribute("without");
-  }
-  const across = four && fourAcross(w);
-  const stripRow = four && stripsAcross(w);
-  orderDesk(desk, { form, four, across, stripRow }); // the keys reach the parts in the order they are seen
-  const low = isLow(form, height);
-  if (app.dataset.form === form && app.hasAttribute("data-low") === low && app.hasAttribute("data-stack") === stack && app.hasAttribute("data-full") === full && app.hasAttribute("data-across") === across && app.hasAttribute("data-strip-row") === stripRow) return desk.lay();
-  app.dataset.form = form;
-  app.toggleAttribute("data-low", low); // a phone on its side: the header stands close
-  app.toggleAttribute("data-stack", stack);
-  app.toggleAttribute("data-full", full); // the long row of a full desk (forms.js, FULL_LONG)
-  app.toggleAttribute("data-across", across);
-  app.toggleAttribute("data-strip-row", stripRow);
-  setTouch(wholeHands(form));
-  desk.lay();
-}
-addEventListener("resize", fit);
-
-// --- edit mode and the free desk (edit.js) ------------------------------------------------------------------------
-/** @type {ReturnType<typeof editDesk> | null} */
-let editing = null;
-editing = editDesk({ rig, desk, bar: $("editbar"), toggle: $("edit"), store, limits, caps, laid: fit });
+// --- your desk: what it has and what can be added (desk-sheet.js); it is kept on this device (keep-desk.js) -------------------------
+const deskSheet = new DeskSheet({ sheet: $("sheet-desk"), rig, frame, desk, limits, caps, use: (setup) => useSetup(setup) });
+const kept = practising ? null : keepDesk({ rig, store });
 
 // --- the audio thread's load: every 2 s its mean share of a block (the engine's running totals); said once when it
-// passes the device's warnShare (device.js, tooBusy), and again only after it fell under 0.8 of it ---------------
-let busy = false;
+// passes the device's warnShare and stays there ---------------
+/** So many looks in a row (one every 2 s) have to find the device busy. */
+const BUSY_LOOKS = 5;
+let busy = 0;
 setInterval(() => {
   const ms = sound?.blockMs();
   if (ms == null || !sound) return;
   const share = ms / blockMs(sound.ctx.sampleRate);
   hooks.load = share;
-  const words = tooBusy(share, row);
-  if (words && !busy) tell(words);
-  busy = words ? true : busy && share >= 0.8 * row.warnShare;
+  // said once, when it stays so: while a song loads, or as the page begins, a moment of it is no matter
+  busy = share > row.warnShare ? busy + 1 : share < 0.8 * row.warnShare ? Math.min(0, busy) : busy;
+  if (busy !== BUSY_LOOKS) return;
+  busy = -Infinity;
+  tell(t("device.busy"));
 }, 2000);
 
 // --- settings, kept on the device ----------------------------------------------------------------
-/** @type {{ level: number, theme: string, controls: string, motion: boolean, learn: boolean }} `theme`: a built-in body colour, "" for the system's, or the id of one of the person's own (themes.js). */
-const prefs = { level: 1, theme: "", controls: "sliders", motion: false, learn: false, ...((await store.get("settings", "prefs")) ?? {}) };
+/** @type {{ theme: string, motion: boolean, hints: string[] }} `theme`: a built-in body colour, "" for the system's, or the id of one of the person's own (themes.js). */
+const prefs = { theme: "", motion: false, hints: [], ...((await store.get("settings", "prefs")) ?? {}) };
 const keep = () => store.put("settings", "prefs", prefs);
 /** The body colours of the person's own. */
 const themes = new Themes(store, THEME_CHOICES.map(([, name]) => name), caps.pagesTalk && !practising ? new BroadcastChannel("patchdeck.themes") : null);
@@ -727,19 +700,7 @@ wear(prefs.theme);
 $("theme").addEventListener("input", () => chooseTheme($("theme").value));
 /** The built-in colour worn where none of the person's own is: the one chosen, else the system's (olive in the dark, putty in the light). */
 const builtIn = () => (THEMES.includes(prefs.theme) ? prefs.theme : matchMedia("(prefers-color-scheme: light)").matches ? "putty" : "olive");
-/** @type {any} */ ($("theme-edit")).mount({ themes, worn: () => (themes.get(prefs.theme) ? prefs.theme : builtIn()), choose: chooseTheme, laid: () => fit(), tell });
-setControls(prefs.controls);
-$("controls").value = prefs.controls;
-$("controls").addEventListener("input", () => {
-  setControls((prefs.controls = $("controls").value));
-  keep();
-});
-// The settings panel closes with Escape, and the focus goes back to its summary.
-$("settings").addEventListener("keydown", (/** @type {KeyboardEvent} */ e) => {
-  if (e.key !== "Escape" || !$("settings").open) return;
-  $("settings").open = false;
-  $("settings").querySelector("summary").focus();
-});
+/** @type {any} */ ($("theme-edit")).mount({ themes, worn: () => (themes.get(prefs.theme) ? prefs.theme : builtIn()), choose: chooseTheme, tell });
 const pause = $("pause");
 setMotion(prefs.motion);
 const calm = () => {
@@ -755,32 +716,35 @@ pause.addEventListener("click", () => {
   keep();
   announce(t(clock.reduced ? "settings.motion.paused" : "settings.motion.on"));
 });
-const learn = $("learn");
-learn.pressed = prefs.learn;
-document.body.toggleAttribute("data-dj-learn", prefs.learn);
-learn.addEventListener("click", () => {
-  document.body.toggleAttribute("data-dj-learn", (prefs.learn = learn.pressed));
+// the hints a newcomer is given, each until it is done once (frame.js)
+frame.done = new Set(prefs.hints);
+frame.addEventListener("did", (/** @type {any} */ e) => {
+  prefs.hints = e.detail.done;
   keep();
 });
 // a guest's page: it stands in place of the desk for as long as it is open (leaving it loads the page again), so nothing below
 // runs, and the person's own desk, tracks and takes are neither read nor changed
 if (asGuest) {
   keepVersions();
-  fit();
+  if (practising && ctx) lendSongs(ctx); // the friend's desk is made in this page too, for a lesson (src/lessons/stand-in.js)
   try {
     const { openGuest } = await import("./event/guest.js");
-    Object.assign(hooks, { guest: openGuest({ main: /** @type {HTMLElement} */ (document.querySelector(".pd-main")), desk, dress, row, caps, ctx, changed: musicChanged, own: rig, control }), row, caps, awake, tracks, analyses, list, startSound, useSetup, inputs, event: pageEvent, ready: true }); // the rest of it for a lesson, whose practice host plays on this page's own desk (src/lessons/stand-in.js)
+    Object.assign(hooks, { guest: openGuest({ main: /** @type {HTMLElement} */ (document.querySelector(".pd-frame")), desk, frame, row, caps, ctx, changed: musicChanged, own: rig, control, waits: practising }), row, caps, awake, tracks, analyses, list, startSound, useSetup, inputs, event: pageEvent, ready: true }); // the rest of it for a lesson, whose practice host plays on this page's own desk (src/lessons/stand-in.js)
   } catch (err) {
     console.warn("Patchdeck: the guest's page did not load:", err);
     guestAway();
   }
   await new Promise(() => {});
 }
+/** The two songs come into the Library (starters.js). @param {AudioContext} ctx */
+function lendSongs(ctx) {
+  return fetchEngine(ctx).then(([{ module }]) => lend({ tracks, analyses, module })).catch((err) => console.warn("Patchdeck: the two songs were not made:", err));
+}
 /** The guest's part of the app did not come (a weak link, on a first visit): said where it would stand, with a way on. The invite, or the place this tab has, is kept. */
 function guestAway() {
-  const box = Object.assign(document.createElement("section"), { className: "pd-top dj-shell", innerHTML: `<p class="pd-status" role="alert"></p><button type="button" class="pd-key">${html("guest.again")}</button><button type="button" class="pd-key">${html("guest.home")}</button>` });
+  const box = Object.assign(document.createElement("section"), { className: "pd-away", innerHTML: `<p role="alert"></p><button type="button" class="pd-key">${html("guest.again")}</button><button type="button" class="pd-key">${html("guest.home")}</button>` });
   const [say, again, home] = /** @type {any} */ ([...box.children]);
-  /** @type {HTMLElement} */ (document.querySelector(".pd-main")).prepend(box);
+  /** @type {HTMLElement} */ (document.querySelector(".pd-frame")).prepend(box);
   say.textContent = t("guest.away");
   again.addEventListener("click", () => location.reload());
   home.addEventListener("click", () => {
@@ -789,41 +753,25 @@ function guestAway() {
     location.reload();
   });
 }
-// a change of the free desk the last page could not keep as it went (edit.js): kept now, before any desk is read
+// a change of the desk the last page could not keep as it went (keep-desk.js): kept now, before any desk is read
 await keepLeftDesk(store);
-/** A level asked for (?level= or the kept one) that this device does not hold gives the highest it holds below it. @param {number} n */
-const heldOr = (n) => (LEVELS.includes(n) ? n : Math.max(1, ...held.filter((l) => l < n)));
-const first = heldOr(ask.has("level") && !Number.isNaN(Number(ask.get("level"))) ? Number(ask.get("level")) : (prefs.level ?? 1));
-level.value = String(first);
-await useLevel(first);
-// the headphone route and output this device keeps (the master stays the same module at every level)
+{
+  const { setup, take } = await openingDesk();
+  useSetup(setup, { take });
+}
+// the headphone route and output this device keeps
 rig.set("master", "route", keptRoute(rig.routes));
 rig.set("master", "sink", keptSink());
-level.addEventListener("input", async () => {
-  const paused = await useLevel((prefs.level = Number(level.value)));
-  keep();
-  const name = rig.setup?.name ?? "";
-  announce(`${prefs.level ? t("level.said", { number: prefs.level, name }) : name}${paused ? `. ${paused}` : ""}`);
-});
 
 // --- save and share (share-panel.js, share.js): this desk, the body colour or the controller's mapping as a file, a link or a
 // QR code; what comes in is shown first and used only on the person's yes ---------------------------------------------------
 const share = /** @type {any} */ ($("share"));
-/**
- * A shared desk on the desk: at the level it names where this device holds that level and the desk has exactly its modules
- * (free.js, openingLevel), else at Free, where it becomes the person's own desk (kept as every free desk is). It keeps the
- * file's name, and its modules take the file's power and controls (Rig.load with `take`), so it loads the same over any desk
- * and is saved back the same; nothing clicks (a level change).
- * @param {{ use: { modules: any[] }, name: string, level?: number }} read
- */
+/** A shared desk in the place of this one; it becomes the person's own, under the name it has. @param {{ use: { modules: any[] }, name: string }} read */
 function useShared(read) {
-  const at = openingLevel(read, held);
-  const byId = new Map(read.use.modules.map((m) => [m.id, m]));
-  const setup = at ? { ...setupOf(at), name: read.name, modules: setupOf(at).modules.map((m) => ({ ...m, on: byId.get(m.id).on, controls: byId.get(m.id).controls })) } : read.use;
-  level.value = String(at);
-  prefs.level = at;
-  keep();
-  return joined([t("share.loaded.setup", { name: read.name }), useSetup(setup, at, { take: true })]);
+  const said = useSetup({ ...read.use, name: read.name }, { take: true });
+  shutAll();
+  frame.show(SONGS);
+  return joined([t("share.loaded.setup", { name: read.name }), said]);
 }
 /** A shared body colour worn: a built-in one is chosen; one of another's making joins the person's own. @param {{ use: Record<string, string>, name: string, named?: string }} read */
 function useTheme(read) {
@@ -832,21 +780,18 @@ function useTheme(read) {
   chooseTheme(read.named ?? /** @type {import("./themes.js").Own} */ (own).id);
   return t("share.loaded.theme", { name: own?.name ?? read.name });
 }
-/**
- * The person's own free desk as a file, which a shared desk that opens at Free takes the place of (Save mine as a file first):
- * the desk in use at Free, else the one kept on this device as it was kept; null where none is kept (there is none of theirs).
- */
-const ownFree = async () => (desk.dataset.level === "0" ? toSaved(rig) : ((await store.get("settings", FREE_KEY).catch(() => null)) ?? null));
-share.mount({ rig, control, recorder, caps, limits, themes, theme: () => prefs.theme, builtIn, held, level: () => Number(desk.dataset.level) || 0, ownFree, useShared, useTheme, tell });
+share.mount({ rig, control, recorder, caps, limits, themes, theme: () => prefs.theme, builtIn, own: () => toSaved(rig), useShared, useTheme, tell });
 /** Another part of the app takes the whole page: the colour editor's panel would lie over it. */
-const clearPage = () => void themes.dispatchEvent(new Event("away"));
+const clearPage = () => {
+  themes.dispatchEvent(new Event("away"));
+  shutAll();
+};
 // --- the lessons (lessons.js; src/lessons/): each on a practice desk of its own, while this one waits untouched ------------
-/** @type {any} */ ($("lessons")).mount({ rig, recorder, inputs, store, limits, sound: canPlay(caps) && !demo, level: () => Number(desk.dataset.level) || 0, clear: clearPage, tell, event: pageEvent });
+/** @type {any} */ ($("lessons")).mount({ rig, recorder, inputs, store, limits, sound: canPlay(caps) && !demo, clear: clearPage, tell, event: pageEvent });
 // --- the visitor mode (visitor-mode.js): this desk for a museum, a class or a shop window. A page loaded again while it was on goes
 // on in it, whatever hand loaded it -------------------------------------------------------------------------------------------
 /** @type {any} */ ($("visitors")).mount({
   rig,
-  desk,
   control,
   list,
   event: pageEvent,
@@ -857,15 +802,13 @@ const clearPage = () => void themes.dispatchEvent(new Event("away"));
   sounds: () => sound?.ctx.state === "running",
   stands: () => {
     clearPage();
-    $("settings").open = false;
-    if (editing?.editing()) editing.edit(false);
     musicChanged();
-    fit();
+    frame.fit();
   },
-  put: (/** @type {any} */ setup, /** @type {number} */ at) => useSetup(setup, at, { take: true }),
-  level: () => Number(desk.dataset.level) || 0,
+  put: (/** @type {any} */ setup) => useSetup(setup, { take: true }),
   load: (/** @type {string} */ deck, /** @type {string} */ id) => loadOnto(id, deck), // the start's own track, also onto a deck that visitors may not work
-  keys: { learn, motion: pause },
+  frame,
+  motion: pause,
   tell,
 });
 const visited = keptVisitors();
@@ -879,40 +822,79 @@ if (visited) {
     document.documentElement.removeAttribute("data-pd-visitors");
   }
 }
-// --- joining an event from here (event/join.js): its key, an invite the camera of Save and share read, or one followed below
-const join = /** @type {any} */ ($("join"));
-join.mount({ camera: caps.camera, recording: () => recorder.state.recording });
-share.addEventListener("pd-invite", (/** @type {CustomEvent} */ e) => join.ask(e.detail.href, e.detail.back));
-/** A link the page was opened with, or followed while it was open: asked about, and taken off the address at once, so a reload does not ask again. An invite the page is opened with never comes here (asGuest); one followed later is asked about by join.js. */
+// --- play together (together.js): the key at the top, the code, who plays what; and joining somebody else's desk from here
+const together = new Together({ key: $("together"), sheet: $("sheet-together"), join: $("sheet-join"), rig, frame, event: pageEvent, desk, caps, recorder, tell, deskSheet, find: (title) => songsFor(quietDeck(), title) });
+share.addEventListener("pd-invite", (/** @type {CustomEvent} */ e) => together.ask(e.detail.href));
+/** A link the page was opened with, or followed while it was open: asked about, and taken off the address at once, so a reload does not ask again. An invite the page is opened with never comes here (asGuest); one followed later is asked about by together.js. */
 const fromHash = () => {
   if (!/^#[a-z]+\.[a-z]\./.test(location.hash)) return;
   const href = location.href;
   history.replaceState(history.state, "", `${location.pathname}${location.search}`);
-  if (isInvite(href)) join.ask(href);
-  else share.open(href);
+  if (isInvite(href)) together.ask(href);
+  else {
+    openSheet($("sheet-share")); // what it asks stands in it
+    share.open(href);
+  }
 };
 addEventListener("hashchange", fromHash);
 fromHash();
 
-if (demo) {
-  app.dataset.demo = "";
-  $("start").hidden = true;
-  status.textContent = t("app.demo");
-} else if (!canPlay(caps)) {
-  $("start").hidden = true;
-  status.textContent = t("app.noengine.list");
+// --- the first screen: one tap is music. Two songs are made as the page loads (starters.js) and wait on it ---------------------
+const first = $("first");
+/** The two songs are in the Library. @type {Promise<unknown>} */
+let lent = Promise.resolve();
+/** The desk begins: the first screen goes, and with `songs` they start, the second on the beat of the first. @param {boolean} songs */
+async function begin(songs) {
+  const begun = startSound(); // first, while the tap still counts
+  begun.catch(() => {});
+  first.dataset.waits = "";
+  try {
+    await begun;
+    if (songs && !loadedDecks().length) {
+      await Promise.race([lent, new Promise((go) => (tracks.list.has(starterId(1)) ? go(0) : tracks.addEventListener("change", () => tracks.list.has(starterId(1)) && go(0))))]); // there before their waveforms are
+      rig.set("cross", "value", OPENS_AT);
+      await playOn(starterId(0), "deck:A");
+      open();
+      await playOn(starterId(1), "deck:B");
+    } else if (songs) for (const m of /** @type {any[]} */ (loadedDecks())) m.play(true);
+  } catch {
+    // startSound has said why
+  }
+  delete first.dataset.waits;
+  open();
 }
+/** The first screen goes. */
+function open() {
+  if (first.hidden) return;
+  first.hidden = true;
+  $("frame").inert = false;
+  frame.show(frame.part);
+}
+$("first-play").addEventListener("click", () => begin(true));
+$("first-own").addEventListener("click", async () => {
+  await begin(false);
+  songsFor("deck:A");
+});
+$("first-invite").addEventListener("click", () => together.ask(""));
+if (demo || practising) open();
+else if (!canPlay(caps)) $("first-say").textContent = t("app.noengine");
 
 // --- the list comes back, with the analyses kept; lasting storage ---------------------------------
 await analyses.open();
 await tracks.open();
+if (ctx) {
+  lent = lendSongs(ctx);
+  if (!practising) goOn(rig); // a lesson looks after its songs itself
+}
 analyseNew();
 // the takes on this device; one whose page closed while it recorded is mended. A practice desk begins with none
 (practising ? recorder.clear() : recorder.refresh({ mend: true })).catch((err) => console.warn("Patchdeck: the takes were not read:", err));
 // lasting storage is asked for once there is something to keep; the Library's room line then says what the browser answered
 const lasting = () => practising || askLastingStorage().then(() => list.room());
-if (tracks.list.size) lasting();
-tracks.addEventListener("change", (/** @type {CustomEvent} */ e) => e.detail.what === "add" && lasting());
+/** Whether the person has songs of their own in the Library. */
+const ownSongs = () => [...tracks.list.keys()].some((id) => !isOurs(id));
+if (ownSongs()) lasting();
+tracks.addEventListener("change", (/** @type {CustomEvent} */ e) => e.detail.what === "add" && ownSongs() && lasting());
 
 // --- offline, and a new version (sw.js): it waits for the person's tap on Update, or until every page
 // of the app has closed, so the page that is open keeps working with the files it was loaded with. While
@@ -967,4 +949,4 @@ function keepVersions() {
   });
 }
 
-Object.assign(hooks, { tracks, analyses, list, row, caps, awake, lock, musicOn, startSound, useSetup, useLevel, editing, share, inputs, event: pageEvent, own, levelLimit, themes, themeEditor: $("theme-edit"), visitors: $("visitors"), ready: true });
+Object.assign(hooks, { tracks, analyses, list, row, caps, awake, lock, musicOn, startSound, useSetup, loadOnto, deskSheet, kept, share, inputs, event: pageEvent, together, blend, own, levelLimit, themes, themeEditor: $("theme-edit"), visitors: $("visitors"), begin, ready: true });

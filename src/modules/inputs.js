@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The live inputs of the free desk (DESIGN.md section 8, second batch): three modules on one frame, and the header's sign.
+// The live inputs: three modules on one frame, and the header's sign.
 //   <dj-mic module="mic">      the microphone, between the music and the master: Open (only this press asks the browser for it),
 //                              Talk (a switch) and Hold to talk (while it is held), Level, a meter of the voice, which
 //                              microphone, what the browser really applied to it, one plain line on howling, and under More how
@@ -23,10 +23,11 @@ import { CONTROLS } from "@chethandvg/web-audio-kit/table.js";
 import { appliedWords, delayWords, isInput } from "../inputs.js";
 import { DIP_FALLS, dipDb, talks } from "../kinds.js";
 import { moduleWords } from "../names.js";
+import { sayLine } from "../line.js";
+import { moreKey, moreOf, pagesOf, sheetOf } from "../sheet.js";
 import { att, esc, html, joined, num, says, t } from "../text.js";
 import { sayShort } from "../units.js";
 import { holdKey } from "./hold.js";
-import "./inputs.css";
 
 /** How far the music dips, said: "−12.0 dB", or that it does not. @param {number} v */
 const sayDip = (v) => (dipDb(v) ? say.db(dipDb(v)) : t("mic.depth.none"));
@@ -47,11 +48,17 @@ class LiveInput extends DjModule {
     return this.state.live.state === "open";
   }
 
-  /** @param {{ keys: string, open: string, lines: string, more?: string, device?: boolean }} parts `device`: there are devices to choose from. */
-  shell({ keys, open, lines, more = "", device = true }) {
-    return `<div class="li"><div class="li-keys"><dj-button name="open" ${att("label", "input.open")} ${open} size="l" toggle lamp></dj-button>${keys}</div>
-      <div class="li-run"><dj-knob name="level" ${att("label", "input.level")} scale="gain" bands="all" detent></dj-knob><dj-meter name="meter" ${att("label", "input.meter", { input: this.label })}></dj-meter></div>
-      <div class="li-about">${device ? `<dj-choice name="device" ${att("label", "input.device")}></dj-choice>` : ""}<p class="li-say" name="say"></p>${lines}</div>${this.caption}${more}</div>`;
+  /** What every live input has under More. @param {{ lines: string, more?: string, device?: boolean }} parts `device`: there are devices to choose from. */
+  shell({ lines, more = "", device = true }) {
+    return `<dj-knob name="level" ${att("label", "input.level")} scale="gain" bands="all" detent></dj-knob>${device ? `<dj-choice name="device" ${att("label", "input.device")}></dj-choice>` : ""}${lines}${more}`;
+  }
+
+  /** An input in a song's place: its letter, what it is, Open and Hear; its strip under More. @param {string} open the spoken name of Open @param {{ lines: string, device?: boolean }} parts */
+  card(open, parts) {
+    return `<div class="dk li-song"><header class="dk-head"><b class="dk-letter" aria-hidden="true">${esc(this.state.spec.deck)}</b><p class="dk-title">${esc(/** @type {any} */ (this.constructor).label)}</p></header>
+      <dj-meter name="meter" ${att("label", "input.meter", { input: this.label })}></dj-meter><p class="pd-say" name="say"></p>
+      <div class="dk-keys"><dj-button name="open" ${att("label", "input.open")} ${open} toggle lamp></dj-button><dj-button name="hear" ${att("label", "line.hear")} toggle lamp></dj-button>${moreKey(this.label)}</div></div>
+      ${sheetOf("more", this.label, pagesOf(t("sheet.pages"), [["sound", t("deck.page.sound"), `<div class="pd-strip"></div>`], ["input", t("input.page"), this.shell(parts)]]), `<button type="button" class="pd-key" data-leaves>${html("desk.leave")}</button>`)}`;
   }
 
   wire(p) {
@@ -62,7 +69,7 @@ class LiveInput extends DjModule {
       this.inputs?.choose(this.state.id, p.device.value);
       announce(t("kit.told", { module: this.label, control: p.device.text, choice: p.device.chosen }));
     });
-    return [p.open.parentElement, p.level.parentElement, p.say.parentElement];
+    return [p.open, [p.level, p.meter], p.say];
   }
 
   press(name, key) {
@@ -74,7 +81,7 @@ class LiveInput extends DjModule {
     } else if (name === out.name) {
       if (!this.opened) {
         key.pressed = false;
-        return announce(says(this.label, t("input.open.first")));
+        return sayLine(says(this.label, t("input.open.first")));
       }
       this.rig.set(state.id, name, key.pressed);
       announce(says(this.label, t(key.pressed ? out.on : out.off)));
@@ -129,6 +136,7 @@ class LiveInput extends DjModule {
     const wanted = live.state !== "closed";
     if (p.open.pressed !== wanted) p.open.pressed = wanted;
     p.open.lamp((this.opened ? 1 : wanted ? 0.5 : 0) * this.gate(0));
+    this.toggleAttribute("data-open", this.opened);
     if (p[out.name].pressed !== controls[out.name]) p[out.name].pressed = controls[out.name];
     p[out.name].lamp(controls[out.name] ? this.gate(0) : 0);
     // they stay tab stops while the input is closed, and say so when pressed
@@ -148,24 +156,22 @@ class DjMic extends LiveInput {
   }
 
   static label = t("mic.name");
-  static caption = t("mic.caption");
-  static ports = "in:top out:bottom";
+  static ports = "";
   static out = { name: "talk", on: /** @type {const} */ ("mic.talk.on"), off: /** @type {const} */ ("mic.talk.off") };
   #held = false; // the click that ends a press of Hold to talk is no click of its own
   #dips = "";
 
   build() {
-    return this.shell({
-      open: att("aria", "mic.open.how"),
-      keys: `<dj-button name="talk" ${att("label", "mic.talk")} size="l" toggle lamp></dj-button><dj-button name="hold" ${att("label", "mic.hold")} size="l" lamp></dj-button>`,
-      lines: `<p class="li-line">${html("mic.howl")}</p>`,
-      more: `<details class="li-more"><summary class="dj-label">${html("mic.more")}</summary><div class="li-dip"><dj-knob name="depth" ${att("label", "mic.depth")} bands="all" default="0.5"></dj-knob><dj-choice name="fall" ${att("label", "mic.fall")}></dj-choice><p class="li-line" name="dips"></p></div></details>`,
-    });
+    const more = `<dj-knob name="depth" ${att("label", "mic.depth")} bands="all" default="0.5"></dj-knob><dj-choice name="fall" ${att("label", "mic.fall")}></dj-choice><p class="pd-say" name="dips"></p>`;
+    return `<div class="pf mic"><div class="mic-main"><dj-button class="pd-big" name="hold" ${att("label", "mic.hold")} lamp></dj-button><dj-button class="pd-big" name="open" ${att("label", "mic.open")} ${att("aria", "mic.open.how")} toggle lamp></dj-button><dj-meter name="meter" ${att("label", "input.meter", { input: this.label })}></dj-meter><p class="pd-say" name="say"></p></div>
+      <div class="pf-foot"><dj-button name="talk" ${att("label", "mic.talk")} toggle lamp></dj-button><button type="button" class="pd-cap" name="shut"><span>${html("mic.close")}</span></button>${moreKey(this.label)}</div></div>
+      ${moreOf(this.label, this.shell({ lines: `<p class="pd-say">${html("mic.howl")}</p>`, more }))}`;
   }
 
   wire(p) {
     const stages = super.wire(p);
     this.#dips = "";
+    p.shut.addEventListener("click", () => this.inputs?.close(this.state.id));
     this.bind(p.depth, "depth", sayDip);
     p.fall.options = DIP_FALLS.map((s, i) => [String(s), [t("mic.fall.once"), t("mic.fall.soft"), t("mic.fall.slow")][i]]);
     this.bind(p.fall, "fall");
@@ -177,7 +183,7 @@ class DjMic extends LiveInput {
       },
       () => this.state?.hold(false),
     );
-    return [...stages, p.depth.parentElement];
+    return [...stages, [p.depth, p.fall]];
   }
 
   /** The parts go: a voice held open by the key goes with them. */
@@ -189,8 +195,8 @@ class DjMic extends LiveInput {
     if (name !== "hold") return super.press(name, key);
     const held = this.#held;
     this.#held = false;
-    if (!this.opened) announce(says(this.label, t("input.open.first")));
-    else if (!held) announce(says(this.label, t("mic.hold.how"))); // a click alone holds nothing
+    if (!this.opened) sayLine(says(this.label, t("input.open.first")));
+    else if (!held) sayLine(says(this.label, t("mic.hold.how"))); // a click alone holds nothing
   }
 
   draw(dt) {
@@ -206,32 +212,21 @@ class DjMic extends LiveInput {
 
 class DjLine extends LiveInput {
   static label = t("line.name");
-  static caption = t("line.caption");
-  static ports = "out:bottom";
+  static ports = "";
   static out = { name: "hear", on: /** @type {const} */ ("line.hear.on"), off: /** @type {const} */ ("line.hear.off") };
 
   build() {
-    return this.shell({
-      open: att("aria", "line.open.how"),
-      keys: `<dj-button name="hear" ${att("label", "line.hear")} size="l" toggle lamp></dj-button>`,
-      lines: `<p class="li-line">${html("line.plain")}</p><p class="li-line">${html("line.own")}</p>`,
-    });
+    return this.card(att("aria", "line.open.how"), { lines: `<p class="pd-say">${html("line.plain")}</p><p class="pd-say">${html("line.own")}</p>` });
   }
 }
 
 class DjTab extends LiveInput {
   static label = t("tab.name");
-  static caption = t("tab.caption");
-  static ports = "out:bottom";
+  static ports = "";
   static out = { name: "hear", on: /** @type {const} */ ("line.hear.on"), off: /** @type {const} */ ("line.hear.off") };
 
   build() {
-    return this.shell({
-      device: false,
-      open: att("aria", "tab.open.how"),
-      keys: `<dj-button name="hear" ${att("label", "line.hear")} size="l" toggle lamp></dj-button>`,
-      lines: `<p class="li-line"><b>${html("tab.experimental")}</b> ${html("line.plain")}</p><p class="li-line">${html("tab.never")}</p><p class="li-line">${html("line.own")}</p>`,
-    });
+    return this.card(att("aria", "tab.open.how"), { device: false, lines: `<p class="pd-say"><b>${html("tab.experimental")}</b> ${html("line.plain")}</p><p class="pd-say">${html("tab.never")}</p><p class="pd-say">${html("line.own")}</p>` });
   }
 
   /** Whether this browser can give a tab's sound (device.js, tabSound). */
@@ -252,7 +247,7 @@ class DjTab extends LiveInput {
   press(name, key) {
     if (name !== "open" || this.#can) return super.press(name, key);
     key.pressed = false;
-    announce(says(this.label, t("tab.cannot")));
+    sayLine(says(this.label, t("tab.cannot")));
   }
 
   draw(dt) {

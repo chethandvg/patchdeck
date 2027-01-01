@@ -6,8 +6,8 @@
 // mapping's row "not on this desk", a desk that does not load). So no code name ("ch:A", "cueMix") is shown as a word. An id
 // or a name this version does not know came from a file: it is shown as it stands there, in quotation marks.
 //   idOf, typeOf     a module's id from its kind, deck or number, and the kind back from the id ("" for no id of this version)
-//   kindWords        "Effects"                                moduleWords   "Effects 2", "Channel A", "Crossfader"
-//   controlWords     "Tempo", "Cut Low", "Cue point 3": by the control's name in the rig or on its element (a mapping's `part`)
+//   kindWords        "Effects"                                moduleWords   "Effects 2", "Song A", "Slider"
+//   controlWords     "Speed", "Bass off", "Mark 3": by the control's name in the rig or on its element (a mapping's `part`)
 // tests/browser/words.mjs holds the controls' names against what the elements say.
 
 import { DRUM_ROWS, DRUM_STEPS } from "./kinds.js";
@@ -36,7 +36,6 @@ const KIND_NAMES = words({
   tab: "tab.name",
   instrument: "instrument.name",
   space: "space.name",
-  event: "event.name",
 });
 
 /** The kinds whose ids begin with another word than the kind's name. @type {Readonly<Record<string, string>>} */
@@ -68,7 +67,7 @@ const asWritten = (name) => t("app.quoted", { text: name });
 /** A kind's name: "Effects". @param {string} type */
 export const kindWords = (type) => (Object.hasOwn(KIND_NAMES, type) ? KIND_NAMES[/** @type {keyof typeof KIND_NAMES} */ (type)] : asWritten(type));
 
-/** A module's name by its id, as the module's own head says it: "Effects 2", "Channel A", "Crossfader". @param {string} id */
+/** A module's name by its id, as the module's own head says it: "Effects 2", "Song A", "Slider". @param {string} id */
 export function moduleWords(id) {
   const type = typeOf(id);
   if (!type) return asWritten(id);
@@ -85,16 +84,16 @@ const SOUNDS = DRUM_ROWS.map((r) => r.name);
  */
 const CONTROLS = /** @type {Readonly<Record<string, Record<string, string>>>} */ ({
   deck: {
-    ...words({ tempo: "deck.tempo", slower: "deck.nudge.slower", faster: "deck.nudge.faster", play: "deck.play", cue: "deck.cue", sync: "deck.sync", keep: "deck.keep", match: "match.how", unload: "deck.unload", reading: "deck.reading.choice" }),
+    ...words({ tempo: "deck.tempo", slower: "deck.nudge.slower", faster: "deck.nudge.faster", play: "deck.play", cue: "deck.cue", sync: "deck.sync", keep: "deck.keep", match: "match.how", unload: "deck.unload", reading: "deck.reading.choice", bass: "eq.low" }),
     ...words({ cues: "deck.cues", clear: "deck.cues.clear.how", in: "deck.loop.in.how", out: "deck.loop.out.how", half: "deck.loop.half", double: "deck.loop.double", loop: "deck.loop.on" }),
     ...Object.fromEntries(LOOP_BEATS.map((n, i) => [`len${i}`, t("deck.loop.beats", { length: sayBeats(n) })])),
   },
   eq: { ...words({ low: "eq.low", mid: "eq.mid", high: "eq.high" }), ...Object.fromEntries([["cutLow", "cut-low", cut("eq.low")], ["cutMid", "cut-mid", cut("eq.mid")], ["cutHigh", "cut-high", cut("eq.high")]].flatMap(([a, b, said]) => [[a, said], [b, said]])) },
   filter: words({ filter: "filter.name", edge: "filter.edge" }),
   channel: words({ gain: "channel.gain", level: "channel.level", cue: "channel.cue" }),
-  crossfader: words({ value: "cross.value", curve: "cross.curve" }),
+  crossfader: words({ value: "cross.value", curve: "cross.curve", blend: "blend.name", echo: "fx.echo" }),
   fx: words({ effect: "fx.effect", amount: "fx.amount", time: "fx.time", engaged: "fx.on.how" }),
-  master: words({ level: "master.level", limit: "master.limiter", phones: "master.phones", cueMix: "master.blend", route: "master.route", sink: "master.sink", find: "master.find.how", open: "speaker.delay.how" }),
+  master: words({ level: "master.level", limit: "master.limiter", phones: "master.phones", cueMix: "master.blend", route: "master.route", sink: "master.sink", find: "master.find.how", open: "speaker.delay.how", curve: "cross.curve" }),
   pads: words({ level: "pads.level", bank: "pads.bank", mode: "pads.mode", snap: "pads.snap", pads: "pads.name", own: "pads.own", take: "pads.take", hear: "pads.take.hear", keep: "pads.take.keep", drop: "pads.take.drop" }),
   drums: {
     ...words({ level: "drums.level", play: "drums.play", swing: "drums.swing", pattern: "drums.pattern", fill: "drums.fill" }),
@@ -114,7 +113,6 @@ const CONTROLS = /** @type {Readonly<Record<string, Record<string, string>>>} */
   line: words({ open: "line.open.how", device: "input.device", level: "input.level", hear: "line.hear" }),
   tab: words({ open: "tab.open.how", level: "input.level", hear: "line.hear" }),
   space: words({ sounds: "space.sounds", sound: "space.sound", side: "space.side", distance: "space.distance", height: "space.height", move: "space.move", beats: "space.beats", size: "space.size", ears: "space.ears", turn: "space.turn" }),
-  event: words({ start: "event.start", codes: "event.start.codes" }),
 });
 
 /** The name of a control that holds a sound's place in the Space module ("atA", "atPads2": space.js, placeName), or undefined. @param {string} name */

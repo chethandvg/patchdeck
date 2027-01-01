@@ -29,7 +29,7 @@ import { FarClock, MOST_DRIFT } from '../../src/link/clock.js';
 import { Guest } from '../../src/link/guest.js';
 import { Host } from '../../src/link/host.js';
 import { Rig } from '../../src/rig.js';
-import { setupOf } from '../../src/setups.js';
+import { setupOf } from '../desks.mjs';
 import { HALVES } from '../../src/sound.js';
 import { CLICK_MS, MOST_SPREAD_MS, TAPS, Taps } from '../../src/taps.js';
 import { relay } from '../relay.mjs';

@@ -171,34 +171,34 @@ test('bareWords finds the words of a marked page that are not the table\'s: show
 });
 
 test('the lookup: plural forms by the count, texts for markup escaped, options of a choice, texts by a value, and what a module says', () => {
-  assert.deepEqual([1, 3].map((n) => t('tracks.added', { n })), ['Added 1 track.', 'Added 3 tracks.']);
-  assert.equal(t('tracks.added.folder', { n: 2, folder: 'Sets' }), 'Added 2 tracks from “Sets”.');
+  assert.deepEqual([1, 3].map((n) => t('tracks.added', { n })), ['Added 1 song.', 'Added 3 songs.']);
+  assert.equal(t('tracks.added.folder', { n: 2, folder: 'Sets' }), 'Added 2 songs from “Sets”.');
   assert.equal(html('tracks.choose', { name: '<b>"x"' }), 'Choose &#60;b&#62;&#34;x&#34;');
   assert.equal(att('label', 'deck.play'), 'label="Play"');
-  assert.equal(choices([['echo', 'fx.echo'], ['reverb', 'fx.reverb']]), 'options="echo:Echo|reverb:Reverb"');
+  assert.equal(choices([['echo', 'fx.echo'], ['reverb', 'fx.reverb']]), 'options="echo:Echo|reverb:Big room"');
   assert.deepEqual({ ...words({ full: 'recorder.stop.full' }) }, { full: "the device's storage for this site is full" });
-  assert.equal(says('Deck A', t('deck.sync.off')), 'Deck A: Sync off');
+  assert.equal(says('Song A', t('deck.sync.off')), `Song A: ${t('deck.sync.off')}`);
   assert.deepEqual([['A'], ['A', 'B'], ['A', 'B', 'C']].map(both), ['A', 'A and B', 'A and B and C']);
   assert.equal(t('kit.remove'), 'Remove', "the kit's words are reached by their keys too");
 });
 
 test('the language is chosen as the page starts: English where no table of a wished language is there, whatever the address asks; ?text=marked marks the texts', () => {
-  const start = (search, languages) => execFileSync(process.execPath, ['--input-type=module', '-e', `globalThis.location = { search: ${JSON.stringify(search)} }; Object.defineProperty(globalThis, 'navigator', { value: { languages: ${JSON.stringify(languages)} } }); const { language, t } = await import(${JSON.stringify(new URL('src/text.js', root).href)}); console.log(language(), t('tracks.load', { deck: 'A' }));`], { encoding: 'utf8' }).trim();
-  assert.equal(start('', ['xx-YY', 'en-GB']), 'en Load A');
-  assert.equal(start('?lang=toString', ['constructor']), 'en Load A', 'a name every object has is no language');
-  assert.equal(start('?level=1&text=marked', []), 'en ⟦tracks.load⫶Load ⟪A⟫⟧');
+  const start = (search, languages) => execFileSync(process.execPath, ['--input-type=module', '-e', `globalThis.location = { search: ${JSON.stringify(search)} }; Object.defineProperty(globalThis, 'navigator', { value: { languages: ${JSON.stringify(languages)} } }); const { language, t } = await import(${JSON.stringify(new URL('src/text.js', root).href)}); console.log(language(), t('songs.for', { deck: 'A' }));`], { encoding: 'utf8' }).trim();
+  assert.equal(start('', ['xx-YY', 'en-GB']), 'en Song for A');
+  assert.equal(start('?lang=toString', ['constructor']), 'en Song for A', 'a name every object has is no language');
+  assert.equal(start('?text=marked', []), 'en ⟦songs.for⫶Song for ⟪A⟫⟧');
 });
 
 test('names.js: every kind, every id a desk can have and every control of the rig has a name in words; what a file calls otherwise is quoted as it stands', () => {
   const ids = Object.keys(KINDS).flatMap((type) => [{ deck: 'C' }, { deck: 'C', n: 2 }].map((of) => [type, idOf(type, of)]));
   for (const [type, id] of ids) assert.deepEqual([typeOf(id), /[“”]/.test(moduleWords(id))], [type, false], id);
-  assert.deepEqual(['deck:C', 'ch:A', 'cross', 'fx:1', 'fx:2', 'drums', 'drums:2'].map(moduleWords), ['Deck C', 'Channel A', 'Crossfader', 'Effects', 'Effects 2', 'Drum machine', 'Drum machine 2']);
+  assert.deepEqual(['deck:C', 'ch:A', 'cross', 'fx:1', 'fx:2', 'drums', 'drums:2'].map(moduleWords), ['Song C', 'Song volume A', 'Slider', 'Effects', 'Effects 2', 'Beat', 'Beat 2']);
   for (const id of ['zebra', 'fx', 'fx:B', 'pads:1', 'deck', 'deck:', 'cross:2:1', 'constructor', '']) assert.deepEqual([typeOf(id), moduleWords(id)], ['', `“${id}”`], id);
   assert.deepEqual([kindWords('fx'), kindWords('toString')], ['Effects', '“toString”']);
   const unnamed = Object.keys(KINDS).flatMap((type) => Object.keys(kindOf(type)?.controls ?? {}).filter((c) => /[“”]/.test(controlWords(type, c))).map((c) => `${type} ${c}`));
   assert.deepEqual(unnamed, []);
-  assert.deepEqual([['deck', 'len1'], ['eq', 'cutLow'], ['drums', 'mute-2'], ['eq', 'power'], ['deck', 'jog'], ['', 'x'], ['deck', 'toString']].map(([type, c]) => controlWords(type, c)), ['Loop 1/2 beat', 'Cut Low', 'Mute Hat', 'Power', 'Place (jog)', '“x”', '“toString”']);
-  assert.deepEqual([['deck', 'cues', 2], ['pads', 'pads', 4], ['drums', 'steps', 17], ['drums', 'steps', 63], ['drums', 'steps', 64], ['drums', 'steps', 127], ['synth', 'keys', 0], ['eq', 'low', 1]].map(([type, c, i]) => controlWords(type, c, i)), ['Cue point 3', 'Pad 5', 'Snare, step 2', 'Clap, step 16', 'Steps: Kick, Snare, Hat, Clap 65', 'Steps: Kick, Snare, Hat, Clap 128', 'Key 1', 'Low 2']);
+  assert.deepEqual([['deck', 'len1'], ['eq', 'cutLow'], ['drums', 'mute-2'], ['eq', 'power'], ['deck', 'jog'], ['', 'x'], ['deck', 'toString']].map(([type, c]) => controlWords(type, c)), ['Loop 1/2 beat', 'Bass off', 'Mute Hat', 'Power', 'Place (jog)', '“x”', '“toString”']);
+  assert.deepEqual([['deck', 'cues', 2], ['pads', 'pads', 4], ['drums', 'steps', 17], ['drums', 'steps', 63], ['drums', 'steps', 64], ['drums', 'steps', 127], ['synth', 'keys', 0], ['eq', 'low', 1]].map(([type, c, i]) => controlWords(type, c, i)), ['Mark 3', 'Pad 5', 'Snare, step 2', 'Clap, step 16', 'Steps: Kick, Snare, Hat, Clap 65', 'Steps: Kick, Snare, Hat, Clap 128', 'Key 1', 'Bass 2']);
 });
 
 test("no worker loads the app's words, since none shows any: each would carry the whole table", () => {
@@ -230,14 +230,14 @@ test('the units are said as before: tempo, beats as fractions, bars, short times
   assert.deepEqual([0.1, 0.005, 0.004, 0.995, 0.25, 1 / 3].map(sayLoopBeats), ['0.1 beats', '0.01 beats', 'less than 0.01 beats', '0.99 beats', '1/4 beat', '0.33 beats']);
 });
 
-test('texts said one after the other are joined through the table, never in code: a table that joins its own way shows it in what a refused desk and the level line say', async (t2) => {
-  const [{ useText }, { TABLE, engineLimits }, { fromSaved, levelsHeld }, { LEVELS }] = await Promise.all([import('@chethandvg/design-system/text.js'), import('../../src/device.js'), import('../../src/free.js'), import('../../src/setups.js')]);
+test('texts said one after the other are joined through the table, never in code: a table that joins its own way shows it in what a refused desk says', async (t2) => {
+  const [{ useText }, { TABLE, engineLimits }, { fromSaved }] = await Promise.all([import('@chethandvg/design-system/text.js'), import('../../src/device.js'), import('../../src/free.js')]);
   const limits = engineLimits(TABLE.small, 48000);
-  const said = () => [fromSaved({ version: 2 }, limits).error, levelsHeld(LEVELS, { ...limits, decks: 1 }).words.split('Level 4')[0]];
-  assert.deepEqual(said(), ['This desk cannot be loaded: the file has no "format"; the file has no "name"; the file has no "modules".', 'Level 2 needs 2 decks, and this device holds one deck at most. Level 3 needs 2 decks, and this device holds one deck at most. ']);
+  const said = () => fromSaved({ version: 2 }, limits).error;
+  assert.equal(said(), 'This desk cannot be loaded: the file has no "format"; the file has no "name"; the file has no "modules".');
   t2.after(() => useText(en));
-  useText({ ...en, 'kit.problems': '{a} / {b}', 'kit.sentences.stopped': '{a} | {b}' });
-  assert.deepEqual(said(), ['This desk cannot be loaded: the file has no "format" / the file has no "name" / the file has no "modules".', 'Level 2 needs 2 decks, and this device holds one deck at most. | Level 3 needs 2 decks, and this device holds one deck at most. | ']);
+  useText({ ...en, 'kit.problems': '{a} / {b}' });
+  assert.equal(said(), 'This desk cannot be loaded: the file has no "format" / the file has no "name" / the file has no "modules".');
 });
 
 test('a count of one is said in the singular, and others in the plural', () => {

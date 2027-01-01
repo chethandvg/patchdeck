@@ -7,17 +7,16 @@
 // (a file, a picture of a code, the camera, or a link the page was opened with: main.js) is read by share.js and shown first in
 // a modal dialog; nothing changes until the person's yes, and Keep mine (or Escape) leaves everything as it was, the focus
 // back where it was. A desk this device cannot fully run says what it leaves out and offers the rest; one that takes the place
-// of the person's own free desk offers to save that desk first (Save mine as a file first). Every control is a
+// of the person's own desk offers to save that desk first (Save mine as a file first). Every control is a
 // plain key or the kit's choice, so keys, a mouse and a finger work them alike. The page gives it what it works on: mount().
 import { announce, named, themeSeeds } from "@chethandvg/design-system";
 import { copyText } from "./device.js";
 import { download } from "./download.js";
-import { openingLevel, toSaved } from "./free.js";
+import { toSaved } from "./free.js";
 import { mappingOf } from "./mapping.js";
 import { moduleWords } from "./names.js";
 import { qrOf, readQr } from "./qr.js";
 import { QrCamera, paintCode, pictureOf } from "./qr-view.js";
-import { setupOf } from "./setups.js";
 import { MOST_BYTES, MOST_FRAGMENT, SHARE, fileNameOf, isInvite, isLink, open as openShared, toLink, toText } from "./share.js";
 import { themeFileOf } from "./theme-file.js";
 import { att, choices, html, joined, list, t, words } from "./text.js";
@@ -41,10 +40,7 @@ const YES = Object.freeze({ setup: "share.yes.setup", theme: "share.yes.theme", 
  * @property {import("./themes.js").Themes} themes The body colours of the person's own.
  * @property {() => string} theme The body colour chosen: a built-in one, "" for the system's, or the id of one of their own.
  * @property {() => string} builtIn The built-in one worn where none of their own is.
- * @property {() => number} level The level of the desk in use (0: Free).
- * @property {number[]} held The levels this device holds (free.js, levelsHeld): a desk of one of them opens at it.
- * @property {() => Promise<any>} ownFree The person's own free desk as a file (null: none is kept), which a desk that opens at
- *   Free takes the place of: Save mine as a file first saves it, under its own name.
+ * @property {() => any} own The person's own desk as a file, which a shared one takes the place of: Save mine as a file first saves it, under its own name.
  * @property {(read: any) => string | Promise<string>} useShared Puts a shared desk on the desk; what it did, in words.
  * @property {(read: any) => string} useTheme Wears a shared body colour; in words.
  * @property {(text: string) => void} tell The page's status line.
@@ -73,9 +69,7 @@ class PdShare extends HTMLElement {
 
   connectedCallback() {
     if (this.parts.what) return;
-    this.innerHTML = `<details class="pd-settings pd-share">
-  <summary class="dj-label">${html("share.name")}</summary>
-  <div class="pd-set pd-sh">
+    this.innerHTML = `<div class="pd-sh">
     <dj-choice name="what" ${att("label", "share.what")} ${choices([["setup", "share.what.setup"], ["theme", "share.what.theme"], ["mapping", "share.what.mapping"]])} value="setup"></dj-choice>
     <label class="pd-lib-field"><span>${html("share.name.field")}</span><input name="name" type="text" maxlength="80" autocomplete="off" spellcheck="false"></label>
     <div class="pd-sh-keys">
@@ -94,7 +88,6 @@ class PdShare extends HTMLElement {
     <p class="pd-sh-msg" name="msg"></p>
     <p class="pd-sh-note">${html("share.note")}</p>
   </div>
-</details>
 <dialog class="pd-sh-dialog" name="ask" aria-labelledby="pd-sh-title">
   <h2 class="pd-sh-title" id="pd-sh-title" name="title"></h2>
   <p name="said"></p>
@@ -108,7 +101,6 @@ class PdShare extends HTMLElement {
 </dialog>`;
     const p = (this.parts = named(this));
     this.#camera = new QrCamera(this);
-    const panel = /** @type {HTMLDetailsElement} */ (this.querySelector("details"));
     this.addEventListener("click", (e) => {
       const key = /** @type {HTMLElement} */ (e.target).closest("button[name]");
       if (key) this.#press(/** @type {string} */ (key.getAttribute("name")));
@@ -123,18 +115,8 @@ class PdShare extends HTMLElement {
       p.file.value = "";
       if (file) this.openFile(file);
     });
-    // one panel under the header at a time: opening this one closes Settings, and the other way round
-    panel.addEventListener("toggle", () => {
-      if (!panel.open) return;
-      this.#fill();
-      for (const d of document.querySelectorAll("details.pd-settings[open]")) if (d !== panel) /** @type {HTMLDetailsElement} */ (d).open = false;
-    });
-    document.querySelector("#settings")?.addEventListener("toggle", (e) => /** @type {HTMLDetailsElement} */ (e.target).open && (panel.open = false));
-    panel.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape" || !panel.open) return;
-      panel.open = false;
-      /** @type {HTMLElement} */ (panel.querySelector("summary")).focus();
-    });
+    // the sheet it stands in (index.html) opens: the Name field has the name of what is in use
+    this.closest("dialog")?.addEventListener("pd-opens", () => this.#fill());
     // Escape is Keep mine (or Close), handled here at once, so nothing waits for the dialog's own close event (it comes a
     // task later, after which another question may already be open); one the browser closes anyway is kept the same way
     p.ask.addEventListener("cancel", (e) => {
@@ -166,9 +148,9 @@ class PdShare extends HTMLElement {
     this.#fill();
   }
 
-  /** The panel is open. */
+  /** Its sheet is open. */
   get opened() {
-    return !!this.querySelector("details")?.open;
+    return !!this.closest("dialog")?.open;
   }
 
   /** The name written in its Name field. */
@@ -195,7 +177,7 @@ class PdShare extends HTMLElement {
   /** The name a thing of `kind` has now: the desk's, the body colour's, the mapping's. @param {import("./share.js").Kind} kind */
   #nameOf(kind) {
     const { rig, control, builtIn } = /** @type {Deps} */ (this.deps);
-    if (kind === "setup") return rig.name || t("level.free");
+    if (kind === "setup") return rig.name || t("desk.own");
     if (kind === "mapping") return control.name || control.port || t("control.mapping.mine");
     return this.#own()?.name ?? t(THEME_WORDS[builtIn()]);
   }
@@ -218,7 +200,7 @@ class PdShare extends HTMLElement {
   #value(kind = this.#kind()) {
     const { rig, control } = /** @type {Deps} */ (this.deps);
     const name = this.parts.name.value.trim() || this.#nameOf(kind);
-    if (kind === "setup") return toSaved(rig, { name, level: this.deps?.level() || undefined });
+    if (kind === "setup") return toSaved(rig, { name });
     if (kind === "mapping") return mappingOf(control.binds, { name, port: control.port ?? "" });
     // one of the person's own as it is kept (the desk may still be on its way to it, theme-editor.js)
     const own = this.#own();
@@ -239,11 +221,11 @@ class PdShare extends HTMLElement {
     this.#return();
   }
 
-  /** The focus goes back to where it was before a dialog opened (else to the panel's summary). */
+  /** The focus goes back to where it was before a dialog opened (else to the sheet's title). */
   #return() {
     const back = /** @type {HTMLElement | null} */ (this.#back);
     this.#back = null;
-    (back?.isConnected && back.closest("[inert], [hidden]") === null ? back : /** @type {HTMLElement} */ (this.querySelector("summary"))).focus();
+    (back?.isConnected && back.closest("[inert], [hidden]") === null ? back : /** @type {HTMLElement} */ (this.closest("dialog")?.querySelector("h2") ?? this)).focus();
   }
 
   /** @param {string} name */
@@ -251,7 +233,7 @@ class PdShare extends HTMLElement {
     const p = this.parts;
     const kind = this.#kind();
     if (name === "save") return this.#write(kind, this.#value(kind));
-    if (name === "first") return this.deps?.ownFree().then((mine) => mine && this.#write("setup", mine));
+    if (name === "first") return this.deps && this.#write("setup", this.deps.own());
     if (name === "link") {
       const href = await this.#link(kind);
       if (!href) return;
@@ -335,8 +317,7 @@ class PdShare extends HTMLElement {
       deps.tell(got.error);
       return got;
     }
-    // Save mine as a file first: only where the desk takes the place of the person's own free desk, and there is one
-    this.#ask(got, got.kind === "setup" && !openingLevel(got, deps.held) && !!(await deps.ownFree()));
+    this.#ask(got, got.kind === "setup"); // a desk takes the place of the person's own: Save mine as a file first
     return got;
   }
 
@@ -376,8 +357,7 @@ class PdShare extends HTMLElement {
       const groups = new Map();
       for (const d of dropped) groups.set(d.why, [...(groups.get(d.why) ?? []), d.what ?? moduleWords(d.id)]);
       p.left.textContent = t("share.about.left", { groups: joined([...groups].map(([why, names]) => t("share.left.group", { names: list(names), why })), "kit.problems") });
-      const level = openingLevel(got, deps.held);
-      p.note.textContent = level ? t("share.about.level", { level, name: setupOf(level).name }) : t("share.about.free");
+      p.note.textContent = t("share.about.free");
     } else if (kind === "theme") {
       p.said.textContent = got.named ? t("share.about.named", { name, named: t(THEME_WORDS[got.named]) }) : t("share.about.own", { name });
       p.note.textContent = "";

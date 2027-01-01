@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The looper of level 7 (DESIGN.md section 8): it shows its kind (kinds.js) and calls it; the sound is the engine's.
+// The looper: it shows its kind (kinds.js) and calls it; the sound is the engine's.
 //   <dj-looper module="looper">  the loop ring (one turn is the loop; each layer a ring of its own sound, the oldest
 //                                outside, the play mark going round), Record, Overdub, Play, Undo, Clear (a second
 //                                press clears), the length (1, 2, 4 or 8 bars; set while there is no loop, and only to
@@ -9,10 +9,11 @@
 
 import { BAND_NAMES, DjModule, announce, clock, levelOf, peakOf, rim, say, surface } from "@chethandvg/design-system";
 import { CLEAR_MS, LOOP_BARS, LOOP_LAYERS, deskBpmOf, roomSaid } from "../kinds.js";
+import { sayLine } from "../line.js";
+import { moreKey, moreOf } from "../sheet.js";
 import { tabRule } from "../tabs.js";
 import { att, joined, num, says, t } from "../text.js";
 import { bpmNumber, sayBars, sayBpm } from "../units.js";
-import "./looper.css";
 
 /** Slots round each ring. */
 const SLOTS = 32;
@@ -28,17 +29,16 @@ const bandsAt = (/** @type {any} */ l, /** @type {number} */ p) => {
 
 class DjLooper extends DjModule {
   static label = t("looper.name");
-  static caption = t("looper.caption");
+  static ports = "";
   #sf = /** @type {any} */ (null);
   #said = "";
   #turn = "";
 
   build() {
-    return `<div class="lp"><div class="lp-show"><div class="lp-ring"><canvas name="ring"></canvas><i class="lp-mark" name="mark"></i><b class="lp-hub" name="hub" aria-hidden="true"></b></div>
-      <div class="lp-keys"><dj-button name="record" ${att("label", "looper.record")} lamp size="l"></dj-button><dj-button name="overdub" ${att("label", "looper.overdub")} lamp></dj-button>
-      <dj-button name="play" ${att("label", "looper.play")} toggle lamp></dj-button><dj-button name="undo" ${att("label", "looper.undo")}></dj-button><dj-button name="clear" ${att("label", "looper.clear")} lamp></dj-button></div></div>
-      <p class="lp-say" name="say"></p>${this.caption}
-      <div class="lp-foot"><dj-choice name="bars" ${att("label", "looper.length")}></dj-choice><dj-knob name="level" ${att("label", "looper.level")} scale="level" default="0.8"></dj-knob></div></div>`;
+    const more = `<dj-choice name="bars" ${att("label", "looper.length")}></dj-choice><dj-knob name="level" ${att("label", "looper.level")} scale="level" default="0.8"></dj-knob>`;
+    return `<div class="pf lp"><div class="lp-show"><div class="lp-ring"><canvas name="ring"></canvas><i class="lp-mark" name="mark"></i><b class="lp-hub" name="hub" aria-hidden="true"></b></div><p class="pd-say" name="say"></p></div>
+      <div class="pf-foot" data-keys="6"><dj-button name="record" ${att("label", "looper.record")} lamp></dj-button><dj-button name="overdub" ${att("label", "looper.overdub")} lamp></dj-button><dj-button name="play" ${att("label", "looper.play")} toggle lamp></dj-button>
+      <dj-button name="undo" ${att("label", "looper.undo")}></dj-button><dj-button name="clear" ${att("label", "looper.clear")} lamp></dj-button>${moreKey(this.label)}</div></div>${moreOf(this.label, more)}`;
   }
 
   wire(p) {
@@ -54,7 +54,7 @@ class DjLooper extends DjModule {
       const why = s.layers.length ? t("looper.length.stays", { bars: sayBars(s.bars) }) : !s.fits.includes(bars) ? t("looper.no.fit", { bars: sayBars(bars), bpm: sayBpm(deskBpmOf(this.rig)) }) : "";
       if (why) {
         p.bars.value = s.controls.bars;
-        return announce(says(this.label, why));
+        return sayLine(says(this.label, why));
       }
       this.rig.set(s.id, "bars", bars);
       announce(says(this.label, t("looper.length.said", { bars: sayBars(bars) })));
@@ -85,7 +85,8 @@ class DjLooper extends DjModule {
     if (!heard) {
       const at = sayBpm(bpm);
       const fits = !s.fits.length ? t("looper.fits.none", { bpm: at }) : s.fits.length === LOOP_BARS.length ? t("looper.fits.all", { bpm: at }) : t("looper.fits.most", { bars: sayBars(Math.max(...s.fits)), bpm: at });
-      return s.short ? t("looper.is.empty.short", { room: roomSaid(s, this.rig), fits }) : t("looper.is.empty", { fits });
+      if (s.short) return t("looper.is.empty.short", { room: roomSaid(s, this.rig), fits });
+      return s.fits.length === LOOP_BARS.length ? t("looper.is.empty") : t("looper.is.empty.some", { fits });
     }
     const tempo = Math.abs(s.loopBpm - bpm) >= 0.05 ? t("looper.is.tempo.own", { bpm: sayBpm(s.loopBpm), desk: bpmNumber(bpm) }) : t("looper.is.tempo", { bpm: sayBpm(s.loopBpm) });
     return joined([t("looper.is.heard", { n: heard, bars }), tempo, !s.controls.playing && t("looper.is.silent")], "kit.sentences.stopped");

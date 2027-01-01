@@ -67,6 +67,7 @@ const MIB = 1024 * 1024;
  *   its first two channels, or its one channel on both sides. null where there is none to measure (silence, under 400 ms).
  * @property {number | null} peakDbfs Its sample peak in dBFS, of the same channels (how far Match may turn it up). null for silence.
  * @property {number} maxSeconds The tempo and the key were found on this much of the start.
+ * @property {import("./overview.js").Overview} [view] The waveform itself, of a song with no peaks (starters.js).
  * @property {string} fileHash SHA-256 of the whole file it was made from (reader.js).
  * @typedef {"queued" | "running" | "failed" | "done"} State
  * @typedef {object} Parts What an Analyses needs from the page (main.js gives them from the device module).
@@ -248,6 +249,12 @@ export class Analyses extends EventTarget {
   /** "done" (kept, or made this visit), "queued", "running", "failed", or undefined (not asked for). @param {string} id @returns {State | undefined} */
   state(id) {
     return this.#done.has(id) || this.#kept.has(id) ? "done" : this.#state.get(id);
+  }
+
+  /** An analysis that did not have to be made: the page's own songs, whose beat and key are known (starters.js). It is not kept. @param {string} id @param {Analysis} analysis */
+  give(id, analysis) {
+    this.#done.set(id, analysis);
+    this.#changed(id);
   }
 
   /** The analysis of a track, if there is one. @param {string} id @returns {Promise<Analysis | undefined>} */

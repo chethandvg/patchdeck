@@ -1,0 +1,169 @@
+/* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+   SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
+/* The faces of the parts (src/modules): what a person plays, filling the room the frame gives it. What the hands play keeps a finger
+   to itself (touch-action: none), so a swipe plays and never moves the page. What a part can do beyond its face stands in its sheet
+   More, in one column of rows. data-view, data-low and data-tiny are the frame's (frame.css). */
+@layer sheets {
+  /* the kit's frame around a module (its name, its switch) is not shown: the page's bar names the part */
+  .pd .dj-module { display: grid; grid-template-rows: minmax(0, 1fr); padding: 0; margin: 0; min-block-size: 0; background: none; box-shadow: none; border-radius: 0; container-type: normal; isolation: auto; }
+  .pd .dj-module::before, .pd .dj-module::after, .pd .dj-m-head, .pd .dj-m-caption, .pd .dj-port { display: none; }
+  .pd .dj-m-body { min-block-size: 0; }
+  .pf { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 10px; min-block-size: 0; min-inline-size: 0; }
+  .pf-foot { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; align-items: stretch; }
+  .pf-foot :is(dj-button, .pd-cap) { min-block-size: 50px; }
+  .pf-foot .pd-more { min-inline-size: 64px; }
+
+  /* --- one row of a sheet: a name, its slider, its value --------------------------------------------------------- */
+  .pd-sheet dj-knob[data-flat] { grid-template: "label body value" minmax(44px, auto) / 84px minmax(0, 1fr) 62px; align-items: center; gap: 0 10px; }
+  .pd-sheet dj-knob[data-flat] > :is(.dj-c-label, .dj-c-value) { align-self: center; font-size: var(--dj-t-1); } .pd-sheet dj-knob[data-flat] > .dj-c-value { text-align: end; white-space: normal; line-height: 1.15; }
+  .pd-sheet { --dj-flat-scale: 0px; } .pd-sheet :is(.dj-scale, .dj-ticks) { display: none; }
+  .pd-sheet dj-choice:not(.pd-tabs) .dj-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(62px, 1fr)); gap: 7px; }
+  .pd-sheet :is(dj-knob, dj-fader) { touch-action: pan-y; }
+  .pd-sheet dj-button { min-block-size: 46px; }
+
+  /* --- the songs: their cards, the slider between them, two quick keys --------------------------------------------------- */
+  [data-part="songs"] { grid-template: "a b" minmax(0, 1fr) "x x" auto / minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+  [data-song="A"] { grid-area: a; } [data-song="B"] { grid-area: b; } [data-song="C"] { grid-area: c; } [data-song="D"] { grid-area: d; } dj-crossfader { grid-area: x; }
+  [data-part="songs"]:is([data-songs="3"], [data-songs="4"]) { grid-template: "a b" minmax(0, 1fr) "c d" minmax(0, 1fr) "x x" auto / minmax(0, 1fr) minmax(0, 1fr); }
+  .dk { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 8px; min-block-size: 0; padding: 12px; margin-block-end: 6px; border-radius: 22px; background: var(--dj-body); box-shadow: 0 6px 0 var(--dj-body-wall), 0 16px 14px -10px var(--dj-shade), var(--dj-bevel); }
+  .dk-head { display: grid; grid-template: "letter play" auto "title title" auto "left left" auto / minmax(0, 1fr) auto; gap: 3px 8px; align-items: center; }
+  .dk-letter { grid-area: letter; font: 900 2.1rem/1 var(--dj-font-display); }
+  .dk-title { grid-area: title; margin: 0; font: 800 0.92rem/1.2 var(--dj-font-label); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .dk-left { grid-area: left; font: 400 var(--dj-t-1)/1.3 var(--dj-font-num); font-variant-numeric: tabular-nums; color: var(--dj-ink-2); } .dk-left:empty { display: none; } [data-ending] .dk-left { color: var(--dj-ink); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+  .pd-round { grid-area: play; inline-size: 44px; block-size: 44px; min-block-size: 44px; } .pd-round .dj-key { --r: 50%; } .pd-round .dj-key .dj-cap { padding: 0; }
+  .pd-round [aria-pressed="true"] .pd-icon:first-child, .pd-round [aria-pressed="false"] .pd-icon:last-child { display: none; }
+  .dk .dk-wave { min-block-size: 24px; block-size: 100%; } .dk [name="facePlace"]:empty { display: none; } .dk .dk-over { block-size: 44px; }
+  .dk-keys { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; } .dk-keys dj-button { min-block-size: 46px; }
+  .dk-keys .pd-cap > span, .pf-foot .pd-cap > span { padding-inline: 4px; }
+  @container pd-page (inline-size < 350px) { .pf-foot .pd-cap > span { font-size: 0.7rem; } }
+  .dk-pick { display: none; } [data-nosong] .dk { grid-template-rows: auto minmax(0, 1fr); } [data-nosong] .dk :is(.dk-wave, .dk-keys, [name="facePlace"], .pd-round) { display: none; } [data-nosong] .dk-pick { display: block; align-self: end; } [data-nosong] .dk-title { color: var(--dj-ink-2); font-weight: 600; }
+  .xf { display: grid; gap: 8px; } .xf-run { position: relative; display: grid; padding: 4px 6px 0; }
+  .xf-ends { display: flex; justify-content: space-between; align-items: baseline; margin: 0; padding-inline: 4px; } .xf-ends b { font: 900 1.25rem/1 var(--dj-font-display); } .xf-ends span { font: 400 var(--dj-t-1)/1.4 var(--dj-font-num); color: var(--dj-ink-2); }
+  .xf-run dj-fader > :is(.dj-c-label, .dj-c-value), .xf-run dj-fader :is(.dj-scale, .dj-ticks) { display: none; } .xf-run dj-fader[flat] > .dj-run { block-size: 62px; } .xf-run dj-fader { touch-action: none; gap: 0; }
+  .xf-run dj-fader > .dj-run { --cap-l: 62px; } .xf-run dj-fader > .dj-run .dj-seat { block-size: 52px; } /* the kit moves a cap of this length from end to end */
+  .xf-quick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .xf-quick dj-button { min-block-size: 50px; }
+
+  /* a song's strip, in its sheet: High, Middle and Bass each with its key Off, the filter, the volume */
+  .pd-strip { display: grid; gap: 8px; min-inline-size: 0; } .eq, .fl, .ch { display: grid; gap: 6px 14px; }
+  .eq-row { display: grid; grid-template-columns: minmax(0, 1fr) 56px; align-items: center; gap: 10px; } .pd-strip pd-pass { display: none; } .ch dj-meter { display: none; }
+
+  .dk-tempo { display: grid; grid-template-columns: minmax(0, 1fr) 52px 52px; gap: 10px; align-items: end; } .dk-read { display: grid; gap: 6px; } .dk-read dj-readout { grid-template-columns: 84px minmax(0, 1fr); align-items: center; } .dk-read .dj-r-value { white-space: normal; }
+  .dk-lens, .dk-hand { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; } .dk-cues { --cols: 4; gap: 9px; } .dk-cues .dj-key.dj-cell .dj-cap { padding: 15px 2px 4px; }
+
+  /* --- drums ------------------------------------------------------------------------------------------------------------------ */
+  .pp dj-grid { --cols: 2; grid-auto-rows: minmax(0, 1fr); gap: 11px; touch-action: none; } .pp .dj-cell { min-block-size: 0; touch-action: none; --r: 18px; } .pd .pp .dj-key.dj-cell .dj-cap { padding: 14px 4px 4px; font-size: 0.95rem; }
+  :is([data-view="upright"], [data-view="side"]) .pp dj-grid[data-half="0"] .dj-cell:nth-child(n + 9), :is([data-view="upright"], [data-view="side"]) .pp dj-grid[data-half="1"] .dj-cell:nth-child(-n + 8) { display: none; }
+
+  /* --- keys: eight notes of the song's key as bars of light, a keyboard where no key is kept to, or an instrument's own strings and heads ----- */
+  .in { grid-template: "top" auto "chord" auto "keys" minmax(0, 1fr) "foot" auto / minmax(0, 1fr); } .in > .in-top { grid-area: top; } .in > [name="chord"] { grid-area: chord; } .in > dj-grid { grid-area: keys; } .in > .pf-foot { grid-area: foot; } .in-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; align-items: center; } .in-top[data-quiet] { display: none; } .in-top .in-bar { grid-column: 1 / -1; }
+  .in-bar { inline-size: 100%; block-size: 6px; appearance: none; border: 0; border-radius: 3px; overflow: hidden; background: var(--dj-well); color: var(--dj-ink); } .in-bar::-webkit-progress-bar { background: var(--dj-well); } .in-bar::-webkit-progress-value { background: var(--dj-ink); } .in-bar::-moz-progress-bar { background: var(--dj-ink); }
+  :is(.in, .sy) > dj-grid { min-block-size: 0; gap: 6px; touch-action: none; } :is(.in, .sy) .dj-cell { min-block-size: 0; min-inline-size: 0; } .pd :is(.in, .sy) .dj-key.dj-cell .dj-cap { padding: 4px 1px 10px; align-content: end; font-size: 0.66rem; }
+  .in dj-grid[data-look="bars"] { --cols: var(--n); grid-template-rows: minmax(0, 1fr); } .in dj-grid[data-look="bars"] .dj-cell { --travel: 3px; }
+  .in dj-grid[data-look="bars"] .dj-cap { background: var(--dj-well); box-shadow: inset 0 var(--dj-stroke-2) 0 var(--dj-pit), inset 0 0 0 var(--dj-stroke) var(--dj-line); } .in dj-grid[data-look="bars"] .dj-cap > * { position: relative; z-index: 1; }
+  .in dj-grid[data-look="bars"] .dj-cap > .dj-pipe { position: absolute; z-index: 0; inset: 4px; inline-size: auto; block-size: auto; translate: none; border-radius: calc(var(--dj-r-2) - 3px); opacity: 1; background: oklch(from oklch(var(--dj-light-l) var(--dj-light-c) calc(var(--dj-hue-lo) + (var(--dj-hue-hi) - var(--dj-hue-lo)) * var(--f))) l c h / calc(0.24 + 0.76 * var(--lv))); }
+  .in dj-grid[data-look="strings"] { --cols: 1; grid-auto-rows: minmax(0, 1fr); } .in dj-grid[data-look="strings"][data-up] { --cols: var(--n); } .in dj-grid[data-look="heads"] { --cols: 3; grid-auto-rows: minmax(0, 1fr); } .in dj-grid[data-look="heads"] :is(.dj-seat, .dj-cap) { border-radius: 40% / 50%; }
+  .pd .in dj-grid[data-look="strings"]:not([data-up]) .dj-cap { display: flex; align-items: center; gap: 12px; padding: 4px 14px; } .in dj-grid[data-look="strings"]:not([data-up]) .dj-cap::before { content: ""; order: 1; flex: 1; block-size: var(--dj-stroke-2); border-radius: 1px; background: var(--dj-ink-2); } .in dj-grid[data-look="strings"]:not([data-up]) .dj-pipe { position: static; order: 2; inline-size: 24px; translate: none; } .in dj-grid[data-look="strings"] small { display: none; }
+  dj-grid.pd-piano { grid-template-columns: repeat(14, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.5fr) minmax(0, 1fr); gap: 4px 0; } .pd-piano .dj-cell { grid-row: 1 / span 2; margin-inline: 2px; } .pd-piano .dj-cell[data-black] { grid-row: 1; z-index: 1; margin-inline: 12%; } .pd-piano .dj-cell[data-black] .dj-cap { background: var(--dj-pit); } .pd-piano .dj-cell[data-black] b { display: none; } .pd-piano .dj-cell:not([data-black]) .dj-cap { background: var(--dj-ink-2); color: var(--dj-ground); } .pd-piano .dj-cell[aria-pressed="true"] .dj-cap, .pd-piano .dj-cell[data-down] .dj-cap { background: var(--dj-ink); } .pd-piano .dj-pipe { display: none; } .pd-piano small { display: none; } @media (hover: none) { :is(.in, .sy) .dj-cell small { display: none; } } /* the computer's key that plays it: no use on a phone */
+  .pd-piano .dj-cell:nth-child(1) { grid-column: 1 / span 2; }
+  .pd-piano .dj-cell:nth-child(2) { grid-column: 2 / span 2; }
+  .pd-piano .dj-cell:nth-child(3) { grid-column: 3 / span 2; }
+  .pd-piano .dj-cell:nth-child(4) { grid-column: 4 / span 2; }
+  .pd-piano .dj-cell:nth-child(5) { grid-column: 5 / span 2; }
+  .pd-piano .dj-cell:nth-child(6) { grid-column: 7 / span 2; }
+  .pd-piano .dj-cell:nth-child(7) { grid-column: 8 / span 2; }
+  .pd-piano .dj-cell:nth-child(8) { grid-column: 9 / span 2; }
+  .pd-piano .dj-cell:nth-child(9) { grid-column: 10 / span 2; }
+  .pd-piano .dj-cell:nth-child(10) { grid-column: 11 / span 2; }
+  .pd-piano .dj-cell:nth-child(11) { grid-column: 12 / span 2; }
+  .pd-piano .dj-cell:nth-child(12) { grid-column: 13 / span 2; }
+  .pd-piano .dj-cell:nth-child(13) { grid-column: 15 / span 2; }
+  .pd-piano .dj-cell:nth-child(14) { grid-column: 16 / span 2; }
+  .pd-piano .dj-cell:nth-child(15) { grid-column: 17 / span 2; }
+  .pd-piano .dj-cell:nth-child(16) { grid-column: 18 / span 2; }
+  .pd-piano .dj-cell:nth-child(17) { grid-column: 19 / span 2; }
+  .pd-piano .dj-cell:nth-child(18) { grid-column: 21 / span 2; }
+  .pd-piano .dj-cell:nth-child(19) { grid-column: 22 / span 2; }
+  .pd-piano .dj-cell:nth-child(20) { grid-column: 23 / span 2; }
+  .pd-piano .dj-cell:nth-child(21) { grid-column: 24 / span 2; }
+  .pd-piano .dj-cell:nth-child(22) { grid-column: 25 / span 2; }
+  .pd-piano .dj-cell:nth-child(23) { grid-column: 26 / span 2; }
+  .pd-piano .dj-cell:nth-child(24) { grid-column: 27 / span 2; }
+  :is([data-view="upright"]) .pd-piano .dj-cell:nth-child(n + 13) { display: none; } :is([data-view="side"], [data-view="wide"]) dj-grid.pd-piano { grid-template-columns: repeat(28, minmax(0, 1fr)); }
+  .in-sound { display: grid; min-inline-size: 0; } .in-sound select { inline-size: 100%; min-block-size: 50px; border: 0; border-radius: var(--dj-r-2); padding: 0 10px; background: var(--dj-raise); box-shadow: var(--dj-bevel), 0 4px 0 var(--dj-cap-wall), var(--dj-shadow-1); font: 700 var(--dj-t-2)/1.2 var(--dj-font-label); text-overflow: ellipsis; cursor: pointer; }
+  :is(.in, .sy) .pf-foot { grid-template-columns: 52px minmax(0, 1fr) 52px 72px; } .sy .pf-foot dj-readout { justify-self: center; align-content: center; text-align: center; }
+  .pd .in [name="chord"] .dj-options { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; } .in [name="chord"] .dj-label { display: none; }
+  .ky { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; } .ky .pd-say { grid-column: 1 / -1; } .sy-wave, .sy-adsr { display: block; inline-size: 100%; block-size: 52px; border-radius: var(--dj-r-1); background: var(--dj-well); }
+
+  /* --- the beat: sixteen steps of four drums; upright one drum at a time, as four rows of four --------------------------------------- */
+  .dm { grid-template-rows: auto minmax(0, 1fr) auto; } .dm-row .dj-label { display: none; } .dm-row .dj-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; } .dm-row .dj-key[aria-checked="true"] .dj-cap { background: var(--dj-ink); color: var(--dj-ground); } .dm-row .dj-pipe { display: none; } .pd .dm-row .dj-key .dj-cap { min-block-size: 40px; padding-block: 0; }
+  .dm-rows { display: grid; min-block-size: 0; } .dm-names { display: none; } .dm dj-grid { --cols: 4; grid-auto-rows: minmax(0, 1fr); gap: 9px; } .dm .dj-cell { min-block-size: 0; min-inline-size: 0; --travel: 3px; touch-action: none; }
+  .dm .dj-cell .dj-cap { background: var(--dj-well); box-shadow: inset 0 var(--dj-stroke-2) 0 var(--dj-pit), inset 0 0 0 var(--dj-stroke) var(--dj-line); } .dm .dj-cell[aria-pressed="true"] .dj-cap { background: var(--dj-ink); box-shadow: var(--dj-bevel); } .dm .dj-cell[data-now] .dj-cap { outline: var(--dj-stroke-2) solid var(--dj-ink-2); outline-offset: -3px; }
+  .dm .dj-cell .dj-pipe { inset: auto 20% 12% 20%; inline-size: auto; translate: none; } .dm dj-grid[mode="steps"] .dj-cell[aria-pressed="true"] .dj-pipe { outline: 0; }
+  [data-view="upright"] .dm dj-grid[data-row="0"] .dj-cell:not(:nth-child(n + 1):nth-child(-n + 16)) { display: none; }
+  [data-view="upright"] .dm dj-grid[data-row="1"] .dj-cell:not(:nth-child(n + 17):nth-child(-n + 32)) { display: none; }
+  [data-view="upright"] .dm dj-grid[data-row="2"] .dj-cell:not(:nth-child(n + 33):nth-child(-n + 48)) { display: none; }
+  [data-view="upright"] .dm dj-grid[data-row="3"] .dj-cell:not(:nth-child(n + 49):nth-child(-n + 64)) { display: none; }
+  :is([data-view="side"], [data-view="wide"]) .dm { grid-template-rows: minmax(0, 1fr) auto; } :is([data-view="side"], [data-view="wide"]) .dm-row { display: none; } :is([data-view="side"], [data-view="wide"]) .dm-rows { grid-template-columns: 46px minmax(0, 1fr); gap: 6px; } :is([data-view="side"], [data-view="wide"]) .dm-names { display: grid; grid-template-rows: repeat(4, minmax(0, 1fr)); align-items: center; gap: 7px; font: 700 0.64rem/1 var(--dj-font-label); } :is([data-view="side"], [data-view="wide"]) .dm dj-grid { --cols: 16; gap: 7px 3px; } :is([data-view="side"], [data-view="wide"]) .dm .dj-cell:nth-child(4n + 1) { margin-inline-start: 4px; }
+
+  /* --- voice, record: one large key --------------------------------------------------------------------------------------------- */
+  .pd-big { inline-size: min(178px, 58cqmin); block-size: min(178px, 58cqmin); min-block-size: 0; place-self: center; } .pd-big .dj-key { --r: 50%; --travel: 9px; } .pd .pd-big .dj-key .dj-cap { font-size: 1.1rem; font-weight: 900; padding: 12px; } .pd-big .dj-pipe { inset-block-start: 20%; inline-size: 38px; block-size: 7px; }
+  .mic-main, .rc-main { container-type: size; display: grid; place-content: center; justify-items: center; gap: 14px; text-align: center; min-block-size: 0; } .mic-main .pd-say, .rc-main .pd-say { max-inline-size: 40ch; }
+  .mic dj-meter { display: none; } dj-mic:not([data-open]) :is([name="hold"], .pf-foot [name="talk"], .pf-foot [name="shut"]), dj-mic[data-open] [name="open"] { display: none; }
+  [data-view="side"] :is(.mic-main, .rc-main) { grid-auto-flow: column; align-items: center; gap: 24px; text-align: start; } [data-view="side"] .pd-big { inline-size: min(150px, 86cqb); block-size: min(150px, 86cqb); } [data-view="side"] .rc-main dj-readout { text-align: start; }
+  .rc { grid-template-rows: minmax(0, 1fr) auto auto; } pd-strip { display: block; position: relative; block-size: 56px; border-radius: var(--dj-r-1); background: var(--dj-well); box-shadow: inset 0 var(--dj-stroke-2) 0 var(--dj-pit), inset 0 0 0 var(--dj-stroke) var(--dj-line); } pd-strip canvas { position: absolute; inset: 4px 6px; inline-size: calc(100% - 12px); block-size: calc(100% - 8px); } .rc-main dj-readout { text-align: center; } .rc-main .dj-r-label { display: none; }
+  .rc-takes { margin: 0; padding: 0; list-style: none; } .rc-takes li { display: grid; gap: 6px; padding-block: 10px; border-block-end: var(--dj-stroke) solid var(--dj-line); } .rc-name { overflow-wrap: anywhere; font-weight: 700; font-size: var(--dj-t-2); } :is(.rc-len, .rc-none, .rc-owes) { font-family: var(--dj-font-num); font-size: var(--dj-t-1); line-height: 1.45; color: var(--dj-ink-2); overflow-wrap: anywhere; } .rc-acts { display: flex; flex-wrap: wrap; gap: 6px; } .rc-acts:empty { display: none; } .rc-owes q { quotes: none; color: var(--dj-ink); user-select: all; } .rc-takes .pd-key { padding-inline: 10px; }
+
+  /* --- loops ------------------------------------------------------------------------------------------------------------------- */
+  .lp-show { container-type: size; display: grid; place-content: center; justify-items: center; gap: 12px; min-block-size: 0; text-align: center; } .lp-ring { position: relative; inline-size: min(300px, 100cqi, calc(100cqb - 52px)); aspect-ratio: 1; } .lp-ring canvas { display: block; inline-size: 100%; block-size: 100%; }
+  .lp-mark { position: absolute; inset-inline-start: 50%; inset-block-start: 0; inline-size: 0; block-size: 50%; transform-origin: 50% 100%; pointer-events: none; } .lp-mark::before { content: ""; position: absolute; inset-inline-start: calc(var(--dj-stroke-2) / -2); inset-block-start: 2%; inline-size: var(--dj-stroke-2); block-size: 38%; border-radius: var(--dj-stroke-2); background: var(--dj-ink); } .lp-hub { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--dj-font-num); font-size: var(--dj-t-4); color: var(--dj-ink-2); pointer-events: none; }
+  .pf-foot[data-keys="6"] { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); } :is([data-view="side"], [data-view="wide"]) .pf-foot[data-keys="6"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+
+  /* --- effects: three large keys ------------------------------------------------------------------------------------------------- */
+  .fx { grid-template-rows: minmax(0, 1fr) 72px auto; } .fx-keys { display: grid; grid-auto-rows: minmax(0, 1fr); gap: 11px; min-block-size: 0; } .fx-key .dj-key { --r: 18px; touch-action: none; } .pd .fx-key .dj-key .dj-cap { font-size: 1.05rem; font-weight: 800; } .fx .pf-foot { grid-template-columns: minmax(0, 1fr) 84px; grid-auto-flow: row; }
+  pd-fxview { display: block; position: relative; border-radius: var(--dj-r-1); background: var(--dj-well); box-shadow: inset 0 var(--dj-stroke-2) 0 var(--dj-pit), inset 0 0 0 var(--dj-stroke) var(--dj-line); } pd-fxview canvas { position: absolute; inset: 4px 6px; inline-size: calc(100% - 12px); block-size: calc(100% - 8px); }
+  .fx .pf-foot dj-knob[data-flat] { grid-template: "label body" minmax(44px, auto) / auto minmax(0, 1fr); align-items: center; } .fx .pf-foot dj-knob > :is(.dj-c-value, .dj-scale) { display: none; }
+  :is([data-view="side"], [data-view="wide"]) .fx-keys { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } :is([data-view="side"], [data-tiny]) .fx { grid-template-rows: minmax(0, 1fr) auto; } :is([data-view="side"], [data-tiny]) .fx pd-fxview { display: none; }
+
+  /* --- the light show ------------------------------------------------------------------------------------------------------------- */
+  .vs { grid-template-rows: minmax(0, 1fr) auto auto; } pd-picture { display: block; position: relative; min-block-size: 0; border-radius: var(--dj-r-2); background: var(--dj-well); box-shadow: inset 0 var(--dj-stroke-2) 0 var(--dj-pit), inset 0 0 0 var(--dj-stroke) var(--dj-line); } pd-picture canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; } pd-picture:fullscreen { border-radius: 0; box-shadow: none; }
+  :root[data-pd-turn] pd-picture:fullscreen canvas { inset: 0 auto auto 0; inline-size: 100dvh; block-size: 100dvw; transform-origin: 0 0; transform: rotate(90deg) translateY(-100%); } /* it is turned as the page is: the browser keeps the full-screen box itself upright */
+
+  /* --- an outside input in a song's place ------------------------------------------------------------------------------------------- */
+  .li-song { grid-template-rows: auto minmax(0, 1fr) auto auto; } .li-song dj-meter { min-block-size: 0; overflow: hidden; } .li-song .dk-keys .pd-more { min-inline-size: 0; }
+  pd-inputs { display: flex; gap: 6px; min-inline-size: 0; } .pd-in { display: none; } .pd-in[data-open] { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--dj-t-1); } .pd-in[data-open]::before { content: ""; flex: none; inline-size: 10px; block-size: 10px; border-radius: 50%; background: currentColor; } .pd-in .pd-key { padding-inline: 10px; }
+
+  /* --- the volume ------------------------------------------------------------------------------------------------------------------------ */
+  .ms, .ms-phones, .ms-sink { display: grid; gap: 12px; } .ms > dj-meter { block-size: 150px; inline-size: 104px; justify-self: center; } .ms-phones { padding-block-start: 12px; border-block-start: var(--dj-stroke) solid var(--dj-line); } .ms-say { margin: 0; font-family: var(--dj-font-num); font-size: var(--dj-t-1); line-height: 1.45; color: var(--dj-ink-2); }
+
+  /* --- around you, the controller: their own files have the room and the outline ---------------------------------------------------------- */
+  .pf.sp { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto auto; gap: 10px; } .sp .sp-view { container-type: size; display: grid; place-items: center; max-inline-size: none; padding: 22px 30px 26px; min-block-size: 0; } .sp .sp-room { inline-size: min(100cqi, 100cqb); } .sp .sp-sounds dj-grid { grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 7px; }
+  [data-view="side"] .pf.sp { grid-template: "v s" minmax(0, 1fr) "v f" auto / minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 10px 16px; } [data-thin] .pf.sp { grid-template-columns: minmax(0, 0.45fr) minmax(0, 1fr); gap: 6px 10px; } [data-thin] .sp .sp-view { padding: 16px 20px; } [data-thin] .sp .sp-sounds dj-grid { grid-template-columns: repeat(auto-fit, minmax(58px, 1fr)); gap: 5px; } [data-view="side"] .sp > .sp-view { grid-area: v; } [data-view="side"] .sp > .sp-sounds { grid-area: s; align-content: center; } [data-view="side"] .sp > .pf-foot { grid-area: f; }
+  .pf.pdc { display: grid; grid-template-areas: none; grid-template-rows: minmax(0, 1fr) auto; } .pdc-main { display: grid; align-content: center; gap: 12px; min-block-size: 0; } .pdc-main .pdc-outline { max-block-size: 50cqb; } .pd-sheet .pdc-list { max-block-size: none; overflow: visible; }
+
+  /* --- sideways, and a low window ------------------------------------------------------------------------------------------------------------ */
+  [data-view="side"] [data-part="songs"] { grid-template: "a x b" minmax(0, 1fr) / minmax(0, 0.8fr) minmax(0, 1.2fr) minmax(0, 0.8fr); gap: 10px 14px; } [data-view="side"] [data-part="songs"]:is([data-songs="3"], [data-songs="4"]) { grid-template: "a x b" minmax(0, 1fr) "c x d" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
+  [data-view="side"] .xf { grid-template-rows: minmax(0, 1fr) auto; align-items: center; block-size: 100%; } [data-view="side"] .xf-quick dj-button { min-block-size: 46px; }
+  [data-view="side"] .dk { padding: 10px; gap: 6px; } [data-view="side"] .dk-head { grid-template: "letter title play" auto "left left left" auto / auto minmax(0, 1fr) auto; } [data-view="side"] .dk-letter { font-size: 1.5rem; } [data-view="side"] .dk-title { font-size: 0.74rem; } [data-view="side"] .dk-keys dj-button { min-block-size: 44px; } [data-view="side"] .pd-round { inline-size: 44px; block-size: 44px; min-block-size: 44px; min-inline-size: 44px; }
+  [data-view="side"] .pp dj-grid { --cols: 4; gap: 9px; } [data-view="side"] .pf-foot :is(dj-button, .pd-cap), [data-view="side"] .in-sound select { min-block-size: 44px; }
+  [data-thin] :is(.dk-keys, .pf-foot) :is(dj-button, .pd-cap), [data-thin] .in-sound select { min-block-size: 40px; } [data-thin] .pd-round { inline-size: 40px; block-size: 40px; min-block-size: 40px; min-inline-size: 40px; }
+  [data-thin] .dk-head { grid-template: "letter play" auto "title title" auto / minmax(0, 1fr) auto; gap: 2px 8px; } [data-thin] .dk-title { -webkit-line-clamp: 1; } [data-thin] .dk-left { display: none; } [data-thin] .dm dj-grid { gap: 5px 1.5px; } [data-thin] .dk { padding: 7px 10px; gap: 4px; }
+  [data-view="side"] .pd-sheet :is(.eq, .fl, .ch) { grid-template-columns: repeat(2, minmax(0, 1fr)); } [data-view="side"] .pd-strip { gap: 6px; } [data-view="side"] .dk-lens, [data-view="side"] .dk-cues { --cols: 8; grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  :is([data-view="side"], [data-tiny]) :is([data-songs="3"], [data-songs="4"]) .dk :is(.dk-wave, .dk-left) { display: none; } :is([data-view="side"], [data-tiny]) :is([data-songs="3"], [data-songs="4"]) .dk { grid-template-rows: minmax(0, 1fr) auto; padding: 8px 10px; }
+  :is([data-songs="3"], [data-songs="4"]) .dk-head { grid-template: "letter title play" auto / auto minmax(0, 1fr) auto; } :is([data-songs="3"], [data-songs="4"]) .dk-letter { font-size: 1.3rem; } :is([data-songs="3"], [data-songs="4"]) .dk-title { font-size: 0.74rem; } :is([data-songs="3"], [data-songs="4"]) .dk-left { display: none; } [data-view="upright"] :is([data-songs="3"], [data-songs="4"]) .dk { padding: 9px 10px; gap: 6px; }
+
+  /* three or four songs where there is least height: its name over Play and More; the bass is under More too */
+  :is([data-thin], [data-tiny]) :is([data-songs="3"], [data-songs="4"]) .dk { grid-template: "l t" auto "p m" minmax(0, 1fr) / auto minmax(0, 1fr); gap: 3px 8px; padding: 7px 10px; } :is([data-thin], [data-tiny]) :is([data-songs="3"], [data-songs="4"]) .dk :is(.dk-head, .dk-keys) { display: contents; } :is([data-thin], [data-tiny]) :is([data-songs="3"], [data-songs="4"]) .dk .dk-keys dj-button { display: none; }
+  :is([data-thin], [data-tiny]) :is([data-songs="3"], [data-songs="4"]) .dk-letter { grid-area: l; font-size: 1rem; } :is([data-thin], [data-tiny]) :is([data-songs="3"], [data-songs="4"]) .dk-title { grid-area: t; -webkit-line-clamp: 1; } :is([data-thin], [data-tiny]) :is([data-songs="3"], [data-songs="4"]) .dk .pd-round { grid-area: p; } :is([data-thin], [data-tiny]) :is([data-songs="3"], [data-songs="4"]) .dk .pd-more { grid-area: m; align-self: center; min-block-size: 40px; } :is([data-thin], [data-tiny]) :is([data-songs="3"], [data-songs="4"]) .dk-pick { grid-area: p / p / m / m; align-self: center; min-block-size: 40px; }
+  [data-tiny] :is([data-songs="3"], [data-songs="4"]) .dk :is(.pd-more, .dk-pick) { min-block-size: 44px; }
+  [data-thin] .xf-quick .dj-key .dj-cap { font-size: 0.62rem; }
+
+  @media (max-height: 680px) { [data-view="wide"] .dk-title { -webkit-line-clamp: 1; } } /* a long name must not take the picture's height */
+
+  /* --- little height upright ------------------------------------------------------------------------------------------------------------------- */
+  [data-low] .dk { padding: 10px; gap: 6px; border-radius: 18px; } [data-low] .dk-letter { font-size: 1.5rem; } [data-low] .dk-head { gap: 2px 8px; } [data-low] .dk-title { font-size: 0.8rem; -webkit-line-clamp: 1; } [data-low] .dk-left { display: none; } [data-low] .pd-round { inline-size: 44px; block-size: 44px; min-block-size: 44px; min-inline-size: 44px; } [data-low] .dk-keys dj-button { min-block-size: 44px; } [data-low] .xf { gap: 6px; } [data-low] .xf-run dj-fader[flat] > .dj-run { block-size: 54px; } [data-low] .xf-ends b { font-size: 0.95rem; } [data-low] :is(.xf-quick, .pf-foot) :is(dj-button, .pd-cap) { min-block-size: 44px; } [data-low] .in-sound select { min-block-size: 44px; }
+
+  /* --- wide: the songs beside each other with the slider between; every pad at once ---------------------------------------------------------------- */
+  [data-view="wide"] [data-part="songs"] { grid-template: "a x b" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr); gap: 14px 18px; } [data-view="wide"] [data-part="songs"]:is([data-songs="3"], [data-songs="4"]) { grid-template: "c a x b d" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); }
+  [data-view="wide"] .xf { grid-template-rows: minmax(0, 1fr) auto; align-items: center; block-size: 100%; } [data-view="wide"] .dk-head { grid-template: "letter title play" auto "letter left play" auto / auto minmax(0, 1fr) auto; }
+  [data-view="wide"] .pp dj-grid { --cols: 8; } [data-view="wide"] .pp [name="half"] { display: none; } [data-view="wide"] .pf-foot { justify-self: center; inline-size: min(100%, 560px); } [data-view="wide"] .dm-rows { grid-template-columns: 62px minmax(0, 1fr); } [data-view="wide"] .dm dj-grid { gap: 7px 6px; } [data-view="wide"] .in dj-grid[data-look="heads"] { --cols: 6; }
+}

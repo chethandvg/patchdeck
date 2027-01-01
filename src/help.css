@@ -2,11 +2,10 @@
    SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
 /* Help (help.js): its key in the header, and the guide over the desk in a dialog of the app's kind (pd-sh-dialog, share.css). */
 @layer sheets {
-  pd-help > a.pd-key { display: inline-flex; align-items: center; text-decoration: none; }
-  .pd[data-form="phone"] .pd-settings:not([open]) { flex: none; } /* on a phone Help stands beside Settings, which takes the row once it is open */
+  pd-help > a.pd-key { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
   .pd-sh-dialog.pd-help { box-sizing: border-box; inline-size: min(64rem, calc(var(--pd-vw) - 16px)); max-inline-size: none; block-size: calc(var(--pd-vh) - 16px); max-block-size: none; padding: 8px; }
   .pd-help[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 8px; }
   .pd-help iframe { inline-size: 100%; block-size: 100%; border: 0; border-radius: var(--dj-r-2); background: var(--dj-ground); }
-  .pd-help a.pd-key { display: inline-flex; align-items: center; text-decoration: none; }
+  .pd-help a.pd-key { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
   .pd[data-practice] pd-help { display: none; }
 }

@@ -1,43 +1,41 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The visitor mode on the page (docs/playing.md, "Visitor mode"; its rules: visitors.js): the desk in use over the whole screen for a museum,
-// a class or a shop window, with only the modules and keys its owner allows.
+// The visitor mode on the page (docs/playing.md, "Visitor mode"; its rules: visitors.js): the desk in use over the whole screen for a
+// museum, a class or a shop window, with only the parts its owner allows.
 // - A dialog from Settings asks for them, for the minutes after which the desk goes back to its start, and whether visitors may
 //   join with their phones, and says how the mode is left before it begins: Staff held for three seconds and a code the app made,
 //   or a key combination.
 // - As it begins, what reaches the device ends: live inputs close, a pad's take is thrown away (visitors.js, readyFor), and none begins
-//   while it is on. What visitors change of a track (cue points) stays on the deck and is kept nowhere (Rig.visitors).
-// - While it is on, one bar stands in place of the header: what visitors need to know, the legend, the keys that are allowed, the
-//   invite's QR code, and Staff. Modules that are not allowed are off the page and out of reach of the keys, of a controller, of the
-//   computer's keyboard as instrument, of the pads in Cues and Loop roll, and of the Library's Load (Rig.may); the master, whose level
-//   is the room's, stays in sight. The keys of the allowed ones that reach the device (a file or a take of one's own, the outputs, a
-//   second screen, Unload) are gone too (visitor-mode.css).
-//   The browser's Back stays on the page (visitors.js, holdPage).
+//   while it is on. What visitors change of a song (its marks) stays on the deck and is kept nowhere (Rig.visitors).
+// - While it is on, the frame (frame.js) has the allowed parts alone, and in its bar the name of the app, the keys that are allowed,
+//   Join with your phone, and Staff stand in place of the menu and Play together. What is not allowed is out of reach of the keys, of
+//   a controller, of the computer's keyboard as instrument, of the pads in Marks and Repeats, and of the songs (Rig.may). The keys of
+//   the allowed parts that reach the device (a file or a take of one's own, a second screen, the headphones) are gone too
+//   (visitor-mode.css). The browser's Back stays on the page (visitors.js, holdPage).
 // - The first hand starts the sound and the whole screen where they are not there (a browser gives both only from a press); with no
 //   hand for the time stated the desk goes back through the page's calm cross-fade (visitors.js, backTo).
-// - It is kept on the device: a page loaded again stands in it still, with the desk's start as it was, its tracks loaded again.
-// - With an event the invite's code stands in the bar and nobody is needed at the host's screen: an usher lets phones in and gives
-//   each a module in turn. The code is a new one every few minutes. An event that the owner had begun before goes on after the mode,
-//   without the visitors (visitors.js, Usher.end).
+// - It is kept on the device: a page loaded again stands in it still, with the desk's start as it was, its songs loaded again.
+//   Before the page is first drawn index.html reads the same place, so the owner's keys never show.
 
 import { announce, named } from "@chethandvg/design-system";
 import { calmly } from "./calm.js";
 import { keepVisitors, wholeScreen } from "./device.js";
 import { LEARNS } from "./link/words.js";
 import { holdKey } from "./modules/hold.js";
-import { moduleWords } from "./names.js";
+import { moduleWords, typeOf } from "./names.js";
+import { PLAYED_KINDS, partOf, partWords } from "./parts.js";
 import { qrOf } from "./qr.js";
 import { paintCode } from "./qr-view.js";
-import { FIXED } from "./rig.js";
 import { DIGITS, FIRST_MINUTES, HOLD_MS, INVITE_MS, Idle, Lock, MINUTES, Usher, backTo, holdPage, leadsOut, newCode, offered, openInputs, readyFor, settle } from "./visitors.js";
+import { sheetOf } from "./sheet.js";
 import { att, esc, html, joined, list, t } from "./text.js";
 import "./visitor-mode.css";
 
 /**
  * @typedef {object} Deps What the page gives (main.js).
  * @property {import("./rig.js").Rig} rig
- * @property {HTMLElement} desk
+ * @property {import("./frame.js").Frame} frame
  * @property {any} control The hardware controller's glue (control.js).
  * @property {any} list The Library (track-list.js).
  * @property {any} event The page's event (event/event.js).
@@ -46,21 +44,18 @@ import "./visitor-mode.css";
  * @property {boolean} sound This page can play (not the demo desk).
  * @property {() => unknown} wake Inside a press: the sound starts, or comes back.
  * @property {() => boolean} sounds Whether the sound is on.
- * @property {() => void} stands The mode is on or off (Rig.visitors): the screen stays awake, edit mode ends, the desk is laid out again.
- * @property {(setup: any, level: number) => void} put Puts a setup on the desk with its power and controls (a page loaded again).
- * @property {() => number} level
+ * @property {() => void} stands The mode is on or off (Rig.visitors): the screen stays awake, what is open over the desk closes.
+ * @property {(setup: any) => void} put Puts a setup on the desk with its power and controls (a page loaded again).
  * @property {(deck: string, track: string) => void} load Loads a track of the Library onto a deck, also onto one visitors may not work.
- * @property {{ learn: any, motion: any }} keys The page's own Learn and Pause motion keys.
+ * @property {any} motion The page's own key Pause motion.
  * @property {(text: string) => void} tell The page's status line.
  */
-/** @typedef {{ level: number, minutes: number, modules: string[], keys: string[], phones: boolean, code: string, start: import("./visitors.js").Start }} Kept What the mode was begun with, kept on the device. */
+/** @typedef {{ minutes: number, modules: string[], keys: string[], phones: boolean, code: string, start: import("./visitors.js").Start }} Kept What the mode was begun with, kept on the device. */
 
 /** The keys beside the desk an owner may allow. */
-const KEYS = /** @type {const} */ ([["library", "visitors.key.library"], ["learn", "visitors.key.learn"], ["motion", "visitors.key.motion"]]);
+const KEYS = /** @type {const} */ ([["library", "visitors.key.library"], ["motion", "visitors.key.motion"]]);
 /** The code's dialog closes by itself after this long with no hand on it (ms). */
 const CODE_MS = 20000;
-/** How long "hold it" stands after a short press of Staff (ms). */
-const HINT_MS = 5000;
 /** How long a track may take to come back onto its deck (ms). */
 const LOAD_MS = 60000;
 const root = document.documentElement;
@@ -79,6 +74,8 @@ export class VisitorMode {
   usher = null;
   /** @type {HTMLElement | null} */
   #bar = null;
+  /** @type {HTMLElement | null} what stands beside the frame: the sheet with the code, and the dialog of the way out */
+  #more = null;
   /** @type {HTMLElement | null} */
   #from = null;
   #off = new AbortController();
@@ -93,8 +90,8 @@ export class VisitorMode {
   #link = "";
   /** How the owner had the Library's list. */
   #view = {};
-  /** Learn and Pause motion as they stood. */
-  #were = { learn: false, motion: false };
+  /** Pause motion as it stood. */
+  #was = false;
 
   /** @param {Deps} deps */
   constructor(deps) {
@@ -116,14 +113,16 @@ export class VisitorMode {
   /** Asks what visitors may do. @param {HTMLElement} from */
   open(from) {
     this.#from = from;
-    const { rig, event, caps, recorder } = this.deps;
+    const { rig, event, caps, recorder, frame } = this.deps;
+    const may = offered(rig).filter((m) => m.first);
+    const parts = frame.parts.filter((part) => may.some((m) => partOf(m.id) === part)); // what waits beside the desk is not on it
     const check = (/** @type {string} */ name, /** @type {string} */ value, /** @type {string} */ words, /** @type {boolean} */ on) => `<label class="pd-lib-check"><input type="checkbox" name="${name}" value="${esc(value)}"${on ? " checked" : ""}> ${esc(words)}</label>`;
     this.ask.innerHTML = `<h2 class="pd-sh-title" id="pd-vm-title">${html("visitors.name")}</h2>
 <p>${html("visitors.about")}</p>
-<fieldset><legend>${html("visitors.modules")}</legend><div class="pd-vm-checks">${offered(rig).map(({ id, first }) => check("module", id, moduleWords(id), first)).join("")}</div></fieldset>
+<fieldset><legend>${html("visitors.modules")}</legend><div class="pd-vm-checks">${parts.map((part) => check("part", part, partWords(part), true)).join("")}</div></fieldset>
 <fieldset><legend>${html("visitors.keys")}</legend><div class="pd-vm-checks">${KEYS.map(([id, name]) => check("key", id, t(name), false)).join("")}</div></fieldset>
 <dj-choice name="minutes" ${att("label", "visitors.back")} options="${esc(MINUTES.map((n) => `${n}:${mmss(n)}`).join("|"))}" value="${FIRST_MINUTES}"></dj-choice>
-${caps.peers ? `${check("phones", "phones", t("visitors.phones"), false)}<p class="pd-vm-note">${html("visitors.phones.how", { time: mmss(INVITE_MS / 60000) })}${event.on ? ` ${html("visitors.phones.running")}` : ""}</p><details class="pd-vm-note"><summary>${html("guest.learns")}</summary><p>${LEARNS.relays}</p><p>${LEARNS.stun}</p><p>${LEARNS.host}</p></details>` : ""}
+${caps.peers ? `${check("phones", "phones", t("visitors.phones"), false)}<p class="pd-vm-note">${html("visitors.phones.how", { time: mmss(INVITE_MS / 60000) })}${event.on ? ` ${html("visitors.phones.running")}` : ""}</p><details class="pd-vm-note"><summary>${html("together.learns")}</summary><p>${LEARNS.relays}</p><p>${LEARNS.stun}</p><p>${LEARNS.host}</p></details>` : ""}
 <div class="pd-vm-out"><h3>${html("visitors.out")}</h3><p name="out"></p><button type="button" class="pd-key" name="other">${html("visitors.code.other")}</button><p class="pd-vm-note">${html("visitors.out.browser")}</p></div>
 <p name="no" role="status"></p>
 <div class="pd-sh-keys"><button type="button" class="pd-key" name="begin">${html("visitors.begin")}</button><button type="button" class="pd-key" name="close">${html("visitors.not")}</button></div>`;
@@ -156,21 +155,21 @@ ${caps.peers ? `${check("phones", "phones", t("visitors.phones"), false)}<p clas
     const chosen = (/** @type {string} */ name) => /** @type {HTMLInputElement[]} */ ([...this.ask.querySelectorAll(`input[name="${name}"]:checked`)]).map((x) => x.value);
     const no = /** @type {HTMLElement} */ (this.ask.querySelector('[name="no"]'));
     if (recorder.take) return void (no.textContent = t("visitors.recording"));
-    const modules = chosen("module");
+    const parts = chosen("part");
+    const modules = offered(rig).filter(({ id, first }) => first && parts.includes(partOf(id))).map(({ id }) => id);
     if (!modules.length) return void (no.textContent = t("visitors.none"));
     const minutes = Number(/** @type {any} */ (this.ask.querySelector('dj-choice[name="minutes"]')).value);
     const phones = chosen("phones").length > 0;
     this.deps.wake();
     void wholeScreen(true);
     /** @type {Kept} */
-    const kept = { level: this.deps.level(), minutes, modules, keys: chosen("key"), phones, code: this.#code, start: readyFor(rig) };
+    const kept = { minutes, modules, keys: chosen("key"), phones, code: this.#code, start: readyFor(rig) };
     this.#begins = true;
     try {
       await calmly(document.body, () => {
         this.#stand(kept);
         this.ask.close();
         this.parts.title.focus({ preventScroll: true }); // the key that asked is off the page
-        this.#top();
       });
     } finally {
       this.#begins = false;
@@ -183,7 +182,7 @@ ${caps.peers ? `${check("phones", "phones", t("visitors.phones"), false)}<p clas
 
   /** A page loaded again while the mode was on: the desk as it began, and the bar; its tracks come with the first hand, which starts the sound. @param {Kept} kept */
   async resume(kept) {
-    this.deps.put(kept.start.setup, kept.level);
+    this.deps.put(kept.start.setup);
     this.#filled = false;
     this.#stand(kept);
     if (kept.phones) await this.#event();
@@ -193,20 +192,25 @@ ${caps.peers ? `${check("phones", "phones", t("visitors.phones"), false)}<p clas
 
   /** The page takes the mode's face. @param {Kept} kept */
   #stand(kept) {
-    const { rig, event, control, list, keys, stands } = this.deps;
+    const { rig, event, control, list, motion, frame, stands } = this.deps;
     this.kept = kept;
     this.#view = list.view;
     this.idle = new Idle(kept.minutes * 60000);
     this.lock = new Lock(kept.code);
     this.#off = new AbortController();
     const { signal } = this.#off;
-    this.#were = { learn: keys.learn.pressed, motion: keys.motion.pressed };
+    this.#was = motion.pressed;
     this.#build(kept);
     root.toggleAttribute("data-pd-library", kept.keys.includes("library"));
     rig.keys?.letGo();
     rig.visitors = kept.modules;
-    rig.addEventListener("change", () => this.#mark(), { signal });
-    rig.changed("visitors"); // who may work what is another: the computer's keys, the pads' faces, the Library's Load keys, #mark
+    root.setAttribute("data-pd-visitors", "on");
+    frame.only = [...new Set(kept.modules.map(partOf))];
+    frame.fixed = true;
+    frame.help = t("visitors.play", { time: mmss(kept.minutes) });
+    rig.changed("visitors"); // who may work what is another: the computer's keys, the pads' faces, the songs
+    frame.place();
+    frame.show(frame.only[0]);
     // any hand: on the glass, the mouse with a key down, the wheel, a key, a controller, a guest's phone
     const hand = () => !this.#busy && this.#hand();
     for (const type of ["pointerdown", "wheel", "keydown", "touchmove"]) addEventListener(type, hand, { signal, capture: true, passive: true });
@@ -226,29 +230,31 @@ ${caps.peers ? `${check("phones", "phones", t("visitors.phones"), false)}<p clas
     stands();
   }
 
-  /** The bar in place of the header, and the dialog that asks for the code. @param {Kept} kept */
+  /** What stands in the bar, the sheet with the code for phones, and the dialog that asks for the way out. @param {Kept} kept */
   #build(kept) {
-    const bar = (this.#bar = document.createElement("section"));
-    bar.className = "pd-vm dj-shell";
-    bar.setAttribute("aria-label", t("visitors.name"));
-    const key = (/** @type {string} */ name, /** @type {import("./text.js").TextKey} */ words) => (kept.keys.includes(name) ? `<button type="button" class="pd-key" name="${name}" aria-pressed="false">${html(words)}</button>` : "");
-    bar.innerHTML = `<div class="pd-vm-head"><h1 class="pd-vm-name" name="title" tabindex="-1">${html("app.title")}</h1><p class="pd-vm-say">${html("visitors.play", { time: mmss(kept.minutes) })}</p><p class="pd-vm-note" name="note" role="status"></p>
-  <div class="pd-sh-keys">${key("learn", "settings.learn")}${key("motion", "settings.motion")}<dj-button name="staff" ${att("label", "visitors.staff")} ${att("aria", "visitors.staff.how", { n: HOLD_MS / 1000 })}></dj-button></div></div>
-<dj-legend></dj-legend>
-<figure class="pd-vm-join" name="join" hidden><canvas name="code" role="img"></canvas><figcaption>${html("visitors.join")}</figcaption></figure>
+    const bar = (this.#bar = document.createElement("div"));
+    bar.className = "pd-vm";
+    const cap = (/** @type {string} */ name, /** @type {import("./text.js").TextKey} */ words, more = "") => `<button type="button" class="pd-cap" name="${name}" ${more}><span>${html(words)}</span></button>`;
+    bar.innerHTML = `<h1 class="pd-vm-name" name="title" tabindex="-1">${html("app.title")}</h1>${kept.keys.includes("motion") ? cap("motion", "settings.motion", 'aria-pressed="false"') : ""}${cap("join", "visitors.join.key", 'data-opens="visit" data-main hidden')}<dj-button name="staff" ${att("label", "visitors.staff")} ${att("aria", "visitors.staff.how", { n: HOLD_MS / 1000 })}></dj-button>`;
+    const more = (this.#more = document.createElement("div"));
+    more.innerHTML = `${sheetOf("visit", t("visitors.join.key"), `<div class="pd-roll pd-vm-join"><canvas name="code" role="img"></canvas><p>${html("visitors.join")}</p></div>`)}
 <dialog class="pd-sh-dialog pd-vm-code" name="pad" aria-labelledby="pd-vm-pad"><h2 class="pd-sh-title" id="pd-vm-pad">${html("visitors.pad")}</h2><p class="pd-vm-typed" name="typed" role="status"></p>
   <div class="pd-vm-digits">${["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0"].map((d) => (d ? `<button type="button" class="pd-key" data-digit="${d}">${d}</button>` : "<span></span>")).join("")}</div>
   <p name="said" role="status"></p><div class="pd-sh-keys"><button type="button" class="pd-key" name="again">${html("visitors.pad.clear")}</button><button type="button" class="pd-key" name="stay">${html("visitors.pad.stay")}</button></div></dialog>`;
-    /** @type {HTMLElement} */ (document.querySelector(".pd-top")).after(bar);
-    const p = (this.parts = named(bar));
-    const { keys } = this.deps;
-    for (const name of /** @type {const} */ (["learn", "motion"])) {
-      p[name]?.setAttribute("aria-pressed", String(keys[name].pressed));
-      p[name]?.addEventListener("click", () => {
-        keys[name].button.click();
-        p[name].setAttribute("aria-pressed", String(keys[name].pressed));
-      });
-    }
+    /** @type {HTMLElement} */ (document.querySelector(".pd-bar")).append(bar);
+    document.getElementById("app")?.append(more);
+    /** @type {HTMLElement} */ (more.firstElementChild).id = "visit";
+    const p = (this.parts = { ...named(bar), ...named(more) });
+    // a page loaded again in the mode: its first hand starts the music, so nothing stands before the desk
+    const first = document.getElementById("first");
+    if (first) first.hidden = true;
+    /** @type {HTMLElement} */ (document.getElementById("frame")).inert = false;
+    const { motion } = this.deps;
+    p.motion?.setAttribute("aria-pressed", String(motion.pressed));
+    p.motion?.addEventListener("click", () => {
+      motion.button.click();
+      p.motion.setAttribute("aria-pressed", String(motion.pressed));
+    });
     let held = 0;
     const stop = () => {
       if (!held) return;
@@ -280,38 +286,10 @@ ${caps.peers ? `${check("phones", "phones", t("visitors.phones"), false)}<p clas
     });
   }
 
-  /** The modules visitors may work are on the page, the others off it; the master, where it is not allowed, in sight and out of reach. */
-  #mark() {
-    const { kept } = this;
-    if (!kept) return;
-    const { rig, desk } = this.deps;
-    let part = false;
-    for (const el of /** @type {NodeListOf<HTMLElement>} */ (desk.querySelectorAll("[module]"))) {
-      const m = rig.get(el.getAttribute("module") ?? "");
-      if (!m) continue;
-      const mine = kept.modules.includes(m.id);
-      const seen = !mine && FIXED.has(m.type);
-      el.inert = !mine;
-      el.toggleAttribute("data-pd-out", !mine && !seen);
-      if (!mine && !seen && !el.closest(".pd-watch")) part = true;
-    }
-    // with a module missing among the others the desk's own places would stand empty: the ones that are there flow one after the other
-    root.setAttribute("data-pd-visitors", part ? "part" : "whole");
-  }
-
-  /** The page stands at its top: the bar, and the first of the desk. */
-  #top() {
-    document.getElementById("app")?.scrollIntoView({ block: "start" });
-  }
-
   /** A line for visitors that goes again. @param {string} text */
   #note(text) {
-    const { note } = this.parts;
-    note.textContent = text;
-    clearTimeout(this.#hint);
-    this.#hint = /** @type {any} */ (setTimeout(() => (note.textContent = ""), HINT_MS));
+    if (text) this.deps.frame.toast(text);
   }
-  #hint = 0;
 
   /** A hand on the desk. */
   #hand() {
@@ -365,7 +343,7 @@ ${caps.peers ? `${check("phones", "phones", t("visitors.phones"), false)}<p clas
 
   /** The desk goes calmly back to its start. */
   async back() {
-    const { rig, desk, list, keys } = this.deps;
+    const { rig, list, motion, frame } = this.deps;
     const { start } = /** @type {Kept} */ (this.kept);
     /** @type {string[]} */
     let missing = [];
@@ -373,12 +351,10 @@ ${caps.peers ? `${check("phones", "phones", t("visitors.phones"), false)}<p clas
       for (const d of /** @type {NodeListOf<HTMLDialogElement>} */ (document.querySelectorAll("dialog[open]"))) d.close();
       missing = backTo(rig, start);
       list.reset(this.#view);
-      for (const name of /** @type {const} */ (["learn", "motion"])) {
-        if (keys[name].pressed !== this.#were[name]) keys[name].button.click();
-        this.parts[name]?.setAttribute("aria-pressed", String(keys[name].pressed));
-      }
+      if (motion.pressed !== this.#was) motion.button.click();
+      this.parts.motion?.setAttribute("aria-pressed", String(motion.pressed));
+      frame.show(/** @type {string[]} */ (frame.only)[0]);
       /** @type {HTMLElement | null} */ (document.activeElement)?.blur?.();
-      this.#top();
     }));
     this.#note(t("visitors.backed"));
     if (missing.length && this.kept) await this.#fill(missing);
@@ -390,7 +366,7 @@ ${caps.peers ? `${check("phones", "phones", t("visitors.phones"), false)}<p clas
   async #event() {
     const { event } = this.deps;
     this.#ours = true;
-    await event.start({ event: t("visitors.event"), name: t("app.title") });
+    await event.start({ event: t("visitors.event"), name: t("app.title"), picks: false });
     if (!this.kept) return event.end(); // left meanwhile
     if (!event.on) this.#note(event.why);
     this.#invite();
@@ -406,7 +382,7 @@ ${caps.peers ? `${check("phones", "phones", t("visitors.phones"), false)}<p clas
     if (this.usher?.host !== host) {
       // a guest's pad or key is a hand too, and no control of the rig says so
       host.addEventListener("played", () => this.#hand(), { signal: this.#off.signal });
-      this.usher = new Usher({ host, minutes: kept.minutes, modules: () => kept.modules.filter((id) => rig.get(id)?.on && !FIXED.has(rig.get(id)?.type ?? "")) });
+      this.usher = new Usher({ host, minutes: kept.minutes, modules: () => kept.modules.filter((id) => rig.get(id)?.on && PLAYED_KINDS.includes(typeOf(id))) });
     }
     if (host.link !== this.#link) {
       this.#link = host.link;
@@ -455,9 +431,8 @@ ${caps.peers ? `${check("phones", "phones", t("visitors.phones"), false)}<p clas
     this.kept = null;
     keepVisitors(null);
     clearInterval(this.#timer);
-    clearTimeout(this.#hint);
     this.#off.abort();
-    const { rig, desk, list: library, event, keys, stands, tell } = this.deps;
+    const { rig, frame, list: library, event, motion, stands, tell } = this.deps;
     if (!this.#ours) this.usher?.end(); // the owner's own event goes on, without the visitors
     this.usher = null;
     /** @type {string[]} */
@@ -465,17 +440,18 @@ ${caps.peers ? `${check("phones", "phones", t("visitors.phones"), false)}<p clas
     await calmly(document.body, () => {
       if (this.#filled) missing = backTo(rig, kept.start);
       library.reset(this.#view);
-      for (const name of /** @type {const} */ (["learn", "motion"])) if (keys[name].pressed !== this.#were[name]) keys[name].button.click();
-      for (const el of /** @type {NodeListOf<HTMLElement>} */ (desk.querySelectorAll("[module]"))) {
-        el.inert = false;
-        el.removeAttribute("data-pd-out");
-      }
+      if (motion.pressed !== this.#was) motion.button.click();
       rig.visitors = null;
       rig.changed("visitors");
       root.removeAttribute("data-pd-visitors");
       root.removeAttribute("data-pd-library");
       this.#bar?.remove();
-      this.#bar = null;
+      this.#more?.remove();
+      this.#bar = this.#more = null;
+      frame.only = null;
+      frame.fixed = false;
+      frame.help = "";
+      frame.place();
       stands();
     });
     this.#link = "";
@@ -484,6 +460,6 @@ ${caps.peers ? `${check("phones", "phones", t("visitors.phones"), false)}<p clas
     this.#code = newCode(); // the next time has a code of its own
     void wholeScreen(false);
     tell(joined([t("visitors.off"), missing.length > 0 && t("visitors.off.tracks", { names: list(missing.map(moduleWords)) })], "kit.sentences.stopped"));
-    /** @type {HTMLElement | null} */ (document.querySelector("#settings summary"))?.focus();
+    /** @type {HTMLElement | null} */ (document.querySelector(".pd-menu"))?.focus();
   }
 }

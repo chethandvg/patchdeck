@@ -3,7 +3,7 @@
 //
 // The lessons on the page (docs/playing.md, "Lessons"): the list of them in a dialog, and the panel of the one being learned. Each is
 // learned on a practice desk: this same app in a frame of its own (?practice, practice.js) that keeps nothing, with its own
-// sound and two tracks made here (music.js). So the person's own desk, tracks and settings are not put away and brought back:
+// sound and two tracks made here (starters.js). So the person's own desk, tracks and settings are not put away and brought back:
 // they are never touched, and stand there again, with their music paused where it was, once the lesson stops.
 // - The frame and the panel share the window and never overlap: the panel stands beside the frame where that leaves a desk its
 //   room, else under it (beside.js). The practice desk lays itself out for its frame as the app does for any window, and the
@@ -17,17 +17,15 @@
 //   with an invite, as a guest's.
 
 import { announce, clock, named, viewOf } from "@chethandvg/design-system";
-import { compileEngine } from "@chethandvg/web-audio-kit/host.js";
 import { calmly } from "../calm.js";
 import { overLimit } from "../free.js";
 import { moduleWords } from "../names.js";
-import { setupOf } from "../setups.js";
 import { blocksNeeded } from "../sound.js";
 import { beside } from "./beside.js";
-import { bring, find, focusOn, makeNow, outline, show } from "./hand.js";
-import { practiceFiles, trackNames } from "./music.js";
+import { bring, doorTo, find, focusOn, makeNow, outline, show } from "./hand.js";
+import { starterId, starterNames } from "../starters.js";
 import { NOWHERE, practiceGuest, practiceHost } from "./stand-in.js";
-import { LESSONS, NEEDS, deskOf } from "./table.js";
+import { LESSONS, NEEDS, PATHS, deskOf } from "./table.js";
 import { list } from "../text.js";
 import { att, esc, html, joined, t } from "./text.js";
 import { Walk } from "./walk.js";
@@ -41,7 +39,6 @@ import "./lessons.css";
  * @property {import("../store.js").Store} store
  * @property {Record<string, number>} limits The engine's limits on this device.
  * @property {boolean} sound This page can play (not the demo desk, not a browser without sound).
- * @property {() => number} level The level of the desk in use.
  * @property {() => void} clear What stands over the desk (the colour editor) goes.
  * @property {(text: string) => void} tell The page's status line.
  * @property {{ state: string }} event The page's event (event/event.js): while one runs its guests play this desk, and its keys stand on it.
@@ -52,8 +49,6 @@ import "./lessons.css";
 export const PROGRESS_KEY = "lessons";
 /** How often the step is looked at, in ms. */
 const LOOK_MS = 100;
-/** What the practice host hands the person in the lesson of a guest. */
-const PLAYED = Object.freeze(["pads"]);
 /** For how many looks a control stays in sight before it is left alone. */
 const SEEK_LOOKS = 10;
 /** For how many looks a step's control may be missing before the panel says what to do: longer than a practice guest takes to the door. */
@@ -90,13 +85,6 @@ function quiet({ rig, inputs }) {
   }
   return { paused, closed };
 }
-
-/** @type {Promise<File[]> | null} the practice tracks, kept while lessons follow each other */
-let music = null;
-const tracksMade = () => (music ??= compileEngine().then(({ module }) => practiceFiles(new WebAssembly.Instance(module, {}).exports)).catch((err) => {
-  music = null; // the next lesson tries again
-  throw err;
-}));
 
 export class Lessons {
   /** @type {Lesson | null} the lesson being learned */
@@ -169,7 +157,6 @@ export class Lessons {
 
   #list() {
     const why = this.#why();
-    const level = this.deps.level();
     const row = (/** @type {Lesson} */ l) => {
       const n = l.steps.length;
       const far = this.#progress[l.id] ?? 0;
@@ -177,10 +164,8 @@ export class Lessons {
       const said = small ? html("lessons.small") : far >= n ? html("lessons.done") : far ? html("lessons.far", { number: far, of: n }) : html("lessons.steps", { n });
       return `<li><button type="button" class="pd-key" data-lesson="${l.id}"${why || small ? ' aria-disabled="true"' : ""}><span>${html(l.name)}</span> <small>${said}</small></button></li>`;
     };
-    const paths = [1, 2, 3, 4, 5, 6, 7, 0].map((path) => {
-      const name = setupOf(path).name;
-      return `<details${path === level ? " open" : ""}><summary>${path ? html("level.option", { number: path, name }) : html("lessons.free")}</summary><ul>${LESSONS.filter((l) => l.path === path).map(row).join("")}</ul></details>`;
-    });
+    const next = LESSONS.find((l) => this.#fits(l) && (this.#progress[l.id] ?? 0) < l.steps.length); // its group stands open
+    const paths = PATHS.map((name, path) => `<details${path === (next?.path ?? 0) ? " open" : ""}><summary>${html(name)}</summary><ul>${LESSONS.filter((l) => l.path === path).map(row).join("")}</ul></details>`);
     this.dialog.innerHTML = `<h2 class="pd-sh-title" id="pd-ls-title">${html("lessons.title")}</h2><p>${html("lessons.about")}</p>${why ? `<p>${esc(why)}</p>` : ""}${paths.join("")}
   <div class="pd-sh-keys"><button type="button" class="pd-key" name="close">${html("lessons.close")}</button></div>`;
   }
@@ -229,9 +214,8 @@ export class Lessons {
     const address = new URL("./", location.href);
     for (const [name, value] of new URLSearchParams(location.search)) if (name === "lang" || name === "text") address.searchParams.set(name, value);
     address.searchParams.set("practice", "");
-    address.searchParams.set("level", "1"); // the lesson's own desk follows (#openDesk)
     if (lesson.with === "host") address.hash = NOWHERE;
-    const names = trackNames();
+    const names = starterNames();
     const room = (/** @type {string[]} */ texts) => texts.map((text) => `<span class="pd-room" aria-hidden="true">${text}</span>`).join("");
     const values = { one: names[0], two: names[1] };
     root.innerHTML = `<iframe class="pd-ls-desk" inert ${att("title", "lessons.desk")} allow="autoplay; microphone; midi; fullscreen; clipboard-write; camera"></iframe>
@@ -287,22 +271,20 @@ export class Lessons {
   /** The practice desk opens, takes the lesson's desk and tracks, and the walk begins. @param {Lesson} lesson @param {AbortSignal} signal */
   async #openDesk(lesson, signal) {
     const { frame } = this.#parts;
-    const made = tracksMade();
-    made.catch(() => {});
     await until(() => frame.contentWindow?.patchdeck?.ready, signal);
     const page = (this.page = frame.contentWindow);
     const p = page.patchdeck;
-    // of the practice page's header only what the lesson works on shows (app.css)
-    page.document.getElementById("app").dataset.practice = lesson.steps.map((s) => ("on" in s.at ? s.at.on : "")).join(" ").trim();
-    p.useSetup(deskOf(lesson), typeof lesson.desk === "number" ? lesson.desk : 0);
+    // of the page's own keys only those the lesson goes by show (app.css)
+    const keys = lesson.steps.flatMap(({ at }) => ("on" in at ? [at.on === "share" ? "menu" : at.on === "together" || at.on.startsWith("pd-together") || at.on === "pd-speakers" ? "together" : at.on.includes("dj-master") ? "menu" : ""] : "module" in at && at.module === "master" ? ["menu"] : []));
+    page.document.getElementById("app").dataset.practice = [...new Set(keys)].join(" ").trim();
+    p.useSetup(deskOf(lesson), { take: true });
     this.#softly(p.rig);
     page.document.addEventListener("keydown", this.#escape);
     for (const type of ["wheel", "touchmove", "pointerdown", "keydown"]) page.addEventListener(type, () => (this.#seek = 0), { capture: true, passive: true });
 
-    await p.tracks.add(await made);
-    if (signal.aborted) return;
+    await until(() => p.tracks.list.has(starterId(1)), signal);
     // the other device first: from the first press on, an event here finds it and asks no server
-    if (lesson.with === "host") await practiceHost(p, signal, PLAYED);
+    if (lesson.with === "host") await practiceHost(p, signal);
     else if (lesson.with) await practiceGuest(p, signal, { inside: lesson.with === "inside", doc: page.document });
     signal.throwIfAborted();
     frame.inert = false;
@@ -332,6 +314,7 @@ export class Lessons {
     const press = (words) => {
       if (signal.aborted || p.sound) return;
       const start = find(this.page, { on: "start" });
+      if (start) start.box.hidden = false;
       outline(this.page, start);
       if (start) bring(start, clock.reduced);
       this.#say(words, words);
@@ -347,9 +330,8 @@ export class Lessons {
 
   /** The practice tracks onto the lesson's decks, as the Library's Load does it; the decks that play at the start play. @param {any} p @param {Lesson} lesson @param {AbortSignal} signal */
   async #load(p, { tracks = {}, plays = [], soon }, signal) {
-    const ids = [...p.tracks.list.keys()];
     const decks = Object.entries(tracks);
-    for (const [deck, n] of decks) p.list.dispatchEvent(new CustomEvent("pd-load", { detail: { id: ids[n], deck } }));
+    for (const [deck, n] of decks) p.list.dispatchEvent(new CustomEvent("pd-load", { detail: { id: starterId(n), deck } }));
     // the analysis brings the beat grid; where this device cannot analyse, a track plays without one. A lesson that asks for no beat does not wait for it
     await until(() => decks.every(([deck]) => { const { track } = p.rig.get(deck).deck; return track.loaded && (soon || !track.analysing); }), signal);
     for (const deck of plays) p.rig.get(deck).play(true);
@@ -370,11 +352,12 @@ export class Lessons {
     walk.look();
   }
 
-  /** The step's control is outlined and named; the panel's key leads to it. */
+  /** The step's control is outlined and named, or the key that leads to it where it is not in sight; the panel's key leads there. */
   #mark() {
     const { walk, page } = this;
     const { where } = this.#parts;
-    const found = walk?.step ? find(page, walk.step.at) : null;
+    const control = walk?.step ? find(page, walk.step.at) : null;
+    const found = (walk?.step && !walk.done && doorTo(page, walk.step.at, control)) || control;
     outline(page, found);
     where.hidden = !found;
     if (found && where.textContent !== found.words) where.firstElementChild.textContent = found.words;
@@ -533,7 +516,6 @@ export class Lessons {
     this.deps.tell(joined([t(paused ? "lessons.stopped.paused" : "lessons.stopped"), inputs.length > 0 && t("lessons.stopped.inputs", { n: inputs.length, names: list(inputs) })], "kit.sentences.stopped"));
     await closed;
     root.remove();
-    if (!this.lesson) music = null; // made again for the next one: some thirty megabytes are not held for a visit
   }
 }
 

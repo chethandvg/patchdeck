@@ -3,7 +3,9 @@
 //
 // The invite, and what is sealed under it. An invite is a link of the app's own address with, after the # (which a browser
 // never sends to the site), a secret of 16 random bytes and the host's public key: `#event.b.<base64url>`, the form of every
-// link of the app (share.js). From the secret come, each by HKDF-SHA-256 and none telling the others:
+// link of the app (share.js). Its first byte says which door it opens: the one of a link that was sent (1: the host is asked), or
+// the one of the code on the host's screen (2: whoever reads it stands in the room, and comes in at once). What is let in is
+// decided by the secret alone (host.js); the byte only tells the guest's page where it stands. From the secret come, each by HKDF-SHA-256 and none telling the others:
 //   two tags, under which a guest asks and the host answers on the relays, and
 //   with the secret two devices share by their keys (ECDH on secp256k1), the AES-GCM key of what the two say while they join.
 // So a relay can open nothing, another guest with the same invite cannot read a guest's name or address, and nobody but the
@@ -16,7 +18,8 @@ import { getSharedSecret } from "@noble/secp256k1";
 import { MOST_BYTES, base64url, bytesOf, packBytes, unpackBytes } from "../share.js";
 import { unhex } from "./nostr.js";
 
-const VERSION = 1;
+const SENT = 1;
+const NEAR = 2;
 const SECRET = 16;
 /** Characters of one QR code: with its head a code of version 13 or less at correction M (qr.js), which a phone reads from a screen. */
 export const CODE_CHARS = 300;
@@ -33,19 +36,19 @@ const joined = (...parts) => {
 };
 const hex = (/** @type {ArrayBuffer} */ bits) => Array.from(new Uint8Array(bits), (b) => b.toString(16).padStart(2, "0")).join("");
 
-/** @typedef {{ secret: Uint8Array, host: string }} Invite A secret and the public key (hex) of the host it leads to. */
+/** @typedef {{ secret: Uint8Array, host: string, near?: boolean }} Invite A secret, the public key (hex) of the host it leads to, and whether it was read off the host's screen. */
 
 /** A new secret: an invite's, or the one a guest comes back by. */
 export const newSecret = () => crypto.getRandomValues(new Uint8Array(SECRET));
 
 /** An invite as a link of the app at `base` (its own address: never a host written here). @param {string} base @param {Invite} invite */
-export const linkOf = (base, { secret, host }) => `${base.split("#")[0]}#event.b.${base64url(joined(Uint8Array.of(VERSION), secret, unhex(host)))}`;
+export const linkOf = (base, { secret, host, near = false }) => `${base.split("#")[0]}#event.b.${base64url(joined(Uint8Array.of(near ? NEAR : SENT), secret, unhex(host)))}`;
 
 /** The invite in a link; null for a link that is none, or a later version's. @param {string} href @returns {Invite | null} */
 export function inviteOf(href) {
   const bytes = bytesOf(/#event\.b\.([A-Za-z0-9_-]+)$/.exec(href.trim())?.[1] ?? "");
-  if (bytes?.length !== 1 + SECRET + 32 || bytes[0] !== VERSION) return null;
-  return { secret: bytes.slice(1, 1 + SECRET), host: Array.from(bytes.slice(1 + SECRET), (b) => b.toString(16).padStart(2, "0")).join("") };
+  if (bytes?.length !== 1 + SECRET + 32 || (bytes[0] !== SENT && bytes[0] !== NEAR)) return null;
+  return { secret: bytes.slice(1, 1 + SECRET), host: Array.from(bytes.slice(1 + SECRET), (b) => b.toString(16).padStart(2, "0")).join(""), near: bytes[0] === NEAR };
 }
 
 /** @param {Uint8Array} secret */

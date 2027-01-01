@@ -155,7 +155,7 @@ export function mirror(guest, rig, { without = [] } = {}) {
     const read = fromSaved(guest.setup, /** @type {any} */ (NO_LIMITS));
     if ("error" in read) return; // a desk of a later version of the app: what stands stays
     /** @type {any} */
-    let setup = { ...read.setup, level: read.level ?? 0 };
+    let setup = read.setup;
     for (const m of read.setup.modules) if (without.includes(m.type)) setup = removeModule(setup, m.id) ?? setup;
     const had = new Set(rig.modules.values());
     quietly(() => {

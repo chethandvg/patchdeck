@@ -11,14 +11,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ANALYSIS_FORM, Analyses, keepMarks } from '../../src/analysis.js';
 import { TABLE, keepVisitors, keptVisitors, wholeScreen } from '../../src/device.js';
-import { addModule, freeOf } from '../../src/free.js';
+import { addModule } from '../../src/free.js';
 import { Inputs } from '../../src/inputs.js';
 import { Guest } from '../../src/link/guest.js';
 import { Host } from '../../src/link/host.js';
 import { OwnTake } from '../../src/own-take.js';
 import { PlayKeys } from '../../src/play-keys.js';
 import { Rig } from '../../src/rig.js';
-import { LEVELS, setupOf } from '../../src/setups.js';
+import { DESKS, setupOf } from '../desks.mjs';
 import { DIGITS, INVITE_MS, Idle, Lock, Usher, WAIT_MS, backTo, holdPage, leadsOut, newCode, offered, openInputs, readyFor, settle, startOf } from '../../src/visitors.js';
 import { relay } from '../relay.mjs';
 import { memoryStore } from './memory-store.mjs';
@@ -29,7 +29,7 @@ import { Net } from './stand-in-peer.mjs';
 const stateOf = (rig) => JSON.stringify([...rig.modules.values()].map((m) => [m.id, m.on, m.controls]));
 
 test('visitors are offered only what a guest of an event may work: never the recorder, the controller or a live input; the master not from the start', () => {
-  for (const { level } of LEVELS) {
+  for (const { level } of DESKS) {
     const list = offered(new Rig(setupOf(level)));
     assert.ok(!list.some(({ id }) => /^(recorder|controller|mic|line|event)/.test(id)), `level ${level}: ${list.map((x) => x.id)}`);
     assert.deepEqual(list.filter((x) => !x.first).map((x) => x.id), ['master']);
@@ -108,8 +108,8 @@ async function engineBack(d) {
   assert.equal(b.deck.track.loaded, false);
 }
 
-test('back to the start on the demo desk of level 7 and on a free desk: a loop that was on is on, layers a visitor recorded go, those there were stay', () => {
-  for (const setup of [setupOf(7), freeOf(setupOf(7))]) {
+test('back to the start on the demo desk of desk 7 and on a desk: a loop that was on is on, layers a visitor recorded go, those there were stay', () => {
+  for (const setup of [setupOf(7), setupOf(7)]) {
     const rig = new Rig(setup);
     const a = rig.get('deck:A');
     a.loopBeats(4);
@@ -132,7 +132,7 @@ test('back to the start on the demo desk of level 7 and on a free desk: a loop t
 });
 
 test('as the mode begins what reaches the device ends: an open microphone closes, with Talk off in the start and after every way back, and a pad\'s take is thrown away', async () => {
-  const rig = new Rig(addModule(addModule(freeOf(setupOf(6)), 'mic'), 'line'), { makeDeck: () => ({ track: { loaded: false }, playing: false, beat: 0 }) });
+  const rig = new Rig(addModule(addModule(setupOf(6), 'mic'), 'line'), { makeDeck: () => ({ track: { loaded: false }, playing: false, beat: 0 }) });
   const stopped = [];
   const inputs = (rig.inputs = new Inputs({
     rig, ctx: /** @type {any} */ ({ baseLatency: 0, outputLatency: 0 }), row: TABLE.standard, say: () => {},
@@ -185,10 +185,10 @@ test('while visitors work the desk, the pads work only the decks they may, the c
   rig.visitors = ['deck:A', 'pads'];
   rig.changed('visitors');
   assert.deepEqual([rig.may('deck:A'), rig.may('deck:B'), keys.id], [true, false, '']);
-  assert.match(pads.press(4), /has no deck/, 'pad 5 is deck B\'s first cue point');
+  assert.match(pads.press(4), /has no song/, 'pad 5 is deck B\'s first cue point');
   assert.deepEqual(b.cues.filter((c) => c !== null), []);
   a.deck.seek(8);
-  assert.doesNotMatch(pads.press(0), /has no deck/);
+  assert.doesNotMatch(pads.press(0), /has no song/);
   a.clearMark(1);
   assert.ok(a.cues[0] !== null && a.cues[1] === null, 'on the deck a visitor\'s marks are there');
   choose(0);

@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The guide (src/guide/, guide.html, Help): it speaks of every kind of module the free desk takes, its page holds every word
+// The guide (src/guide/, guide.html, Help): it speaks of every kind of part a desk takes, its page holds every word
 // of it with no script, every name it takes from the app is there, and nothing of it is asked for by the desk's first load.
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { capabilities } from '../../src/device.js';
-import { KINDS, addModule } from '../../src/free.js';
+import { KINDS } from '../../src/free.js';
 import { fillGuide, guideMarkup } from '../../src/guide/markup.js';
-import { GUIDE, MODULES, PICTURES, VALUES } from '../../src/guide/table.js';
-import { setupOf } from '../../src/setups.js';
+import { GUIDE, PARTS, PICTURES, SONG_KINDS, VALUES } from '../../src/guide/table.js';
 
 const read = (/** @type {string} */ path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const markup = guideMarkup();
 
-test('every kind of module the free desk takes has its place in the guide, once', () => {
-  const told = MODULES.map((m) => m.kind).filter((kind) => kind !== 'library'); // the Library is no module of the desk
-  assert.deepEqual([...told].sort(), Object.keys(KINDS).sort(), 'a new kind needs a row in MODULES (src/guide/table.js says how)');
+test('every kind of part a desk takes has its place in the guide, once', () => {
+  const told = [...SONG_KINDS, ...PARTS.flatMap((p) => p.kinds)];
+  assert.deepEqual([...told].sort(), Object.keys(KINDS).sort(), 'a new kind needs a row in PARTS (src/guide/table.js says how)');
   assert.equal(new Set(told).size, told.length);
 });
 
@@ -38,18 +37,15 @@ test('every way to a chapter leads to one, and no two parts have one name', () =
   const ids = [...markup.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
   assert.equal(new Set(ids).size, ids.length);
   const ways = [...markup.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(ways.length, GUIDE.length + MODULES.length);
+  assert.ok(ways.length >= GUIDE.length);
   for (const id of ways) assert.ok(ids.includes(id), id);
 });
 
-test('every picture it has a place for can be drawn, and each shows a module that stands on its desk', () => {
+test('every picture it has a place for can be drawn, and each shows a part there is', () => {
   const places = [...markup.matchAll(/data-picture="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual([...places].sort(), Object.keys(PICTURES).sort());
-  const free = /** @type {any} */ (addModule(setupOf(7), 'space'));
-  for (const [name, { show, level }] of Object.entries(PICTURES)) {
-    const desk = (level ? setupOf(level) : free).modules.map((/** @type {any} */ m) => m.id);
-    for (const id of show) assert.ok(desk.includes(id), `${name}: ${id}`);
-  }
+  for (const part of PARTS) if ('picture' in part) assert.ok(part.picture in PICTURES, part.name);
+  for (const [name, part] of Object.entries(PICTURES)) assert.ok(part === 'songs' || Object.hasOwn(KINDS, part), `${name}: ${part}`);
 });
 
 test('what it says a browser can do is what the app asks', () => {

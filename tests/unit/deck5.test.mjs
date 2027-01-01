@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The deck's level 5 parts (form 5): cue points, loops and Keep key. On the made-up signal: the
+// The deck's desk 5 parts (form 5): cue points, loops and Keep key. On the made-up signal: the
 // kind's rules (where a cue point or a loop goes, halving and doubling within their range, the device's
 // limit of key-kept decks). On the real engine (WebAssembly, in Node), on a desk of two form-5 decks with
-// the level 4 strip: a loop of a beat repeats exactly where the beat grid says with no click, a cue
+// the desk 4 strip: a loop of a beat repeats exactly where the beat grid says with no click, a cue
 // point is jumped to, Keep key keeps the pitch at 8 % faster, and the cue points go to the page to keep.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CUE_POINTS, LOOP_BEATS, LOOP_RANGE, Rig, beatOf, rateOf, secondsOf, wrapLoop } from '../../src/rig.js';
-import { setupOf } from '../../src/setups.js';
+import { setupOf } from '../desks.mjs';
 import { Sound, TrackDeck } from '../../src/sound.js';
 import { TABLE, engineLimits } from '../../src/device.js';
 import { NodeEngine, compile, largestStep, sleep, tone, until } from './node-engine.mjs';
 
 const SR = 48000;
 
-/** Level 4's desk (two decks, each with its strip) with form-5 decks. */
+/** Desk 4's desk (two decks, each with its strip) with form-5 decks. */
 const level5Desk = () => ({ ...setupOf(4), modules: setupOf(4).modules.map((m) => (m.type === 'deck' ? { ...m, form: 5 } : m)) });
 
 test('the deck kind: eight cue points on the beat, a jump, Clear; loops from the grid, by hand, halved, doubled, left; the limit of key-kept decks', () => {
@@ -109,7 +109,7 @@ test('one list of cue points per track: two decks with the same track show and k
   assert.ok(Math.abs(wrapLoop(a.deck, loop, 29.5) - 17.5) < 1e-9);
 });
 
-/** A desk of two form-5 decks with the level 4 strip on the real engine, as the page has it. */
+/** A desk of two form-5 decks with the desk 4 strip on the real engine, as the page has it. */
 async function desk() {
   const wasm = await compile();
   const row = TABLE.standard;

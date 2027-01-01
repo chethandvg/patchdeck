@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The kinds of module that make or change sound in their own way (levels 6 and 7, and the live inputs of the free desk):
+// The kinds of module that make or change sound in their own way:
 // pads, drum machine, synth, looper, effects, microphone, outside input and tab input. Each is taught to the rig once, here; its element only shows it and sets its
 // controls. (Deck, EQ, filter, channel, crossfader and master are in rig.js. Recorder, visuals and
 // controller only watch, so they need no kind.) The pads, the drum machine and the synth have their
@@ -612,7 +612,7 @@ define("fx", {
   },
 });
 
-// --- the watchers of level 7: they make no sound and read rig.tap (recorder.js, picture.js); their kinds hold
+// --- the watchers: they make no sound and read rig.tap (recorder.js, picture.js); their kinds hold
 // only the controls a setup keeps --------------------------------------------------------------------------
 // The visuals: the picture (rings, field, ribbons), how much of the light it shows, and whose light ("master" or a
 // deck's letter).
@@ -620,7 +620,7 @@ define("visuals", { listens: true, controls: { preset: "rings", strength: 1, sou
 // The recorder: its format is about the device's room, so it is kept on the device (device.js, keptFormat).
 define("recorder", { listens: true, controls: {} });
 
-// --- the live inputs (0.7, the free desk): the microphone, the outside input and the tab input ----------------------------------------
+// --- the live inputs: the microphone, the outside input and the tab input ----------------------------------------
 
 /** The music's dip behind the voice, in dB, at a place of the microphone's slider (0 to 1): none at 0, the engine's own depth in the middle, twice it at the top. @param {number} v */
 export const dipDb = (v) => 2 * CONTROLS.depth.default * v || 0;
@@ -661,7 +661,7 @@ define("mic", {
 // An outside input, and another tab's sound: two kinds with one state and one sound half.
 for (const type of LINES) define(type, { controls: { level: 0.5, hear: false }, setup: liveInput, process: (module) => send(module, bands()) });
 
-// --- the Space module (0.8, the free desk): sounds at a place, 3D sound -------------------------------------------------
+// --- the Space module: sounds at a place, 3D sound -------------------------------------------------
 
 // One module places several sounds: they share one field, one picture and one choice of what the desk is heard on. Its spec's
 // `in` lists the sounds it places (free.js, placeSound): the end of a deck's or an outside input's strip, a player, the looper.

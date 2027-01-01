@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The picture of the visuals (level 7; DESIGN.md section 8): drawn from the same three readings as the rest of
+// The picture of the visuals: drawn from the same three readings as the rest of
 // the desk, the calm light of a wide light (rig.tap: each band's level over every reading since the last frame,
 // through two slow stages, levels.js widen), so the picture keeps the brief's flashing limits by construction:
 // no part of it changes its brightness faster than a cable does, nothing pulses with the beat, and the low end

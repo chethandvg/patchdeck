@@ -4,7 +4,7 @@
 // The rig: which modules a setup has, which are switched on, and what flows from one to the next.
 // It is the single truth of the desk: the modules, their wiring and the value of every control.
 //
-// A setup is a small list of modules in the order the sound flows (setups.js); a level is one such
+// A setup is a small list of modules in the order the sound flows (desks.js); a ready desk is one such
 // list. Once a frame the rig gives every module three readings:
 //   out   what leaves the module now, per band (low, mid, high), 0 to 1
 //   lit   the same with the slow fall every light must have: the small lights read this one
@@ -31,7 +31,7 @@ import { num, t } from "./text.js";
 
 /**
  * @typedef {{ low: number, mid: number, high: number }} Bands
- * @typedef {{ id: string, type: string, in?: string | string[], left?: string[], right?: string[], on?: boolean, controls?: Record<string, any>, deck?: string, form?: number, [more: string]: any }} Spec
+ * @typedef {{ id: string, type: string, in?: string | string[], left?: string[], right?: string[], on?: boolean, controls?: Record<string, any>, deck?: string, tucked?: boolean, [more: string]: any }} Spec
  * @typedef {object} Module The state of one module: what an element reads and calls.
  * @property {string} id
  * @property {string} type
@@ -59,8 +59,6 @@ import { num, t } from "./text.js";
  * @property {(spec: Spec) => Record<string, any>} [own]
  * @property {(module: any, rig: Rig) => void} [setup]
  * @property {(module: any, input: Bands, seconds: number, rig: Rig) => void} [process]
- * @property {(module: any) => boolean} [respec] A module that stays through a load has taken its new spec: it leaves
- *   what the new spec has no keys for; true when it left something (Rig.load says which).
  * @property {boolean} through
  * @property {boolean} listens
  * @typedef {object} SoundHalf What the rig asks of a sound engine (sound.js has it).
@@ -114,12 +112,10 @@ export function send(module, input, gain = () => 1) {
  *             recorder and the visuals take the master): that sound goes on its way without it, so a module
  *             that reads it does not take that sound in its place when it leaves (removeModule)
  * @param {string} type
- *   respec    called when a module stays through a load and has taken its new spec: respec(module); it leaves
- *             what the new spec has no keys for (a deck below form 5 leaves its loop) and returns true if it did
- * @param {{ controls?: Record<string, any>, own?: KindRules["own"], setup?: KindRules["setup"], process?: KindRules["process"], respec?: KindRules["respec"], through?: boolean, listens?: boolean }} rules
+ * @param {{ controls?: Record<string, any>, own?: KindRules["own"], setup?: KindRules["setup"], process?: KindRules["process"], through?: boolean, listens?: boolean }} rules
  */
-export function define(type, { controls = {}, own, setup, process, respec, through = false, listens = false }) {
-  KINDS.set(type, { controls, own, setup, process, respec, through, listens });
+export function define(type, { controls = {}, own, setup, process, through = false, listens = false }) {
+  KINDS.set(type, { controls, own, setup, process, through, listens });
 }
 
 /** The rules of a kind (undefined for a kind nobody has defined). @param {string} type */
@@ -193,15 +189,13 @@ export class Rig extends EventTarget {
    * A playing deck that stays but would be heard only because the modules that silenced it leave (its
    * channel at Level 0 or switched off, or its EQ with all three cuts on, going down to a level without
    * the strips) is paused first, with the engine's usual fade: the listeners never hear a track the DJ kept
-   * out of the mix (DESIGN.md section 11); an outside input in that place is no longer heard (its Hear goes off). A module that stays leaves what its new spec has no keys for (its
-   * kind's respec): a deck that goes below form 5 leaves its loop, and the music plays on from where it is.
-   * Returns the ids of the decks it paused and the outside inputs it took out (`paused`), and of the modules that left something (`left`); the
-   * "change" event carries both. With `take` (a kept desk loaded again: the person's own values win), a module that
+   * out of the mix (DESIGN.md section 11); an outside input in that place is no longer heard (its Hear goes off). 
+   * Returns the ids of the decks it paused and the outside inputs it took out (`paused`); the "change" event carries them too. With `take` (a kept desk loaded again: the person's own values win), a module that
    * stays takes the power and the controls its spec has, as a new one does, and the engine glides to them; a deck its
    * strip would then let be heard is paused as above.
    * @param {{ name?: string, modules: Spec[] }} setup
    * @param {{ take?: boolean }} [options]
-   * @returns {{ paused: string[], left: string[] }}
+   * @returns {{ paused: string[] }}
    */
   load(setup, { take = false } = {}) {
     const paused = silencedDecks(this, setup, take).map((m) => {
@@ -209,8 +203,6 @@ export class Rig extends EventTarget {
       else m.deck.playing = false;
       return m.id;
     });
-    /** @type {string[]} */
-    const left = [];
     const before = this.modules;
     this.modules = new Map();
     this.name = setup.name ?? "";
@@ -227,12 +219,11 @@ export class Rig extends EventTarget {
       }
       // a control its new spec brings (a sound the Space places from now on) starts at its default
       if (module === kept && KINDS.get(spec.type)?.own) module.controls = { ...controlsOf(spec), ...module.controls };
-      if (module === kept && KINDS.get(spec.type)?.respec?.(module)) left.push(spec.id);
       if (FIXED.has(spec.type)) Object.assign(module, { most: this.#most, aside: this.#aside, controls: Object.fromEntries(Object.entries(module.controls).map(([k, v]) => [k, underMost(module, k, v, this.#most)])) });
       this.modules.set(spec.id, module);
     }
-    this.changed("load", undefined, { paused, left });
-    return { paused, left };
+    this.changed("load", undefined, { paused });
+    return { paused };
   }
 
   /** @param {Spec} spec @returns {Module} */
@@ -656,13 +647,8 @@ export function leadDeck(rig) {
   return decks.find((m) => m.spec.deck === letter) ?? decks.find((m) => m.deck.playing) ?? decks[0] ?? null;
 }
 
-/** Cue points a deck keeps for a track (DESIGN.md section 8: level 5). */
+/** Cue points a deck keeps for a track. */
 export const CUE_POINTS = 8;
-/** The deck form that has the cue points, the loop keys and Keep key (setups.js: form 5 from level 5). */
-export const LOOP_FORM = 5;
-/** A deck's form from its spec (setups.js); a deck a setup gives no form (a desk of one's own) is the full one. @param {Spec} spec */
-export const formOf = (spec) => +(spec.form ?? LOOP_FORM);
-
 /**
  * The loudness Match brings every track to, in LUFS: the reference level of ReplayGain 2.0. Music mastered loud reads
  * well above it, so most tracks are turned down, and two to four decks and the players, summed, leave the master's
@@ -782,8 +768,8 @@ const twinsOf = (rig, module) => {
 //                 go, and the speed is the Tempo fader's again, exactly (deckRate)
 //   sync(on)      Sync on or off; resolves with what the deck says (says() puts its name before it)
 // Marks are set on the beat where the deck has a beat grid (deck.grid), else at the exact place.
-// Below form 5 (a level without the loop keys) a deck leaves its loop as the level changes (respec); Keep key
-// stays as it is, as the tempo and Sync do below level 4 (a level change never changes what is heard).
+// Keep key
+// stays as it is, as the tempo and Sync do (another desk never changes what is heard).
 // A change of the cue points goes to every other deck that holds the same track (one list per track), then
 // to whoever listens as "cues" ({ id, track, cues }): the page keeps them.
 // controls.sync holds the deck's tempo for as long as it is on: a made-up deck at the desk's tempo
@@ -908,12 +894,6 @@ define("deck", {
       return true;
     };
   },
-  // a deck that goes below form 5 has no loop keys there: it leaves its loop (the music plays on from where it is)
-  respec(module) {
-    if (formOf(module.spec) >= LOOP_FORM || !module.loop?.on) return false;
-    module.loop = { ...module.loop, on: false };
-    return true;
-  },
   process(module, _input, seconds, rig) {
     const { deck, loop, controls } = module;
     if (controls.sync) controls.tempo = tempoOf(rig.bpm / deck.track.bpm);
@@ -950,7 +930,7 @@ define("filter", {
 });
 
 // The channel: Gain (a gain control: 0.5 leaves the sound as it is, 1 is +3 dB), Level (the fader:
-// its value is the gain, so the top leaves the sound as it is) and, from level 5, Cue. `pre` is the
+// its value is the gain, so the top leaves the sound as it is) and, with the headphones, Cue. `pre` is the
 // sound after Gain and before Level, `clip` is true while that goes over full scale.
 define("channel", {
   controls: { gain: 0.5, level: 1, cue: false },
@@ -976,7 +956,7 @@ define("crossfader", {
 });
 
 // The master: Level (a gain control: 0.5 leaves the sound as it is), the Limiter switch (`limit`), and,
-// from level 5 (spec.phones), the headphones: Phones (their level, a gain control), the Cue to Master
+// with the headphones (spec.phones), the headphones: Phones (their level, a gain control), the Cue to Master
 // blend (`cueMix`: 0 the cue only, 1 the master only), the route (`route`, device.js: the person's choice
 // for this device, which the page keeps) and, for the route to a second device, its output (`sink`). `limiting` is true while the limiter holds the sound down.
 define("master", {

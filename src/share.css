@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
    SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama */
-/* Save and share (share-panel.js): a panel under the header as Settings is (its classes pd-settings and pd-set lay it out),
+/* Save and share (share-panel.js): what stands in its sheet,
    its fields in the Library's plain look (pd-lib-field), and the dialogs that ask before anything is used. Every colour, size
    and time is a token of the kit. */
 @layer sheets {
   pd-share { display: contents; }
   pd-share [hidden] { display: none; }
-  .pd-set.pd-sh, .pd:not([data-form="phone"]) .pd-set.pd-sh { max-inline-size: min(40rem, calc(100% - 2 * var(--dj-pad))); }
+  .pd-sh { display: grid; gap: 14px; }
   .pd-sh-keys { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
   .pd-sh .pd-lib-field input { inline-size: min(22rem, 100%); }
   .pd-sh-wide { flex: 1 1 100%; }
@@ -37,8 +37,13 @@
   .pd-sh-dialog p { margin: 0 0 10px; }
   /* a code as large as the window holds it with its words (qr-view.js), to be scanned from across a table */
   .pd-sh-dialog.pd-code-view { inline-size: fit-content; max-inline-size: calc(var(--pd-vw) - 2 * var(--dj-pad)); }
-  .pd-code-view canvas { display: block; inline-size: min(calc(var(--pd-vw) - 5 * var(--dj-pad)), calc(var(--pd-vh) - 13rem)); aspect-ratio: 1; margin-block-end: 10px; image-rendering: pixelated; border-radius: var(--dj-r-1); }
-  .pd-code-view p { max-inline-size: 60ch; }
+  .pd-code-view canvas { display: block; inline-size: min(calc(var(--pd-vw) - 5 * var(--dj-pad)), calc(var(--pd-vh) - 15rem)); aspect-ratio: 1; margin-block-end: 10px; image-rendering: pixelated; border-radius: var(--dj-r-1); }
+  .pd-code-view p { max-inline-size: 60ch; margin-block: 0 10px; }
+  .pd-code-view .pd-sh-keys { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); } .pd-code-view .pd-sh-keys button { padding-inline: 4px; }
+  [data-tiny] .pd-code-view { padding: 12px; } [data-tiny] .pd-code-view canvas { inline-size: min(calc(var(--pd-vw) - 60px), calc(var(--pd-vh) - 17rem)); margin-inline: auto; } [data-tiny] .pd-code-view .pd-sh-title { font-size: 1rem; margin-block-end: 8px; } [data-tiny] .pd-code-view p { font-size: var(--dj-t-1); }
+  /* on a phone's side the code has the whole height, the words and the keys beside it */
+  [data-view="side"] .pd-code-view[open] { display: grid; grid-template: "c t" auto "c p" 1fr "c k" auto / auto minmax(0, 1fr); column-gap: 14px; padding: 10px; }
+  [data-view="side"] .pd-code-view canvas { grid-area: c; inline-size: calc(var(--pd-vh) - 44px); margin: 0; } [data-view="side"] .pd-code-view .pd-sh-title { font-size: 1rem; margin: 0; } [data-view="side"] .pd-code-view p { font-size: var(--dj-t-1); align-self: center; }
   .pd-sh-title { margin: 0 0 10px; font-family: var(--dj-font-display); font-size: var(--dj-t-3); font-weight: 800; }
   .pd-sh-video { display: block; inline-size: 100%; max-block-size: calc(var(--pd-vh) / 2); margin-block-end: 10px; border-radius: var(--dj-r-2); background: var(--dj-well); }
   .pd-sh-dialog[name="cam"] { inline-size: 100%; } /* as wide as a dialog may be from the start: before the camera's picture comes its few words would hold it narrow */

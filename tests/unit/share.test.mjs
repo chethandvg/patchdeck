@@ -16,12 +16,12 @@ import { Worker } from 'node:worker_threads';
 import jsQR from 'jsqr';
 import { SEED_NAMES } from '@chethandvg/design-system/core.js';
 import { TABLE, capabilities, engineLimits } from '../../src/device.js';
-import { CHOICES, DEVICE_CONTROLS, KINDS, MASKS, addModule, addable, freeOf, fromSaved, openingLevel, overLimit, placeSound, placeable, problemsOf, toSaved } from '../../src/free.js';
+import { CHOICES, DEVICE_CONTROLS, KINDS, MASKS, addModule, addable, fromSaved, overLimit, placeSound, placeable, problemsOf, toSaved } from '../../src/free.js';
 import { MOST_BINDS, mappingOf } from '../../src/mapping.js';
 import { FORMS } from '../../src/midi.js';
 import { QUIET, pixelsOf, qrOf, readQr } from '../../src/qr.js';
 import { Rig, controlsOf, kindOf, removeModule } from '../../src/rig.js';
-import { LEVELS, setupOf } from '../../src/setups.js';
+import { DESKS, setupOf } from '../desks.mjs';
 import { MOST_BYTES, MOST_FRAGMENT, SHARE, KINDS as SHARED, base64url, fileNameOf, fromLink, fromText, kindOf as kindOfValue, open, toLink, toText } from '../../src/share.js';
 import { blocksNeeded } from '../../src/sound.js';
 import { lightOf } from '@chethandvg/design-system/core.js';
@@ -147,9 +147,9 @@ function allPlaced(setup) {
   }
 }
 
-/** The largest desk the standard row holds: the full rig's free desk, then the first item the Add list offers, until none is offered, its sounds placed. */
+/** The largest desk the standard row holds: the full rig's desk, then the first item the Add list offers, until none is offered, its sounds placed. */
 function largestDesk() {
-  let s = freeOf(setupOf(7));
+  let s = setupOf(7);
   for (;;) {
     const item = addable(s, STANDARD).find((i) => i.ok);
     if (!item) return allPlaced(s);
@@ -167,7 +167,7 @@ const wideName = (seed) => {
 const LONGEST_LINK = 2750;
 
 test('every kind of the kind table: a desk with each, every control off its default and every other module off, goes through a file, both links and a QR code exactly, and loads back to the same rig', async (t) => {
-  let s = removeModule(removeModule(freeOf(setupOf(7)), 'deck:D'), 'deck:C'); // their letters are free, for an outside input and a tab input in a deck's place
+  let s = removeModule(removeModule(setupOf(7), 'deck:D'), 'deck:C'); // their letters are free, for an outside input and a tab input in a deck's place
   for (const type of Object.keys(KINDS)) if (!s.modules.some((m) => m.type === type)) s = addModule(s, type) ?? s;
   s = allPlaced(s);
   assert.deepEqual(Object.keys(KINDS).filter((type) => !s.modules.some((m) => m.type === type)), [], 'a module of every kind of the kind table is on the desk');
@@ -187,7 +187,7 @@ test('every kind of the kind table: a desk with each, every control off its defa
 });
 
 test('a share is written to the nearest 1/100 000, one that then is its default is left out, and a drum row keeps every step', () => {
-  const rig = new Rig(freeOf(setupOf(7)));
+  const rig = new Rig(setupOf(7));
   rig.set('deck:A', 'tempo', 0.123456789);
   rig.set('master', 'level', kindOf('master').controls.level + 1e-7);
   rig.set('drums', 'steps', kindOf('drums').controls.steps.map((_, i) => 0xffff - i));
@@ -198,20 +198,16 @@ test('a share is written to the nearest 1/100 000, one that then is its default 
   assert.equal(rig.get('deck:A').controls.tempo, 0.123456789, 'the desk itself keeps what it has');
 });
 
-test('every level, the free desk of each and the largest desk; the four built-in body colours and one of its own; mappings of 0, 1, 64 and 512 binds: through a file, both links and a QR code, exactly', async (t) => {
-  for (const setup of LEVELS) {
+test('every desk of the tests and the largest there is; the four built-in body colours and one of its own; mappings of 0, 1, 64 and 512 binds: through a file, both links and a QR code, exactly', async (t) => {
+  for (const setup of DESKS) {
     const rig = new Rig(setup);
-    const value = toSaved(rig, { level: setup.level });
+    const value = toSaved(rig);
     const sizes = await roundTrip('setup', value, `level ${setup.level}`);
     const read = await open(await toLink('setup', value, BASE), { limits: STANDARD });
     assert.ok('use' in read, read.error);
-    assert.equal(openingLevel(read, LEVELS.map((l) => l.level)), setup.level, `level ${setup.level} opens at its level`);
     assert.deepEqual(desk(new Rig(read.use)).map((m) => ({ ...m, left: null, right: null })), desk(rig).map((m) => ({ ...m, left: null, right: null })), `level ${setup.level} loads back`);
     t.diagnostic(`level ${setup.level}: ${JSON.stringify(sizes)}`);
-    if (setup.level === 7) assert.ok(/^(\d+)-[LMQH]$/.test(sizes.qr) && Number.parseInt(sizes.qr, 10) <= 20 && sizes.qr.endsWith('M'), `level 7 as loaded fits version 20 at M or lower: ${sizes.qr}`);
-    const free = freeOf(setup);
-    await roundTrip('setup', toSaved(new Rig(free)), `the free desk of level ${setup.level}`);
-    assert.equal(openingLevel({ use: free, level: setup.level }, [setup.level]), 0, 'a free desk names no level it does not match');
+    if (setup.level === 7) assert.ok(/^(\d+)-[LMQH]$/.test(sizes.qr) && Number.parseInt(sizes.qr, 10) <= 20 && sizes.qr.endsWith('M'), `desk 7 as loaded fits version 20 at M or lower: ${sizes.qr}`);
   }
   const seeds = builtInSeeds();
   for (const name of THEMES) {
@@ -281,7 +277,7 @@ test('the size of a link and a QR code: the largest desk at its worst, and the m
 });
 
 test('broken or tampered files and links are refused with words that say why, and none throws', async (t) => {
-  const level7 = toSaved(new Rig(setupOf(7)), { level: 7 });
+  const level7 = toSaved(new Rig(setupOf(7)));
   const file = (spoil) => {
     const v = structuredClone(level7);
     spoil(v);
@@ -306,9 +302,9 @@ test('broken or tampered files and links are refused with words that say why, an
     ['a control called toString', file((v) => (v.modules.find((m) => m.id === 'deck:A').controls = { toString: 0.5 })), /does not know \(“toString”\)/],
     ['a control called __proto__', file((v) => (v.modules.find((m) => m.id === 'deck:A').controls = {})).replace('"controls": {}', '"controls": { "__proto__": 0.5 }'), /does not know \(“__proto__”\)/],
     ['an id twice', file((v) => v.modules.push({ ...v.modules.find((m) => m.id === 'synth') })), /holds Synth twice/],
-    ['a strip without its deck', file((v) => (v.modules = v.modules.filter((m) => m.id !== 'deck:C'))), /Channel C is part of strip C, which has no deck or outside input on the desk|EQ C is part of strip C, which has no deck or outside input on the desk/],
+    ['a strip without its deck', file((v) => (v.modules = v.modules.filter((m) => m.id !== 'deck:C'))), /Song volume C is part of song C, which is not on the desk|EQ C is part of song C, which is not on the desk/],
     ['an input not on the desk', file((v) => (v.modules.find((m) => m.id === 'fx:1').in = ['cross:9'])), /not on the desk/],
-    ['a tempo of 1.5', file((v) => (v.modules.find((m) => m.id === 'deck:A').controls = { tempo: 1.5 })), /value its control Tempo cannot take/],
+    ['a tempo of 1.5', file((v) => (v.modules.find((m) => m.id === 'deck:A').controls = { tempo: 1.5 })), /value its control Speed cannot take/],
     ['a name of 81 letters', file((v) => (v.name = 'x'.repeat(81))), /name is 81 characters long: at most 80/],
     ['49 modules', file((v) => (v.modules = Array.from({ length: 49 }, (_, i) => ({ id: `fx:${i + 1}`, type: 'fx' })))), /modules has 49 items: at most 48/],
     ['a sound taken twice', file((v) => v.modules.find((m) => m.type === 'master').in.push('fx:1')), /heard twice|takes one sound twice/],
@@ -390,7 +386,7 @@ async function openApart(cases, ms = 5000) {
 }
 
 test('a desk whose sound reaches itself, or that names one module twice, is refused in words, and no file makes the reader walk forever or throw', async () => {
-  const level = (n) => toSaved(new Rig(setupOf(n)), { level: n });
+  const level = (n) => toSaved(new Rig(setupOf(n)));
   const spoilt = (n, spoil) => {
     const v = level(n);
     spoil(v, (id) => v.modules.find((m) => m.id === id));
@@ -398,10 +394,10 @@ test('a desk whose sound reaches itself, or that names one module twice, is refu
   };
   const selfChannel = spoilt(3, (v, at) => (at('ch:A').in = ['filter:A', 'ch:A']));
   const cases = [
-    ['a channel that also takes its own sound', toText(selfChannel), /^This desk cannot be loaded: Channel A takes its own sound/],
-    ['the same as a packed link', await toLink('setup', selfChannel, BASE), /^This desk cannot be loaded: Channel A takes its own sound/],
-    ['an EQ that also takes its filter (a strip that reaches itself)', toText(spoilt(3, (v, at) => (at('eq:A').in = ['deck:A', 'filter:A']))), /^This desk cannot be loaded: EQ A does not take the sound before it in strip A/],
-    ['a strip given a deck\'s id', toText(spoilt(3, (v) => v.modules.push({ id: 'deck:A', type: 'channel', deck: 'A', in: ['deck:A'] }))), /^This desk cannot be loaded: it holds Deck A twice\.$/],
+    ['a channel that also takes its own sound', toText(selfChannel), /^This desk cannot be loaded: Song volume A takes its own sound/],
+    ['the same as a packed link', await toLink('setup', selfChannel, BASE), /^This desk cannot be loaded: Song volume A takes its own sound/],
+    ['an EQ that also takes its filter (a strip that reaches itself)', toText(spoilt(3, (v, at) => (at('eq:A').in = ['deck:A', 'filter:A']))), /^This desk cannot be loaded: EQ A does not take the sound before it in song A/],
+    ['a strip given a deck\'s id', toText(spoilt(3, (v) => v.modules.push({ id: 'deck:A', type: 'channel', deck: 'A', in: ['deck:A'] }))), /^This desk cannot be loaded: it holds Song A twice\.$/],
     ['an effects unit that takes its own sound', toText(spoilt(5, (v, at) => (at('fx:1').in = ['cross', 'fx:1']))), /^This desk cannot be loaded: Effects takes its own sound/],
   ];
   const got = await openApart(cases.map(([, text]) => ({ text })));
@@ -418,7 +414,7 @@ test('a desk whose sound reaches itself, or that names one module twice, is refu
 test('2000 tampered desks (seeded: each level\'s desk with one to three random edits, read on the standard or the small row): each is refused in words or loads whole and loads back, none throws, none hangs', async (t) => {
   const rnd = random(4242);
   const pick = (a) => a[Math.floor(rnd() * a.length)];
-  const bases = LEVELS.map((s) => toSaved(new Rig(s), { level: s.level }));
+  const bases = DESKS.map((s) => toSaved(new Rig(s), { level: s.level }));
   const ids = [...new Set(bases.flatMap((b) => b.modules.map((m) => m.id))), 'fx:2', 'fx:3', 'pads:2'];
   const types = [...Object.keys(KINDS), 'zebra', 'constructor', 'toString'];
   const values = [null, true, false, 0, 1, 0.5, 2, '', 'A', [], {}, 'deck:A', ['deck:A'], ['constructor'], ['master'], ['deck:A', 'deck:A']];
@@ -448,7 +444,7 @@ test('2000 tampered desks (seeded: each level\'s desk with one to three random e
 });
 
 test("a desk this device cannot fully run gives the rest: what the small row cannot hold is left out, newest first, computed from the device table; a kind this version does not know is left out, with words", () => {
-  const value = toSaved(new Rig(setupOf(7)), { level: 7 });
+  const value = toSaved(new Rig(setupOf(7)));
   const read = fromSaved(value, SMALL);
   assert.ok('setup' in read, read.error);
   const ids = (setup) => setup.modules.map((m) => m.id);
@@ -468,7 +464,6 @@ test("a desk this device cannot fully run gives the rest: what the small row can
   }
   // decks from D back
   assert.deepEqual(read.dropped.filter((d) => d.id.startsWith('deck:')).map((d) => d.id), ['deck:D', 'deck:C']);
-  assert.equal(openingLevel(read, [1, 2, 3, 4, 5, 6]), 0, 'level 7 is not held by the small row: the rest opens at Free');
   // a kind a later version has: left out, its flow closed, with words; one named as an object's own property too
   for (const type of ['zebra', 'constructor']) {
     const later = { ...value, modules: [...value.modules.map((m) => (m.type === 'master' ? { ...m, in: ['fx:1', type] } : m)), { id: type, type, in: ['fx:2'] }].map((m) => (m.id === 'master' ? { ...m, in: ['fx:1', type] } : m)) };

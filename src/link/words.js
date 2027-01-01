@@ -38,6 +38,7 @@ export const REFUSED_WORDS = words({
   deck: "link.no.deck",
   over: "link.no.over",
   later: "link.no.later",
+  taken: "link.no.taken",
   late: "link.no.late",
   record: "link.no.record",
   many: "link.no.many",

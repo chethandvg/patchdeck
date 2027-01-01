@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The players of level 6 (DESIGN.md section 8): each shows its kind (kinds.js) and calls it; the sound is
+// The players: each shows its kind (kinds.js) and calls it; the sound is
 // the engine's (sound.js).
 //   <dj-pads module="pads">    sixteen pads (two banks: the built-in sounds, and sounds of the person's own,
 //                              each from a file or taken with the microphone: own-take.js),
@@ -19,18 +19,19 @@ import { DjModule, announce, axis, clamp, hzAt, say, shade, surface, tone } from
 // The computer's keys for the keyboard's 24 keys, by their place: the engine's list, shared with its instruments.
 import { KEY_CODES as COMPUTER_KEYS } from "@chethandvg/web-audio-kit/keys.js";
 import { DRUM_PATTERNS, DRUM_ROWS, DRUM_STEPS, KEYS, LOWEST_NOTE, OCTAVES, PADS, PAD_SOUNDS, ROLL_BEATS, deckOfPad, envelopeAt, hzOfNote, plays, timeOf } from "../kinds.js";
+import { sayLine } from "../line.js";
+import { moreKey, moreOf } from "../sheet.js";
 import { tabRule } from "../tabs.js";
-import { att, choices, esc, list, num, says, t } from "../text.js";
+import { att, choices, esc, html, list, num, says, t } from "../text.js";
 import { bpmNumber, fraction, sayBars, sayBeats, sayNote, sayShort } from "../units.js";
 import { DjPlayed, keyName } from "./played.js";
-import "./players.css";
 
 /** The pads that set the sound of the person's own: the file picker the "Your sound" key opens. */
 const ACCEPT = "audio/*,video/*,.m4a,.aiff,.aif,.flac,.ogg,.opus,.wav,.mp3";
 
 class DjPads extends DjModule {
   static label = t("pads.name");
-  static caption = t("pads.caption");
+  static ports = "";
   /** The pad of the second bank that "Your sound" fills: the one touched last there. */
   #own = 0;
   /** What the faces stand for now (#face), and the mode and the bank of it. */
@@ -45,17 +46,16 @@ class DjPads extends DjModule {
   }
 
   build() {
-    return `<div class="pp"><div class="pp-top"><dj-choice name="mode" ${att("label", "pads.mode")} ${choices([["samples", "pads.mode.samples"], ["cues", "pads.mode.cues"], ["roll", "pads.mode.roll"]])}></dj-choice>
-      <dj-choice name="snap" ${att("label", "pads.snap")}></dj-choice></div>
-      <dj-grid name="pads" ${att("label", "pads.name")} mode="pads"></dj-grid>${this.caption}
-      <div class="pp-foot"><dj-choice name="bank" ${att("label", "pads.bank")} ${choices([["0", "pads.bank.builtin"], ["1", "pads.bank.own"]])}></dj-choice>
+    const more = `<dj-choice name="mode" ${att("label", "pads.mode")} ${choices([["samples", "pads.mode.samples"], ["cues", "pads.mode.cues"], ["roll", "pads.mode.roll"]])}></dj-choice>
+      <dj-choice name="snap" ${att("label", "pads.snap")}></dj-choice>
+      <dj-choice name="bank" ${att("label", "pads.bank")} ${choices([["0", "pads.bank.builtin"], ["1", "pads.bank.own"]])}></dj-choice>
+      <div class="pd-two"><dj-button name="own" ${att("label", "pads.own")} ${att("aria", "pads.own.load", { number: this.#own + 1 })}></dj-button><dj-button name="take" ${att("label", "pads.take")} ${att("aria", "pads.take.how")} toggle lamp></dj-button></div>
+      <p class="pd-say" name="into">${esc(this.#into)}</p><p class="pd-say" name="takeSay" hidden></p>
+      <div class="pd-three" name="made" hidden><dj-button name="hear" ${att("label", "pads.take.hear")}></dj-button><dj-button name="keep" ${att("label", "pads.take.keep")}></dj-button><dj-button name="drop" ${att("label", "pads.take.drop")}></dj-button></div>
       <dj-knob name="level" ${att("label", "pads.level")} scale="level" default="0.8"></dj-knob>
-      <dj-button name="own" ${att("label", "pads.own")} ${att("aria", "pads.own.load", { number: this.#own + 1 })}></dj-button>
-      <dj-button name="take" ${att("label", "pads.take")} ${att("aria", "pads.take.how")} toggle lamp></dj-button>
-      <p class="pp-own" name="into">${esc(this.#into)}</p>
-      <p class="pp-own" name="takeSay" hidden></p>
-      <div class="pp-made" name="made" hidden><dj-button name="hear" ${att("label", "pads.take.hear")}></dj-button><dj-button name="keep" ${att("label", "pads.take.keep")}></dj-button><dj-button name="drop" ${att("label", "pads.take.drop")}></dj-button></div>
-      <input name="file" type="file" accept="${ACCEPT}" hidden></div></div>`;
+      <input name="file" type="file" accept="${ACCEPT}" hidden>`;
+    return `<div class="pf pp"><dj-grid name="pads" ${att("label", "pads.name")} mode="pads" data-half="0"></dj-grid>
+      <div class="pf-foot"><dj-button name="beat" ${att("label", "pads.beat")} ${att("aria", "pads.beat.how")} toggle lamp></dj-button><dj-button name="half" ${att("label", "pads.half")} ${att("aria", "pads.half.how")}></dj-button>${moreKey(this.label)}</div></div>${moreOf(this.label, more)}`;
   }
 
   /** Which pad the next sound of one's own goes into, said beside its key. */
@@ -124,7 +124,7 @@ class DjPads extends DjModule {
       }
       if (this.state.controls.mode === "samples" && +this.state.controls.bank === 1) this.#own = index;
       const said = this.state.press(index);
-      if (said) announce(says(this.label, said));
+      if (said) sayLine(says(this.label, said));
       else if (latch && this.state.rolling(index)) announce(says(this.label, t("pads.roll.on", { deck: deckOfPad(index) })));
       p.own.button.setAttribute("aria-label", (p.own.text = t("pads.own.load", { number: this.#own + 1 })));
       p.into.textContent = this.#into;
@@ -138,9 +138,25 @@ class DjPads extends DjModule {
     return [[p.mode, p.snap], p.pads, [p.bank, p.level, p.own, p.take, p.into, p.takeSay, p.made]];
   }
 
-  press(name) {
+  /** The drum machine that Beat for me plays: the desk's first, wherever it stands. */
+  get #beat() {
+    return [...(this.rig?.modules.values() ?? [])].find((m) => m.type === "drums");
+  }
+
+  press(name, key) {
     const own = this.rig?.own;
-    if (name === "own") this.parts.file.click();
+    if (name === "beat") {
+      if (!this.#beat) this.dispatchEvent(new CustomEvent("pd-add", { bubbles: true, detail: { type: "drums", tucked: true } }));
+      const beat = this.#beat;
+      if (!beat) return void (key.pressed = false);
+      this.dispatchEvent(new CustomEvent("pd-start", { bubbles: true }));
+      this.rig.set(beat.id, "play", key.pressed);
+      announce(t(key.pressed ? "pads.beat.on" : "pads.beat.off"));
+    } else if (name === "half") {
+      const { dataset } = this.parts.pads;
+      dataset.half = dataset.half === "1" ? "0" : "1";
+      announce(t(dataset.half === "1" ? "pads.half.second" : "pads.half.first"));
+    } else if (name === "own") this.parts.file.click();
     else if (name === "take") own?.taking && own.id === this.state.id ? own.stop() : own?.record(this.state.id); // inside the press: the browser may ask only then
     else if (name === "hear") own?.hear();
     else if (name === "drop") own?.drop(t("pads.take.dropped"));
@@ -175,6 +191,9 @@ class DjPads extends DjModule {
     const { state, parts: p } = this;
     if (state.controls.mode !== this.#mode || state.controls.bank !== this.#bank) this.#face();
     this.#take();
+    const beat = this.#beat;
+    const beats = !!beat?.on && !!beat.controls.play;
+    if (p.beat.pressed !== beats) p.beat.pressed = beats;
     const gate = this.gate(1);
     const base = state.controls.mode === "samples" ? +state.controls.bank * PADS : -1;
     for (let i = 0; i < PADS; i += 1) p.pads.light(i, base < 0 ? 0 : state.lights[base + i] * gate);
@@ -185,15 +204,17 @@ class DjDrums extends DjModule {
   /** The play column shown. */
   #now = -2;
   static label = t("drums.name");
-  static caption = t("drums.caption");
+  static ports = "";
 
   build() {
-    const rows = DRUM_ROWS.map((r, i) => `<dj-button name="mute-${i}" label="${esc(r.name)}" ${att("aria", "drums.mute", { sound: r.name })} toggle lamp f="${axis(r.hz).toFixed(3)}"></dj-button>`).join("");
-    return `<div class="dm"><div class="dm-rows"><div class="dm-names">${rows}</div><dj-grid name="steps" ${att("label", "drums.steps", { sounds: list(DRUM_ROWS.map((r) => r.name)) })} mode="steps"></dj-grid></div>${this.caption}
-      <div class="dm-foot"><dj-button name="play" ${att("label", "drums.play")} toggle lamp size="l"></dj-button><dj-choice name="pattern" ${att("label", "drums.pattern")}></dj-choice>
-      <dj-knob name="swing" ${att("label", "drums.swing")}></dj-knob><dj-button name="fill" ${att("label", "drums.fill")} toggle lamp></dj-button>
-      <dj-knob name="level" ${att("label", "drums.level")} scale="level" default="0.8"></dj-knob>
-      <dj-readout name="tempo" ${att("label", "drums.tempo")} ${att("unit", "deck.bpm")}></dj-readout></div></div>`;
+    const mutes = DRUM_ROWS.map((r, i) => `<dj-button name="mute-${i}" label="${esc(r.name)}" ${att("aria", "drums.mute", { sound: r.name })} toggle lamp f="${axis(r.hz).toFixed(3)}"></dj-button>`).join("");
+    const more = `<dj-choice name="pattern" ${att("label", "drums.pattern")}></dj-choice>
+      <div class="pd-field" role="group" ${att("aria-label", "drums.mutes")}><span class="dj-label" aria-hidden="true">${html("drums.mutes")}</span><div class="pd-four">${mutes}</div></div>
+      <dj-knob name="swing" ${att("label", "drums.swing")}></dj-knob><dj-knob name="level" ${att("label", "drums.level")} scale="level" default="0.8"></dj-knob>
+      <div class="pd-two"><dj-button name="fill" ${att("label", "drums.fill")} toggle lamp></dj-button><dj-readout name="tempo" ${att("label", "drums.tempo")} ${att("unit", "deck.bpm")}></dj-readout></div>`;
+    return `<div class="pf dm"><dj-choice class="dm-row" name="row" ${att("label", "drums.row")} value="0" options="${esc(DRUM_ROWS.map((r, i) => `${i}:${r.name}`).join("|"))}"></dj-choice>
+      <div class="dm-rows"><div class="dm-names" aria-hidden="true">${DRUM_ROWS.map((r) => `<span>${esc(r.name)}</span>`).join("")}</div><dj-grid name="steps" ${att("label", "drums.steps", { sounds: list(DRUM_ROWS.map((r) => r.name)) })} mode="steps" data-row="0"></dj-grid></div>
+      <div class="pf-foot"><dj-button name="play" ${att("label", "drums.play")} toggle lamp></dj-button>${moreKey(this.label)}</div></div>${moreOf(this.label, more)}`;
   }
 
   wire(p) {
@@ -201,6 +222,8 @@ class DjDrums extends DjModule {
     this.bind(p.level, "level", say.level);
     this.bind(p.fill, "fill");
     this.bind(p.play, "play");
+    p.play.addEventListener("click", () => this.dispatchEvent(new CustomEvent("pd-start", { bubbles: true })));
+    p.row.addEventListener("input", () => (p.steps.dataset.row = p.row.value)); // upright, one drum at a time (frame.css)
     p.pattern.options = DRUM_PATTERNS.map((_rows, i) => [String(i), num(i + 1)]);
     p.pattern.value = this.state.controls.pattern;
     p.pattern.addEventListener("input", () => {
@@ -250,19 +273,19 @@ const BLACK = new Set([1, 3, 6, 8, 10]);
 
 class DjSynth extends DjPlayed {
   static label = t("synth.name");
-  static caption = t("synth.caption");
+  static ports = "";
   /** The octave the keyboard shows (#keyboard). */
   #shown = NaN;
 
   build() {
-    return `<div class="sy"><div class="sy-top"><dj-choice name="wave" ${att("label", "synth.wave")} ${choices([["sine", "synth.wave.sine"], ["saw", "synth.wave.saw"], ["square", "synth.wave.square"], ["triangle", "synth.wave.triangle"]])}></dj-choice>
-      <canvas class="sy-wave" name="shape" role="img" ${att("aria-label", "synth.wave.view")}></canvas></div>
-      <div class="sy-knobs"><dj-knob name="cutoff" ${att("label", "synth.cutoff")} bands="all"></dj-knob><dj-knob name="edge" ${att("label", "synth.edge")}></dj-knob></div>
-      <div class="sy-env"><dj-knob name="attack" ${att("label", "synth.attack")}></dj-knob><dj-knob name="decay" ${att("label", "synth.decay")}></dj-knob><dj-knob name="sustain" ${att("label", "synth.sustain")}></dj-knob><dj-knob name="release" ${att("label", "synth.release")}></dj-knob>
-      <canvas class="sy-adsr" name="adsr" role="img" ${att("aria-label", "synth.envelope.view")}></canvas></div>
-      <dj-grid name="keys" ${att("label", "synth.keys")} mode="pads" slide></dj-grid>${this.caption}${this.hands}
-      <div class="sy-foot"><dj-button name="down" ${att("label", "synth.octave.down")}></dj-button><dj-readout name="octave" ${att("label", "synth.octave")}></dj-readout><dj-button name="up" ${att("label", "synth.octave.up")}></dj-button>
-      <dj-knob name="level" ${att("label", "synth.level")} scale="level" default="0.8"></dj-knob><p class="sy-delay" name="delay"></p></div></div>`;
+    const more = `<dj-choice name="wave" ${att("label", "synth.wave")} ${choices([["sine", "synth.wave.sine"], ["saw", "synth.wave.saw"], ["square", "synth.wave.square"], ["triangle", "synth.wave.triangle"]])}></dj-choice>
+      <canvas class="sy-wave" name="shape" role="img" ${att("aria-label", "synth.wave.view")}></canvas>
+      <dj-knob name="cutoff" ${att("label", "synth.cutoff")} bands="all"></dj-knob><dj-knob name="edge" ${att("label", "synth.edge")}></dj-knob>
+      <dj-knob name="attack" ${att("label", "synth.attack")}></dj-knob><dj-knob name="decay" ${att("label", "synth.decay")}></dj-knob><dj-knob name="sustain" ${att("label", "synth.sustain")}></dj-knob><dj-knob name="release" ${att("label", "synth.release")}></dj-knob>
+      <canvas class="sy-adsr" name="adsr" role="img" ${att("aria-label", "synth.envelope.view")}></canvas>
+      <dj-knob name="level" ${att("label", "synth.level")} scale="level" default="0.8"></dj-knob>${this.hands}<p class="pd-say" name="delay"></p>`;
+    return `<div class="pf sy"><dj-grid class="pd-piano" name="keys" ${att("label", "synth.keys")} mode="pads" slide></dj-grid>
+      <div class="pf-foot"><dj-button name="down" label="−" ${att("aria", "synth.octave.down")}></dj-button><dj-readout name="octave" ${att("label", "synth.octave")}></dj-readout><dj-button name="up" label="+" ${att("aria", "synth.octave.up")}></dj-button>${moreKey(this.label)}</div></div>${moreOf(this.label, more)}`;
   }
 
   wire(p) {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // SPDX-FileCopyrightText: 2026 Chethan Dandebala Venkatarama
 //
-// The hardware controller's glue on the page (level 7; DJ build plan, sections 5.4 and 7): one Control for
+// The hardware controller's glue on the page: one Control for
 // the page. A hardware control is one more hand on a screen control. Each message works the control's own
 // element by its public path, as a hand does: a slider's set (on its own steps), a key's Enter and click, a
 // choice's option key, a grid's holdCell, the frame's power switch. So the module sends the same rig.set and
@@ -13,7 +13,7 @@
 // - map(on): Map mode (the design's Learn mode; Settings' "Learn" already names the teaching captions). A
 //   tap, a click, or Enter or Space on a focused control picks it without working it; the next hardware
 //   control moved is joined to it, its kind and form guessed from what it sent (midi.js guess). Escape ends
-//   it, wherever the focus is. Edit mode wins: when data-dj-edit appears on the desk, Map mode ends.
+//   it, wherever the focus is.
 // - A 14-bit pair works its control once a move, on the half that completes it (midi.js pairValue).
 // - A mapping imported while no controller is connected is the next connected controller's.
 // - It acts only while a controller module is in the rig and on. A control under [inert] or [hidden] (in a
@@ -176,8 +176,6 @@ export class Control extends EventTarget {
       this.#letGo(); // the controller module was switched off or left the desk
       if (this.mapping) this.map(false);
     });
-    // Edit mode wins over Map mode: wherever the desk's edit mode is marked, on the desk or around it
-    new MutationObserver(() => this.mapping && this.#editing() && (this.map(false), this.say(t("control.map.edit")))).observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ["data-dj-edit"] });
     onFrame(() => this.#frame());
     if (caps.midi) midiGranted(nav).then((yes) => yes && this.connect());
   }
@@ -270,10 +268,6 @@ export class Control extends EventTarget {
 
   #changed() {
     this.dispatchEvent(new Event("change"));
-  }
-
-  #editing() {
-    return !!(this.stage.closest("[data-dj-edit]") ?? this.stage.querySelector("[data-dj-edit]"));
   }
 
   // --- the messages ------------------------------------------------------------------------------
@@ -434,12 +428,8 @@ export class Control extends EventTarget {
 
   // --- Map mode ----------------------------------------------------------------------------------
 
-  /** Map mode on or off; false when it cannot start (edit mode is on). @param {boolean} on */
+  /** Map mode on or off. @param {boolean} on */
   map(on) {
-    if (on && this.#editing()) {
-      this.say(t("control.map.edit"));
-      return false;
-    }
     if (on === this.mapping) return on;
     if (on) this.#letGo(); // before the desk's keys are grabbed: a voice held open by a pad would not hear that the pad was let go
     this.mapping = on;

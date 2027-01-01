@@ -3,7 +3,7 @@
 //
 // The ground of events (the part "link"; src/link/), Chromium and Firefox, on this machine alone: a relay of the tests' own
 // (tests/relay.mjs) and no STUN server. Two pages of the packed app, each in a context of its own, as on two devices: one holds
-// level 6 with the sound started and hosts an event, the other joins by its invite.
+// a full desk with the sound started and hosts an event, the other joins by its invite.
 //   - the invite leads the guest through the relay to the waiting line; the relay saw no name and no address; what a guest that
 //     waits sends does nothing
 //   - let in with the pads: a hit it asks for the next beat sounds in the host's engine on a step of that beat's grid; the
@@ -23,17 +23,18 @@ import { relay } from '../relay.mjs';
  * @param {any} h The runner's helpers.
  */
 export async function linkRun(name, type, launch, h) {
-  const { check, ready, until, soon, sleep, URL_ } = h;
+  const { check, ready, until, soon, sleep, setupOf, URL_ } = h;
   const say = (what, ok, detail = '') => check(name, `link: ${what}`, ok, typeof detail === 'string' ? detail : JSON.stringify(detail));
   const server = await relay();
   const browser = await type.launch(launch);
   const errors = [];
-  const open = async (path) => {
+  const open = async (n) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(`${URL_}${path}`);
+    await page.goto(URL_);
     await ready(page);
+    await page.evaluate((setup) => { document.getElementById('first').hidden = true; document.getElementById('frame').inert = false; if (setup) window.patchdeck.useSetup(setup, { take: true }); }, n ? setupOf(n) : null);
     return page;
   };
   /** The guest's side in its page: joins by `link`, or by what the tab kept; its state is window.guest. */
@@ -50,8 +51,8 @@ export async function linkRun(name, type, launch, h) {
     throw new Error(`the guest is not "${state}": ${JSON.stringify(await page.evaluate(() => ({ state: window.guest?.state, why: window.guest?.why, link: window.guest?.ask?.peer.connection.connectionState })))} | ${err.message}`);
   });
   try {
-    const host = await open('?level=6');
-    await host.click('#start button');
+    const host = await open(7);
+    await host.evaluate(() => window.patchdeck.startSound());
     await until(host, () => !!window.patchdeck.sound && !window.patchdeck.sound.pending && window.patchdeck.sound.made.has('pads'), null, 30000);
     await host.evaluate(() => window.patchdeck.sound.loading);
     const { able, invite } = await host.evaluate(async (url) => {
@@ -62,7 +63,7 @@ export async function linkRun(name, type, launch, h) {
       return { able: [p.caps.peers, p.caps.sendMix], invite: one.link };
     }, server.url);
     await until(host, () => window.host.finding.open === 1);
-    const guest = await open('?level=1');
+    const guest = await open(0);
     await join(guest, invite, 'Ravi');
     await at(guest, 'waiting');
     const waiting = await host.evaluate(() => window.host.guests.map((g) => [g.name, g.state]));
@@ -102,7 +103,7 @@ export async function linkRun(name, type, launch, h) {
     say("the guest knows the host's beat within its stated error and 20 ms, and that error is under 50 ms", g.error < 50 && Math.abs(off) < g.error + 20, { off, trip: g.trip, error: g.error });
 
     await host.evaluate(() => { const { rig } = window.patchdeck; rig.set('drums', 'level', 1); rig.set('drums', 'play', true); });
-    await guest.click('#start button');
+    await guest.evaluate(() => window.patchdeck.startSound());
     await guest.evaluate(() => window.guest.listen(true));
     await until(guest, () => window.guest.you.sound === 'on' && window.guest.stream);
     const heard = await guest.evaluate(async () => {
