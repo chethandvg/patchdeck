@@ -1,0 +1,31 @@
+Instruments: where their sounds come from
+
+Made instruments (named "(synth)"): made by this code, from no recording. Nothing is owed.
+
+Piano, nylon guitar, steel guitar, acoustic bass, violin, cello, strings, flute and sitar: cut from the Fluid (R3) SoundFont (FluidR3_GM.sf2, Release 3, from https://deb.debian.org/debian/pool/main/f/fluid-soundfont/fluid-soundfont_3.1.orig.tar.gz), released by its author under the MIT licence:
+
+Copyright (c) 2000-2002, 2008 Frank Wen <getfrank@gmail.com>
+
+Permission is hereby granted, free of charge, to any person
+obtaining a copy of this software and associated documentation
+files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use,
+copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+Marimba, vibraphone, drum kit and hand drums: cut from the Versilian Community Sample Library (https://github.com/sgossner/VCSL, commit c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e).
+The Versilian Community Sample Library is an open CC0 general-purpose sample library created by Versilian Studios LLC. This collection is under a Creative Commons 0 license (CC0 1.0 Universal): no royalties, no credit, no special terms.

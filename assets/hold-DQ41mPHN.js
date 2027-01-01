@@ -1,0 +1,1 @@
+var e=new Set([` `,`Enter`]);function t(t,n,r){t.addEventListener(`pointerdown`,e=>{t.button.setPointerCapture?.(e.pointerId),n()});for(let e of[`pointerup`,`pointercancel`,`lostpointercapture`])t.addEventListener(e,r);t.addEventListener(`keydown`,t=>e.has(t.key)&&!t.repeat&&n()),t.addEventListener(`keyup`,t=>e.has(t.key)&&r()),t.addEventListener(`focusout`,r)}export{t};

@@ -1,0 +1,1 @@
+var e=Object.freeze({wide:1640,low:560,lowWide:600}),t=({width:t,height:n})=>n<e.low&&t>=e.lowWide,n=n=>n.width>=e.wide||t(n);export{t as n,n as t};
