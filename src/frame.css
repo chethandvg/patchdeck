@@ -53,9 +53,23 @@
   .pd-first-go { place-self: center; display: grid; justify-items: center; gap: 46px; }
   .pd-first p { display: grid; gap: 4px; margin: 0; max-inline-size: 26ch; font: 600 0.95rem/1.4 var(--dj-font-label); } .pd-first small { font: 400 0.72rem/1.5 var(--dj-font-num); color: var(--dj-ink-2); }
   .pd-ring { position: relative; display: grid; place-items: center; } .pd-ring svg { position: absolute; inline-size: 252px; block-size: 252px; pointer-events: none; }
-  .pd-ring line { stroke: oklch(var(--dj-light-l) var(--dj-light-c) calc(var(--dj-hue-lo) + (var(--dj-hue-hi) - var(--dj-hue-lo)) * var(--f))); stroke-width: 6; stroke-linecap: round; animation: pd-breathe 2.14s var(--dj-ease) infinite; animation-delay: calc(var(--k) * 90ms); }
+  :is(.pd-ring, .pd-wait) line { stroke: oklch(var(--dj-light-l) var(--dj-light-c) calc(var(--dj-hue-lo) + (var(--dj-hue-hi) - var(--dj-hue-lo)) * var(--f))); stroke-width: 6; stroke-linecap: round; animation: pd-breathe 2.14s var(--dj-ease) infinite; animation-delay: calc(var(--k) * 90ms); }
   .pd-play { inline-size: 178px; block-size: 178px; border-radius: 50%; --lift: 9px; } .pd-play > span { font-size: 1.35rem; font-weight: 900; text-transform: uppercase; }
-  .pd-first[data-waits] .pd-ring line { animation-duration: 1.1s; } .pd-first[data-waits] .pd-play { --lift: 1px; }
+  :is(.pd-first[data-waits] .pd-ring, :root[data-pd-guest] .pd-ring, .pd-wait) line { animation-duration: 1.1s; } .pd-first[data-waits] .pd-play { --lift: 1px; }
+  /* what the first screen says (index.html): that it is ready, that it waits, to a friend who opened an invite, or that the app did not come */
+  .pd-first [data-say]:not([data-say="ready"]), .pd-first[data-fails] [data-say="ready"], :root[data-pd-guest] #first :is([data-own], [data-say="ready"]) { display: none; }
+  /* what goes keeps its room, so that nothing moves under the finger, nor as the friend's page comes */
+  .pd-first[data-waits] [data-say="ready"], :root[data-pd-guest] #first .pd-two { visibility: hidden; } .pd-first p > :is(#first-say, [data-say="waits"]) { grid-area: 1 / 1; } .pd-first p > small { grid-row: 2; } :root[data-pd-guest] #first .pd-two { display: grid; } :root[data-pd-guest] #first p { min-block-size: 2.8em; }
+  .pd-first[data-waits] [data-say="waits"], :root[data-pd-guest] #first [data-say="friend"], #first[data-fails] [data-say="fails"] { display: revert; }
+  :root #first[data-fails][data-fails] :is(p > :is([data-say="waits"], [data-say="friend"]), .pd-ring, .pd-two) { display: none; }
+  /* the friend's page (event/screen.css) stands in the same place a moment later */
+  :root[data-pd-guest] #first .pd-first-go { gap: 30px; } :root[data-pd-guest] #first .pd-ring, :root[data-pd-guest] #first .pd-ring svg { inline-size: 210px; block-size: 210px; }
+  /* a part of the app that is on its way (wait.js): seen only once the wait is felt */
+  .pd-wait { display: grid; place-content: center; justify-items: center; gap: 18px; min-block-size: min(300px, calc(var(--pd-vh) * 0.5)); padding: 12px; text-align: center; animation: pd-late 0.2s 0.25s both; }
+  .pd-wait svg { inline-size: 104px; block-size: 104px; } .pd-wait p { margin: 0; font: 600 0.92rem/1.4 var(--dj-font-label); } .pd-wait line { stroke-width: 9; }
+  @keyframes pd-late { from { opacity: 0; } }
+  :is(.dj-key[data-busy] .dj-cap, .pd-key[data-busy]) { background-image: linear-gradient(90deg, transparent, currentColor, transparent); background-size: 40% 3px; background-position: 50% calc(100% - 5px); background-repeat: no-repeat; animation: pd-runs 1.1s linear infinite; }
+  @keyframes pd-runs { from { background-position-x: -70%; } to { background-position-x: 170%; } }
   @keyframes pd-breathe { 50% { opacity: 0.45; } }
   .pd-two, .pd-three, .pd-four { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: center; } .pd-three { grid-template-columns: repeat(3, minmax(0, 1fr)); } .pd-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .pd-field { display: grid; gap: 6px; }

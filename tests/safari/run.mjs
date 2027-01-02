@@ -100,6 +100,18 @@ try {
     await shot('canvas');
   });
 
+  // the files come from the network here, for the first time. The driver may be too slow to be early: then that is only said
+  await part('a tap before the app is there', async () => {
+    await page.evaluate((url) => void setTimeout(() => (location.href = url)), URL_);
+    for (let i = 0; i < 100; i += 1) if (await page.evaluate(() => !!document.getElementById('first-play') && !!window.pdEarly).catch(() => false)) break; else await sleep(50);
+    const early = await page.evaluate(() => !window.patchdeck?.ready);
+    await page.locator('#first-play').click();
+    const key = await page.evaluate(() => window.pdEarly.key);
+    if (!early || !key) return note('a tap before the app is there', `not tried: the app was there first (${early}, ${key || 'no key kept'})`);
+    await page.waitForFunction(() => window.patchdeck?.sound?.ctx.state === 'running' && window.patchdeck.rig.get('deck:A')?.deck?.playing, null, { timeout: 60_000 });
+    check('a tap on Play before the app is there starts the music', true, key);
+  });
+
   await part('the page opens', async () => {
     await page.goto(URL_);
     await ready();
@@ -244,7 +256,19 @@ try {
   await part('what stays', async () => {
     const was = await page.evaluate(async () => { const { tracks, recorder, book } = window.patchdeck; await new Promise((r) => setTimeout(r, 800)); return { songs: tracks.list.size, takes: recorder.list.length, notes: book.count, errors: window.pdErrors }; });
     check('no script error so far', !was.errors.length, was.errors.join(' | '));
-    await page.evaluate(() => navigator.serviceWorker?.ready.then(() => 1));
+    // how far the app is with keeping itself: a first visit on a slow machine takes its time, and what is missing is said
+    note('the app keeps itself', JSON.stringify(await page.evaluate(async () => {
+      const from = Date.now();
+      let reg;
+      do {
+        reg = await navigator.serviceWorker?.getRegistration();
+        if (reg?.active) break;
+        await new Promise((r) => setTimeout(r, 500));
+      } while (Date.now() - from < 75_000);
+      const held = [];
+      for (const name of await caches.keys()) held.push(`${name}: ${(await (await caches.open(name)).keys()).length} files`);
+      return { seconds: (Date.now() - from) / 1000, states: ['installing', 'waiting', 'active'].filter((k) => reg?.[k]).map((k) => `${k}: ${reg[k].state}`), held };
+    })));
     await page.reload();
     await ready();
     await sleep(2500);

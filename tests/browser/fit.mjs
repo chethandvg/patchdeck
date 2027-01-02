@@ -112,6 +112,12 @@ export async function fitsNow(page) {
 export async function everyState(page, look) {
   await page.evaluate(() => ((document.getElementById('first').hidden = false), (document.getElementById('frame').inert = true)));
   await look('the first screen');
+  // what it says while the app is on its way, where it does not come, and to a friend with an invite (index.html)
+  for (const [name, root, key] of [['it gets ready', 0, 'waits'], ['it did not load', 0, 'fails'], ['a friend comes', 1, 'pdGuest']]) {
+    await page.evaluate(([r, k]) => void ((r ? document.documentElement : document.getElementById('first')).dataset[k] = ''), [root, key]);
+    await look(`the first screen, ${name}`);
+    await page.evaluate(([r, k]) => void delete (r ? document.documentElement : document.getElementById('first')).dataset[k], [root, key]);
+  }
   await page.evaluate(() => {
     const { deskSheet } = window.patchdeck;
     document.getElementById('first').hidden = true;

@@ -16,6 +16,7 @@
 //   theme       a colour of one's own made, worn, kept after a reload, and the calm way from one to the next
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { MASTER_OUTPUT } from '@chethandvg/web-audio-kit/host.js';
 import jsQR from 'jsqr';
 import { toText } from '../../src/share.js';
 import { standIn } from '../stand-in-midi.mjs';
@@ -216,6 +217,26 @@ const loudest = (page, id, ms = 600) => page.evaluate(async ([m, t]) => {
   }
   return most;
 }, [id, ms]);
+
+/**
+ * How loud the whole music was over the next `ms`, every sample of both channels (at most 0.6 s). The level of single blocks
+ * (loudest) goes up and down by a decibel with where in its wave each of them stands: too coarse to tell two notes apart.
+ */
+const strength = (page, ms = 500) => page.evaluate(async ([out, t]) => {
+  const { engine, ctx } = window.patchdeck.sound;
+  window.strength ??= (() => {
+    const split = new ChannelSplitterNode(ctx, { numberOfOutputs: 2 });
+    const mute = new GainNode(ctx, { gain: 0 });
+    engine.node.connect(split, out);
+    mute.connect(ctx.destination);
+    return [0, 1].map((c) => { const look = new AnalyserNode(ctx, { fftSize: 32768 }); split.connect(look, c).connect(mute); return look; });
+  })();
+  await new Promise((done) => setTimeout(done, t));
+  const n = Math.round((t / 1000) * ctx.sampleRate);
+  let sum = 0;
+  for (const look of window.strength) { const x = new Float32Array(look.fftSize); look.getFloatTimeDomainData(x); for (const v of x.subarray(-n)) sum += v * v; }
+  return Math.sqrt(sum / (2 * n));
+}, [MASTER_OUTPUT, ms]);
 
 /** @param {string} name @param {any} type @param {any} launch @param {any} h */
 export async function inputsRun(name, type, launch, h) {
@@ -438,21 +459,43 @@ export async function partsRun(name, type, launch, h) {
       const names = await page.evaluate(() => { const el = document.querySelector('[module="instrument"] [name="instrument"], [module="instrument"] [name="sound"]'); return el.localName === 'select' ? [...el.options].map((o) => o.value) : el.options.map(([v]) => v); });
       const piano = names.find((n) => /piano/.test(n) && !/synth/.test(n));
       await pick(piano);
-      await until(page, () => !window.patchdeck.rig.get('instrument').loading && !!window.patchdeck.rig.get('instrument').info, null, 20000);
+      // (the one before it plays on until then)
+      await until(page, (id) => { const m = window.patchdeck.rig.get('instrument'); return m.info?.id === id && !m.loading; }, piano, 20000);
       await page.evaluate(() => window.patchdeck.frame.show('instrument'));
-      const box = await page.locator('[module="instrument"] [name="keys"] button').nth(3).boundingBox();
+      // its keys are made, and the line over them goes once the sound is there and they take its room
+      const fourth = page.locator('[module="instrument"] [name="keys"] button').nth(3);
+      await fourth.waitFor();
+      for (let was = ''; was !== (was = JSON.stringify(await fourth.boundingBox())); ) await sleep(400);
+      const box = await fourth.boundingBox();
       await page.mouse.move(box.x + 10, box.y + 20);
       await page.mouse.down();
       const sounds = await loudest(page, 'instrument', 500);
       await page.mouse.up();
       say('a recorded piano is fetched when it is chosen, and sounds under the hand', sounds > 1e-3, { piano, sounds });
+      // near the top of a key, in its middle and near its end: softly, as usual, hard, each with the recording that goes with it
+      const struck = [];
+      // the whole music is listened to: the songs rest, and what was played before this has to have ended
+      await page.evaluate(() => ['deck:A', 'deck:B'].forEach((d) => window.patchdeck.rig.get(d).play(false)));
+      let before = 1;
+      for (const late = Date.now() + 15000; before > 1e-3 && Date.now() < late; ) before = await strength(page, 300);
+      for (const share of [0.05, 0.57, 0.96]) {
+        await page.evaluate(() => { const { sound } = window.patchdeck; window.toldTouch ??= []; if (!sound.toldBy) { sound.toldBy = sound.note; sound.note = function (...a) { if (a[2]) window.toldTouch.push({ velocity: a[3], touch: a[5] }); return this.toldBy(...a); }; } });
+        const at = await fourth.boundingBox();
+        await page.mouse.move(at.x + at.width / 2, at.y + at.height * share);
+        await page.mouse.down();
+        struck.push({ ...(await page.evaluate(() => window.toldTouch.at(-1))), heard: await strength(page) });
+        await page.mouse.up();
+        await sleep(900);
+      }
+      const rises = (k) => struck[0][k] < struck[1][k] && struck[1][k] < struck[2][k];
+      say('lower on a key of the piano is harder: louder, and with a harder recording', rises('velocity') && rises('touch') && rises('heard') && before < struck[0].heard / 10 && struck[0].touch < 0.21 && struck[2].touch > 0.68, { before, struck });
       await until(page, () => !!navigator.serviceWorker.controller, null, 20000);
       await sleep(1000);
       await ctx.setOffline(true);
       await page.reload();
       await ready(page);
       await page.evaluate(() => window.patchdeck.startSound());
-      const there = await soon(page, () => !window.patchdeck.rig.get('instrument').loading && !!window.patchdeck.rig.get('instrument').info, null, 15000).then(() => true, () => false);
+      const there = await soon(page, (id) => { const m = window.patchdeck.rig.get('instrument'); return m.info?.id === id && !m.loading; }, piano, 15000).then(() => true, () => false);
       say('with no network the app opens as it was left, the piano too', there && (await page.evaluate(() => window.patchdeck.frame.parts.includes('looper'))));
       await ctx.setOffline(false);
     } else say('the recorded instruments are in this build', false, 'their packs are not on this machine');

@@ -11,22 +11,24 @@
  *   strings  strings to strum: `chord` a guitar's six in a chord of the key, `scale` one string a note of the key, `drone`
  *            the four of a tanpura (the fifth, twice the upper root, the root)
  *   heads    drum heads: `kit` one for each drum of the pack, `scale` a drum tuned to eight notes of the key
- * @typedef {{ family: "keys" | "plucked" | "bowed" | "bass" | "wind" | "bars" | "drums", look: "keys" | "grid" | "strings" | "heads", tuned?: "chord" | "scale" | "drone" | "kit", count?: number, up?: boolean }} Offer
+ * `touch`: it was recorded softly and hard, so how hard a key is struck changes its tone too.
+ * @typedef {{ family: "keys" | "plucked" | "bowed" | "bass" | "wind" | "bars" | "drums", look: "keys" | "grid" | "strings" | "heads", tuned?: "chord" | "scale" | "drone" | "kit", count?: number, up?: boolean, touch?: boolean }} Offer
  * @type {Readonly<Record<string, Offer>>}
  */
 export const SOUNDS = Object.freeze({
-  "fluid-piano": { family: "keys", look: "keys" },
+  "salamander-piano": { family: "keys", look: "keys", touch: true },
   "organ-synth": { family: "keys", look: "keys" },
   "harmonium-synth": { family: "keys", look: "keys" },
   "fluid-nylon-guitar": { family: "plucked", look: "strings", tuned: "chord" },
   "fluid-steel-guitar": { family: "plucked", look: "strings", tuned: "chord" },
   "pluck-synth": { family: "plucked", look: "strings", tuned: "chord" },
+  "vcsl-harp": { family: "plucked", look: "strings", tuned: "scale", count: 15, up: true, touch: true },
   "harp-synth": { family: "plucked", look: "strings", tuned: "scale", count: 15, up: true },
   "fluid-sitar": { family: "plucked", look: "strings", tuned: "scale", count: 8 },
   "sitar-synth": { family: "plucked", look: "strings", tuned: "scale", count: 8 },
   "tanpura-synth": { family: "plucked", look: "strings", tuned: "drone" },
   "fluid-violin": { family: "bowed", look: "keys" },
-  "fluid-cello": { family: "bowed", look: "keys" },
+  "bigcat-cello": { family: "bowed", look: "keys", touch: true },
   "fluid-strings": { family: "bowed", look: "keys" },
   "fluid-bass": { family: "bass", look: "keys" },
   "bass-synth": { family: "bass", look: "keys" },
@@ -42,6 +44,8 @@ export const SOUNDS = Object.freeze({
   "vcsl-hand-drums": { family: "drums", look: "heads", tuned: "kit" },
   "tabla-synth": { family: "drums", look: "heads", tuned: "scale", count: 8 },
 });
+/** The instruments a better one took the place of: a desk saved with one plays the new one. @type {Readonly<Record<string, string>>} */
+export const BETTER = Object.freeze({ "fluid-piano": "salamander-piano", "fluid-cello": "bigcat-cello" });
 /**
  * By how many decibels each instrument is turned, so that all are as loud as each other under the same hand: of themselves
  * they are up to 19 dB apart. Measured, not chosen (the design folder's sound-quality/even.mjs plays each on the engine):
@@ -50,18 +54,21 @@ export const SOUNDS = Object.freeze({
  * @type {Readonly<Record<string, number | Readonly<Record<number | "rest", number>>>>}
  */
 export const EVENED = Object.freeze({
-  "fluid-piano": 4,
+  "salamander-piano": 7,
+  "fluid-piano": 4, // in the piano's place where there is little room
   "organ-synth": -3.5,
   "harmonium-synth": -4,
   "fluid-nylon-guitar": 1,
   "fluid-steel-guitar": 2.5,
   "pluck-synth": -0.5,
+  "vcsl-harp": 7.5,
   "harp-synth": 0.5,
   "fluid-sitar": 4.5,
   "sitar-synth": 3.5,
   "tanpura-synth": 2,
   "fluid-violin": 1.5,
-  "fluid-cello": 2.5,
+  "bigcat-cello": 5,
+  "fluid-cello": 2.5, // in the cello's place
   "fluid-strings": 5.5,
   "fluid-bass": 4.5,
   "bass-synth": -2.5,
@@ -84,4 +91,4 @@ export const evened = (id, note) => {
 };
 
 /** The instrument of General MIDI (0 to 127) that a music program plays each sound with. @type {Readonly<Record<string, number>>} */
-export const PROGRAMS = { "fluid-piano": 0, "organ-synth": 16, "harmonium-synth": 20, "fluid-nylon-guitar": 24, "fluid-steel-guitar": 25, "pluck-synth": 24, "harp-synth": 46, "fluid-sitar": 104, "sitar-synth": 104, "tanpura-synth": 104, "fluid-violin": 40, "fluid-cello": 42, "fluid-strings": 48, "fluid-bass": 33, "bass-synth": 38, "fluid-flute": 73, "voice-synth": 52, "vcsl-marimba": 12, "vcsl-vibraphone": 11, "bars-synth": 13, "bells-synth": 14, "chimes-synth": 14, "kalimba-synth": 108, "tabla-synth": 116, synth: 81 };
+export const PROGRAMS = { "salamander-piano": 0, "organ-synth": 16, "harmonium-synth": 20, "fluid-nylon-guitar": 24, "fluid-steel-guitar": 25, "pluck-synth": 24, "vcsl-harp": 46, "harp-synth": 46, "fluid-sitar": 104, "sitar-synth": 104, "tanpura-synth": 104, "fluid-violin": 40, "bigcat-cello": 42, "fluid-strings": 48, "fluid-bass": 33, "bass-synth": 38, "fluid-flute": 73, "voice-synth": 52, "vcsl-marimba": 12, "vcsl-vibraphone": 11, "bars-synth": 13, "bells-synth": 14, "chimes-synth": 14, "kalimba-synth": 108, "tabla-synth": 116, synth: 81 };

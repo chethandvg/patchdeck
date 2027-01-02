@@ -101,7 +101,6 @@ const OPENS_AT = 0.12;
 /** The body colours of the Settings choice: the system's, the four of the design system (and then the person's own: themeChoices). */
 const THEME_CHOICES = [["", t("settings.theme.system")], ["olive", t("settings.theme.olive")], ["putty", t("settings.theme.putty")], ["graphite", t("settings.theme.graphite")], ["clay", t("settings.theme.clay")]];
 $("theme").options = THEME_CHOICES;
-$("ring").innerHTML = Array.from({ length: 24 }, (_, k) => `<line style="--f:${(k / 23).toFixed(3)};--k:${k}" x1="126" y1="6" x2="126" y2="19" transform="rotate(${k * 15} 126 126)"/>`).join("");
 for (const el of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-icon]"))) el.insertAdjacentHTML("afterbegin", icon(String(el.dataset.icon)));
 
 // --- the rig: the single truth of the desk ------------------------------------------------------
@@ -242,7 +241,11 @@ const whyNot = (err) => (err?.plain ? err.message : t("app.start.failed"));
 // The engine's two files (its WebAssembly and its audio-thread module) are fetched and compiled as
 // the page loads, so that the tap needs nothing more from the network, and a new version of the app
 // that arrives meanwhile cannot take them away. The context stays suspended, silent, until a tap.
-const ctx = demo || !canPlay(caps) ? null : new AudioContext({ latencyHint: "interactive" });
+// One that a tap made before this file was there (index.html) is taken: it was started inside that tap.
+const early = /** @type {any} */ (window).pdEarly;
+removeEventListener("error", early.fails, true); // this file came
+/** @type {AudioContext | null} */
+const ctx = demo || !canPlay(caps) ? null : (early.ctx ??= new AudioContext({ latencyHint: "interactive" }));
 /** @type {Promise<[{ module: WebAssembly.Module, bytes: ArrayBuffer }, void]> | null} */
 let fetched = null;
 /** @param {AudioContext} c */
@@ -787,12 +790,15 @@ if (asGuest) {
 function lendSongs(ctx) {
   return fetchEngine(ctx).then(([{ module }]) => lend({ tracks, analyses, module })).catch((err) => console.warn("Patchdeck: the two songs were not made:", err));
 }
-/** The guest's part of the app did not come (a weak link, on a first visit): said where it would stand, with a way on. The invite, or the place this tab has, is kept. */
+/** The guest's part of the app did not come (a weak link, on a first visit): the first screen says so, with a way on. The invite, or the place this tab has, is kept. */
 function guestAway() {
-  const box = Object.assign(document.createElement("section"), { className: "pd-away", innerHTML: `<p role="alert"></p><button type="button" class="pd-key">${html("guest.again")}</button><button type="button" class="pd-key">${html("guest.home")}</button>` });
-  const [say, again, home] = /** @type {any} */ ([...box.children]);
-  /** @type {HTMLElement} */ (document.querySelector(".pd-frame")).prepend(box);
-  say.textContent = t("guest.away");
+  removeEventListener("click", early.tap, true); // there are two keys here
+  const first = $("first");
+  $("first-fails").textContent = t("guest.away");
+  const again = first.querySelector('button[data-say="fails"]');
+  const home = Object.assign(document.createElement("button"), { type: "button", className: "pd-key", textContent: t("guest.home") });
+  again.after(home);
+  first.dataset.fails = "";
   again.addEventListener("click", () => location.reload());
   home.addEventListener("click", () => {
     keepGuest("");
@@ -888,13 +894,16 @@ fromHash();
 
 // --- the first screen: one tap is music. Two songs are made as the page loads (starters.js) and wait on it ---------------------
 const first = $("first");
-/** The two songs are in the Library. @type {Promise<unknown>} */
-let lent = Promise.resolve();
+/** @type {(songs?: unknown) => void} */
+let songsIn = () => {};
+/** The two songs are in the Library, or could not be made: a tap may come before the page has begun to make them. @type {Promise<unknown>} */
+const lent = new Promise((ok) => (songsIn = ok));
 /** The desk begins: the first screen goes, and with `songs` they start, the second on the beat of the first. @param {boolean} songs */
 async function begin(songs) {
   const begun = startSound(); // first, while the tap still counts
   begun.catch(() => {});
   first.dataset.waits = "";
+  announce(t("first.waits"));
   try {
     await begun;
     if (songs && !loadedDecks().length) {
@@ -923,14 +932,18 @@ $("first-own").addEventListener("click", async () => {
   songsFor("deck:A");
 });
 $("first-invite").addEventListener("click", () => together.ask(""));
+// a tap that came before these lines is done now (index.html kept which key it was)
+removeEventListener("click", early.tap, true);
+delete first.dataset.waits;
 if (demo || practising) open();
 else if (!canPlay(caps)) $("first-say").textContent = t("app.noengine");
+if (early.key && !first.hidden) $(early.key).click();
 
 // --- the list comes back, with the analyses kept; lasting storage ---------------------------------
 await analyses.open();
 await tracks.open();
 if (ctx) {
-  lent = lendSongs(ctx);
+  lendSongs(ctx).then(songsIn);
   if (!practising) goOn(rig); // a lesson looks after its songs itself
 }
 analyseNew();

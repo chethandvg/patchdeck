@@ -23,6 +23,7 @@ Every claim about the app stands in [claims.yaml](../claims.yaml) with how it is
 - **Licences:** every installed package; GPL, LGPL and AGPL fail the check. The texts of the crates in the two WebAssembly files must be what cargo builds into them now (`node scripts/notices.mjs --check`).
 - **The packed app in browsers** (Playwright 1.65.2, muted), served as GitHub Pages serves it, in Chromium, Firefox and WebKit. Each part is used as a person uses it, by its keys, and what comes of it is looked at (`tests/browser/run.mjs` lists them, and the first lines of each file say all it checks):
   - the first minutes, everything playing at once, and every control by the keys, a mouse and, in Chromium, a finger (`play.mjs`);
+  - what a person sees while a part of the app is still on its way, and where it does not come: each file is held back until it was looked at (`waits.mjs`);
   - playing together between two pages that find each other over a relay of the tests' own, by code, by link and by cameras alone (`together.mjs`), and the ground under it (`link.mjs`, `speaker.mjs`);
   - notes written from real taps, shown, played again, saved, printed and opened again (`notes.mjs`), and changed by finger, mouse and keyboard (`change.mjs`);
   - a recording worked on in the workshop, heard, saved and measured (`workshop.mjs`);

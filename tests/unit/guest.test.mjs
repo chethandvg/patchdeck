@@ -139,9 +139,9 @@ test('an instrument on a guest\'s desk has its surface and its lights with no so
   there.info = madeInfo('bells-synth');
   guest.hear();
   assert.equal(m.info.id, 'bells-synth');
-  there.info = { id: 'fluid-piano', keys: [21, 108], ring: false, release: 0.2, credit: '', lasts: () => 3 };
+  there.info = { id: 'salamander-piano', plays: 'salamander-piano', keys: [21, 108], ring: false, release: 0.2, credit: '', lasts: () => 3 };
   guest.hear();
-  assert.deepEqual([m.info.id, m.info.keys, m.info.lasts(60)], ['fluid-piano', [21, 108], 3]);
+  assert.deepEqual([m.info.id, m.info.keys, m.info.lasts(60)], ['salamander-piano', [21, 108], 3]);
   assert.equal(m.surface().cells.filter((c) => !c.off).length, 24, 'a keyboard whose keys all play');
   guest.sent.length = 0;
   const keys = new PlayKeys(rig, { midi: true, may: (id) => id === 'instrument' });

@@ -3,7 +3,7 @@
 //
 // The instruments a desk can play (the kind "instrument", instrument.js): which there are, by web-audio-kit's ids, what
 // each is called, its family in the list and the surface it is played on; and how a chosen one gets into the sound engine.
-//   SOUNDS        every instrument, the thirteen made ones and the thirteen recorded ones
+//   SOUNDS        every instrument, the thirteen made ones and the fourteen recorded ones
 //   Packs         the page's one store of the recorded packs: their list (web-audio-kit's manifest, read when an instrument
 //                 is first on the desk) and their files, fetched only when chosen and kept on the device from then on
 //   want          a module's chosen sound is brought into its block of the engine: fetched or made while the old sound
@@ -12,13 +12,13 @@
 // without them has the made instruments, and the module says so.
 
 import { MADE_INSTRUMENTS, PACKS_BASE, chooseInstrument, packUrl, readManifest } from "@chethandvg/web-audio-kit/instruments.js";
-import { MADE } from "@chethandvg/web-audio-kit/table.js";
+import { MADE, ZONE_STRIDE } from "@chethandvg/web-audio-kit/table.js";
 import { SOUNDS } from "./sound-table.js";
-import { num, t, words } from "./text.js";
+import { joined, num, t, words } from "./text.js";
 import { sayLength } from "./units.js";
 import { whyOf } from "./why.js";
 
-export { EVENED, SOUNDS, evened } from "./sound-table.js";
+export { BETTER, EVENED, SOUNDS, evened } from "./sound-table.js";
 
 /** What a saved desk's `sound` may hold: none yet, or an instrument's id. */
 export const SOUND_IDS = Object.freeze(["", ...Object.keys(SOUNDS)]);
@@ -26,18 +26,19 @@ export const SOUND_IDS = Object.freeze(["", ...Object.keys(SOUNDS)]);
 /** Each instrument's name; one the engine makes says so, "(synth)". */
 export const SOUND_NAMES = /** @type {Readonly<Record<string, string>>} */ (
   words({
-    "fluid-piano": "instrument.sound.piano",
+    "salamander-piano": "instrument.sound.piano",
     "organ-synth": "instrument.sound.organ",
     "harmonium-synth": "instrument.sound.harmonium",
     "fluid-nylon-guitar": "instrument.sound.nylon",
     "fluid-steel-guitar": "instrument.sound.steel",
     "pluck-synth": "instrument.sound.pluck",
-    "harp-synth": "instrument.sound.harp",
+    "vcsl-harp": "instrument.sound.harp",
+    "harp-synth": "instrument.sound.harpmade",
     "fluid-sitar": "instrument.sound.sitar",
     "sitar-synth": "instrument.sound.sitarlike",
     "tanpura-synth": "instrument.sound.tanpura",
     "fluid-violin": "instrument.sound.violin",
-    "fluid-cello": "instrument.sound.cello",
+    "bigcat-cello": "instrument.sound.cello",
     "fluid-strings": "instrument.sound.strings",
     "fluid-bass": "instrument.sound.bass",
     "bass-synth": "instrument.sound.bassmade",
@@ -73,15 +74,21 @@ export const isMade = (id) => MADE.some((m) => m.id === id);
  * needs), and how long each key sounds by itself (seconds; Infinity where its sound is held by a loop), for the lights.
  * @param {import("@chethandvg/web-audio-kit/instruments.js").Instrument} instrument
  * @param {import("@chethandvg/web-audio-kit/instruments.js").PackInfo} [pack] A recorded one's own entry in the list.
+ * @param {string} [id] The instrument chosen, where a light one plays in its place (`plays` names the one that does).
  */
-export function infoOf(instrument, pack) {
+export function infoOf(instrument, pack, id = instrument.id) {
   const made = MADE.find((m) => m.id === instrument.id);
   const zone = (/** @type {number} */ note) => {
     const z = pack?.zones ?? [];
-    for (let i = 0; i < z.length; i += 8) if (note >= z[i] && note <= z[i + 1]) return z[i + 5] >= 0 ? Infinity : (z[i + 4] - z[i + 3]) / /** @type {any} */ (pack).rate;
+    for (let i = 0; i < z.length; i += ZONE_STRIDE) {
+      if (note < z[i] || note > z[i + 1]) continue;
+      const [start, end, loop, falls] = [z[i + 3], z[i + 4], z[i + 5], z[i + 9]];
+      if (loop >= 0 && !falls) return Infinity;
+      return ((loop < 0 ? end : loop) - start) / /** @type {any} */ (pack).rate + falls;
+    }
     return 0;
   };
-  return { id: instrument.id, keys: instrument.keys, ring: instrument.ring, release: instrument.release, credit: instrument.credit, lasts: (/** @type {number} */ note) => (made ? (made.looped ? Infinity : made.seconds) : zone(note)) };
+  return { id, plays: instrument.id, keys: instrument.keys, ring: instrument.ring, release: instrument.release, credit: instrument.credit, lasts: (/** @type {number} */ note) => (made ? (made.looped ? Infinity : made.seconds) : zone(note)) };
 }
 /** @typedef {ReturnType<typeof infoOf>} Info */
 
@@ -97,7 +104,7 @@ export const madeInfo = (id) => {
  * @param {{ sound: string, keys: [number, number], ring: boolean, release: number, lasts?: number }} said
  * @returns {Info}
  */
-export const infoHosted = ({ sound, keys, ring, release, lasts = Infinity }) => madeInfo(sound) ?? { id: sound, keys, ring, release, credit: "", lasts: () => lasts };
+export const infoHosted = ({ sound, keys, ring, release, lasts = Infinity }) => madeInfo(sound) ?? { id: sound, plays: sound, keys, ring, release, credit: "", lasts: () => lasts };
 
 /** The device's store of chosen packs. Not one of the app's versions (sw.js, PREFIX), so an update never empties it. */
 export const PACK_CACHE = "patchdeck.instruments";
@@ -157,11 +164,11 @@ export class Packs {
     return response;
   };
 
-  /** Lets go of a kept file that did not turn out to be the pack listed. @param {string} id */
+  /** Lets go of a kept file that did not turn out to be the pack listed (its own, or the light one's in its place). @param {string} id */
   async forget(id) {
     const pack = this.list?.packs.find((p) => p.id === id);
     await this.#keeping;
-    if (pack) await (await this.store?.open(PACK_CACHE))?.delete(packUrl(pack, this.base));
+    for (const p of this.list?.packs ?? []) if (p === pack || p.id === pack?.light) await (await this.store?.open(PACK_CACHE))?.delete(packUrl(p, this.base));
   }
 }
 
@@ -232,13 +239,14 @@ export async function want(module, sound) {
     });
     // the engine holds it now, also where a newer choice is still on its way: until that one comes, this is what plays
     if (result.ok && module.asked) {
-      const pack = manifest?.packs.find((p) => p.id === id);
-      Object.assign(module, { info: infoOf(/** @type {any} */ (manifest?.instruments ?? MADE_INSTRUMENTS).find((/** @type {any} */ i) => i.id === id), pack), handing: false });
+      const { used = id } = result;
+      const pack = manifest?.packs.find((p) => p.id === used);
+      Object.assign(module, { info: infoOf(/** @type {any} */ (manifest?.instruments ?? MADE_INSTRUMENTS).find((/** @type {any} */ i) => i.id === used), pack, id), handing: false });
       sound.push(module);
     }
     if (module.stop !== stop) return;
     if (!result.ok) throw new Error("the engine did not take it");
-    module.told?.(t("instrument.ready", { name }));
+    module.told?.(joined([t("instrument.ready", { name }), SOUNDS[id].touch && t("instrument.touch")], "kit.sentences.stopped"));
   } catch (err) {
     if (module.stop !== stop) return;
     // a file that is not the pack listed, or that no browser can decode (an error page the site once gave): the next try asks the site again

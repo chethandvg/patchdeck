@@ -6,7 +6,7 @@
 //   set       the desk's own message (DJ build plan, 5.4), the same both ways: "set this control of this module to this value
 //             at this beat". What a hand does besides moving a control (a pad's hit, a deck's Play) is a control too: roles.js,
 //             PLAYABLE, names them. `n` counts one side's sets, so a late one of the fast channel never undoes a newer one;
-//             `velocity` is how hard a key was struck (left out: full)
+//             `velocity` is how hard a key was struck (left out: as usual)
 //   from a guest: hello (its name, also a new one), take (the part it picks), probe (the clock), request, vote, listen, fetch and halt (a recording), bye
 //   from the host: welcome, you (what the guest may do), place (the key it comes back with), desk (a saved desk), beat, echo
 //             (the clock), now (what plays: the decks, the key of the one that leads, the sound each instrument has), light
@@ -51,6 +51,8 @@ const WAY = { enum: [-1, 0, 1] };
 /** A kind of part a guest may pick (parts.js, PLAYED_KINDS); "" in a take: none, it only listens. */
 const PART = { type: "string", maxLength: 16, pattern: "^[a-z]*$" };
 const SHARE = { type: "number", minimum: 0, maximum: 1 };
+/** How hard a key is struck: 1 the usual (instrument.js, HARDEST). */
+const STRUCK = { type: "number", minimum: 0, maximum: 1.25 };
 
 /** A deck of the host's and its track, and a looper, as decks.js says them (a place that is none: -1). */
 const DECK = obj(
@@ -77,7 +79,7 @@ const TAKE_FILE = "\\.(wav|webm|m4a|ogg|json)$";
 
 /** Every type: who may send it, and what it holds besides `v` and `t`. `may` lists what may be left out. @type {Readonly<Record<string, { from: readonly ("guest" | "host")[], has: Record<string, any>, may?: string[] }>>} */
 const TYPES = Object.freeze({
-  set: { from: ["guest", "host"], has: { module: MODULE_ID, control: CONTROL, value: CONTROL_VALUE, beat: NUMBER, velocity: SHARE, n: COUNT }, may: ["beat", "velocity", "n"] },
+  set: { from: ["guest", "host"], has: { module: MODULE_ID, control: CONTROL, value: CONTROL_VALUE, beat: NUMBER, velocity: STRUCK, n: COUNT }, may: ["beat", "velocity", "n"] },
   hello: { from: ["guest"], has: { name: text(MOST_NAME) } },
   probe: { from: ["guest"], has: { n: COUNT, at: NUMBER, trip: { type: "number", minimum: 0, maximum: MOST_TRIP } }, may: ["trip"] },
   take: { from: ["guest"], has: { part: PART } },

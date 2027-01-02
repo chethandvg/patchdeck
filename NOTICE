@@ -37,7 +37,9 @@ and are shown by the app (Credits, in Settings).
 What two devices say while they find each other for an event is signed and locked with
 @noble/secp256k1 3.3.0, Copyright (c) 2019 Paul Miller, under the MIT licence; its text is in
 public/licenses/link.txt and is shown by the app (Credits, in Settings).
-The recorded instruments the app plays are files of their own (instruments/ on the site), cut from two
-sets by web-audio-kit: the Fluid (R3) SoundFont, Copyright (c) 2000-2002, 2008 Frank Wen, under the MIT
-licence, and the Versilian Community Sample Library, by Versilian Studios LLC, under CC0 1.0. Their
-notices are in instruments/CREDITS.txt and are shown by the app (Credits, in Settings).
+The recorded instruments the app plays are files of their own (instruments/ on the site), cut from four
+sets by web-audio-kit: the Salamander Grand Piano V3 by Alexander Holm, under CC BY 3.0 (changed: three of
+its strengths, shortened and evened); the Fluid (R3) SoundFont, Copyright (c) 2000-2002, 2008 Frank Wen,
+under the MIT licence; the Karoryfer x bigcat cello, by Karoryfer Lecolds and bigcat instruments, and the
+Versilian Community Sample Library, by Versilian Studios LLC, both under CC0 1.0. Their notices are in
+instruments/CREDITS.txt and are shown by the app (Credits, in Settings).

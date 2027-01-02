@@ -235,8 +235,8 @@ define("synth", {
 /**
  * What every module played by notes has (the synth, the instrument): the notes that sound, by key, and
  *   press(key, at, velocity)  a key goes down: its note, or null for a key that plays nothing now. `at` is the press's time
- *                             (event.timeStamp), for the synth's delay; `velocity` 0 to 1 is how hard (a MIDI keyboard's; a
- *                             finger's and a computer key's is 1)
+ *                             (event.timeStamp), for the synth's delay; `velocity` is how hard, 1 the usual (a computer
+ *                             key's; an instrument says what a finger's place and a MIDI keyboard's number are)
  *   lift(key, only)           it is let go; with `only`, just where the key still holds that very note
  *   silence()                 every key held is let go
  *   sound(key, hz, velocity, frame), hush(key, note, frame)   the same for a written note that is played again (notes-play.js), on its
@@ -244,10 +244,12 @@ define("synth", {
  * What a hand plays is written down where the page writes notes (rig.book, notes.js).
  * A kind whose sounds are not equally loud of themselves says by what each key's is made so: `evened(key)`, a gain (the
  * instrument's, instruments.js). Only the engine gets it: the note, its light and a guest keep how hard the key was struck.
+ * `touch(velocity)`: which of a note's recordings that is, where there are several (the engine's control).
  * @param {any} module @param {import("./rig.js").Rig} rig
  * @param {(key: number) => number | null} hzOf What a key plays now, in Hz; null for nothing.
+ * @param {number} [most] The notes it sounds at once.
  */
-export function keyboard(module, rig, hzOf) {
+export function keyboard(module, rig, hzOf, most = NOTES) {
   const notes = (module.notes = new Map());
   let pressed = 0;
   /** @param {number} key @param {number} hz @param {number} velocity @param {number} [frame] */
@@ -259,11 +261,11 @@ export function keyboard(module, rig, hzOf) {
       notes.delete(key);
       if (had.hz !== hz) rig.sound?.note(module, had.hz, false, 1, frame);
     }
-    makeRoom(notes);
+    makeRoom(notes, most);
     const wait = rig.sound?.waits(module, frame) ?? 0; // for the desk's beat (the instrument's Snap): its light waits with it
     const n = { hz, f: axis(hz), level: 0, age: -wait, wait, held: true, velocity, order: (pressed += 1) };
     notes.set(key, n);
-    rig.sound?.note(module, hz, true, velocity * (module.evened?.(key) ?? 1), frame);
+    rig.sound?.note(module, hz, true, velocity * (module.evened?.(key) ?? 1), frame, module.touch?.(velocity));
     return n;
   };
   module.press = (/** @type {number} */ key, /** @type {number} */ at = performance.now(), velocity = 1) => {
@@ -294,12 +296,12 @@ export function keyboard(module, rig, hzOf) {
 }
 
 /**
- * With NOTES sounding (held, or let go and not yet silent: a note leaves the map once silent), the oldest let go
+ * With `most` notes sounding (held, or let go and not yet silent: a note leaves the map once silent), the oldest let go
  * leaves, or the oldest held when all are held: the engine's rule for a new note (web-audio-kit's synth).
- * @param {Map<number, { held: boolean, order: number }>} notes
+ * @param {Map<number, { held: boolean, order: number }>} notes @param {number} most
  */
-function makeRoom(notes) {
-  if (notes.size < NOTES) return;
+function makeRoom(notes, most) {
+  if (notes.size < most) return;
   const [key] = [...notes].reduce((a, b) => ((Number(b[1].held) - Number(a[1].held) || b[1].order - a[1].order) < 0 ? b : a));
   notes.delete(key);
 }

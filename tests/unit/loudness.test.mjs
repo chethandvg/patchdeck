@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CONTROLS } from '@chethandvg/web-audio-kit/table.js';
 import { TABLE } from '../../src/device.js';
-import { DRUM_NAMES, EVENED, Packs, SOUNDS, evened, isMade } from '../../src/instruments.js';
+import { BETTER, DRUM_NAMES, EVENED, Packs, SOUNDS, evened, isMade } from '../../src/instruments.js';
 import { PADS, PAD_SOUNDS } from '../../src/kinds.js';
 import { loudest } from './loud.mjs';
 import { MadeWorker, compile, desk, largestPeak, sleep } from './node-engine.mjs';
@@ -43,9 +43,10 @@ async function player(type) {
 }
 
 test('every instrument has its number, every drum of a kit one, and the engine can play a note that much louder', () => {
-  assert.deepEqual(Object.keys(EVENED), Object.keys(SOUNDS));
+  // the two that play in a better one's place where there is little room have one too
+  assert.deepEqual(Object.keys(EVENED).filter((id) => !BETTER[id]), Object.keys(SOUNDS));
   for (const [id, db] of Object.entries(EVENED)) {
-    assert.equal(typeof db === 'object', SOUNDS[id].tuned === 'kit', id);
+    assert.equal(typeof db === 'object', SOUNDS[id]?.tuned === 'kit', id);
     for (const note of typeof db === 'object' ? Object.keys(DRUM_NAMES[id]).map(Number) : [60]) assert.ok(evened(id, note) <= CONTROLS.velocity.max, `${id} ${note}: ${evened(id, note)}`);
     if (typeof db === 'object') for (const note of Object.keys(db)) assert.ok(note === 'rest' || Object.hasOwn(DRUM_NAMES[id], note), `${id}: no drum on ${note}`);
   }

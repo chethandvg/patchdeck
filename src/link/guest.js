@@ -451,12 +451,12 @@ export class Guest extends EventTarget {
 
   /**
    * An act on a module (roles.js, PLAYABLE: a pad's "press" and "lift", a deck's "play"), at once, or with `snap` (beats) for
-   * the next beat of that grid the host can still sound it on. Returns that beat, or null. `velocity` (0 to 1): how hard a key was struck.
+   * the next beat of that grid the host can still sound it on. Returns that beat, or null. `velocity`: how hard a key was struck, 1 the usual.
    * @param {string} module @param {string} act @param {any} [value] @param {number} [snap] @param {number} [velocity]
    */
   act(module, act, value = true, snap = 0, velocity = 1) {
     const beat = snap > 0 ? this.hitBeat(snap) : null;
-    this.sets.now({ module, control: act, value, ...(beat !== null && { beat }), ...(velocity < 1 && { velocity }) });
+    this.sets.now({ module, control: act, value, ...(beat !== null && { beat }), ...(velocity !== 1 && { velocity }) });
     return beat;
   }
 

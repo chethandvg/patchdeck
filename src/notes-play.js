@@ -119,7 +119,7 @@ export class NotePlayer extends EventTarget {
         if (n.beat < from - EARLY) continue;
         const to = player(n);
         if (!to) continue;
-        const on = { beat: n.beat, on: true, to, velocity: Math.min(1, n.velocity / 0.8), n: null, at: 0 };
+        const on = { beat: n.beat, on: true, to, velocity: Math.min(to.m.hardest?.() ?? 1, n.velocity / 0.8), n: null, at: 0 };
         events.push(on);
         if (to.pad < 0) events.push({ beat: n.beat + n.beats, on: false, to, velocity: 0, n: on, at: 0 });
       }
@@ -145,7 +145,7 @@ export class NotePlayer extends EventTarget {
     const to = s && playerOf(this.rig, part, new Set())?.(note);
     if (!to) return;
     if (to.pad >= 0) return void s.hit(to.m, to.pad, undefined, true);
-    const n = to.m.sound(to.key, to.hz, Math.min(1, note.velocity / 0.8));
+    const n = to.m.sound(to.key, to.hz, Math.min(to.m.hardest?.() ?? 1, note.velocity / 0.8));
     if (n) setTimeout(() => to.m.hush(to.key, n), 280);
   }
 

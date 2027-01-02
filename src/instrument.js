@@ -15,6 +15,9 @@
 //              something in it changes; `by`: the computer key that plays the cell
 //   tuning()   the key in use: { key, from ("own", "deck" or ""), deck, sure } (key null: every note plays)
 //   press(note, at, velocity), lift(note, only), silence()   a note by its MIDI number (kinds.js, keyboard)
+//   struck(velocity), placed(y)   how hard a press is that came from a MIDI keyboard, or from a finger at the share y of its
+//              key from the top: `press`'s velocity, 1 the usual. An instrument recorded softly and hard (SOUNDS, touch) is
+//              played harder than that up to HARDEST, and lower on a key is harder; any other is as loud as ever under a finger
 //   keyAt(i)   the note computer key i plays (KEY_CODES), or null: as on a piano, or, where a key is kept to, bar after bar on the row Z X C V B N M; keyOf(note) the note a MIDI keyboard's plays
 //   notes      Map: note -> { hz, f, level, held, order }, as the synth's
 //   bend       the pitch wheel's ratio (1 at rest)
@@ -23,6 +26,7 @@
 
 import { bandOf, clamp } from "@chethandvg/design-system/core.js";
 import { KEY_CODES } from "@chethandvg/web-audio-kit/keys.js";
+import { INSTRUMENT_NOTES } from "@chethandvg/web-audio-kit/table.js";
 import { DRUM_NAMES, SOUNDS, evened, madeInfo } from "./instruments.js";
 import { KEYS, OCTAVES, hzOfNote, keyboard } from "./kinds.js";
 import { bands, define, send } from "./rig.js";
@@ -38,6 +42,10 @@ export const NOTES = 8;
 const FIVE = Object.freeze({ major: "majorfive", minor: "minorfive" });
 /** The black keys of an octave from C. */
 const BLACK = new Set([1, 3, 6, 8, 10]);
+/** How hard an instrument recorded softly and hard is struck at most, the usual being 1: a MIDI keyboard's 127, where its 102 is the usual. */
+export const HARDEST = 1.25;
+/** How hard a finger plays at a place on a key: [share of its height from the top, how hard]. Its middle is the usual. */
+const PLACED = Object.freeze([[0, 0.35], [0.3, 0.56], [0.5, 1], [0.65, 1], [1, HARDEST]]);
 /** The keys of the engine's highest quarter tone: a note tuned to a deck stays inside its own key's zone. */
 const MOST_TUNE = 2 ** (0.499 / 12);
 
@@ -144,14 +152,27 @@ define("instrument", {
       return note <= info.keys[1] ? note : null;
     };
     module.keyOf = (/** @type {number} */ note) => note;
-    module.evened = (/** @type {number} */ note) => (module.info ? evened(module.info.id, note) : 1);
+    module.evened = (/** @type {number} */ note) => (module.info ? evened(module.info.plays, note) : 1);
+    const touched = () => !!module.info && !!SOUNDS[module.info.id].touch;
+    module.hardest = () => (touched() ? HARDEST : 1);
+    // midi.js gives a loudness, the square of the keyboard's number; the recordings are as far apart in loudness as the numbers themselves
+    module.struck = (/** @type {number} */ velocity) => (touched() ? Math.sqrt(velocity) * HARDEST : velocity);
+    module.placed = (/** @type {number} */ at) => {
+      if (!touched()) return 1;
+      const y = clamp(at);
+      const i = Math.max(1, PLACED.findIndex(([to]) => y <= to));
+      const [[a, from], [b, to]] = [PLACED[i - 1], PLACED[i]];
+      return from + ((to - from) * (y - a)) / (b - a);
+    };
+    // which recording a note plays: the square of the keyboard's number, as a share
+    module.touch = (/** @type {number} */ velocity) => (touched() ? Math.min(1, (velocity / HARDEST) ** 2) : undefined);
     keyboard(module, rig, (note) => {
       const tuning = tuningOf(module, rig);
       const { key } = tuning;
       if (!module.info || module.handing || !plays(note, tuning)) return null;
       const hz = rig.sound ? rig.sound.noteHz(note) : hzOfNote(note);
       return keyed() && key ? hz * clamp(key.tune, 1 / MOST_TUNE, MOST_TUNE) : hz;
-    });
+    }, INSTRUMENT_NOTES);
 
     let shown = { by: "", octave: 0, surface: /** @type {any} */ (null) };
     module.surface = () => {
@@ -206,7 +227,7 @@ export function stepSounds(module, seconds) {
     const rings = info?.ring && lasts < Infinity;
     const own = n.age < 0 ? 0 : lasts === Infinity ? 1 : Math.max(0, 1 - n.age / Math.max(0.05, lasts)) ** 2;
     const let_ = n.held || rings || n.off === undefined ? 1 : clamp(1 - (n.age - n.off) / Math.max(0.05, info?.release ?? 0));
-    n.level = module.on ? own * let_ * (n.velocity ?? 1) : 0;
+    n.level = module.on ? own * let_ * Math.min(1, n.velocity ?? 1) : 0;
     if (n.age >= 0 && (own <= 0 || (!n.held && let_ <= 0))) module.notes.delete(note);
   }
 }

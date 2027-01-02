@@ -15,6 +15,8 @@ const PIECE = { schema: 'score@1', title: 'To change', tempo: [{ beat: 0, bpm: 1
 const book = (page) => page.evaluate(() => Object.fromEntries([...window.patchdeck.book.parts.values()].map((p) => [p.name, p.notes.map((n) => [n.beat, n.drum ?? Math.round(69 + 12 * Math.log2(n.hz / 440)), n.beats].map((v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v)).join('/'))])));
 const key = (page, name) => page.locator(`#sheet-notes .nt-row5:not([hidden]) [data-change="${name}"]`);
 const said = (page) => page.evaluate(() => document.querySelector('.nt-said').textContent);
+/** The notes drawn on the page, how many bars it shows, and the view they are in. */
+const drawnNotes = (page) => page.evaluate(() => ({ notes: document.querySelectorAll('.nt-page .nt-note').length, bars: window.patchdeck.notes.shown, view: window.patchdeck.notes.view.value, waits: !!document.querySelector('.nt-page .pd-wait') }));
 /** The middle of a note's bar on the screen, and how long a beat is there. */
 const where = (page, part, n) => page.evaluate(([p, i]) => {
   const el = document.querySelector(`.nt-note[data-part="${p}"][data-n="${i}"]`);
@@ -139,9 +141,12 @@ export async function changeRun(name, type, launch, h) {
     const two = await said(page);
     await key(page, 'repeat').click();
     const twice = await book(page);
+    const seen = await drawnNotes(page);
     await key(page, 'remove').click();
     const cut = await book(page);
+    const seenCut = await drawnNotes(page);
     check(name, 'a tap picks a bar, and sliding along picks all up to there; Repeat plays them twice, all parts together, and Cut takes them out again', /^Bar 2\./.test(one) && two === 'Bars 1 to 2' && twice.Tune.length === 16 && twice.Beat.length === 16 && twice.Tune[8] === '8/60/0.75' && JSON.stringify(cut) === JSON.stringify(first), JSON.stringify({ one, two, n: twice.Tune.length, cut }));
+    check(name, 'what was done to the bars is seen on the page at once', seen.notes === Math.min(32, seen.bars * 8) && seenCut.notes === 16 && seen.view === 'simple' && !seen.waits, JSON.stringify({ seen, seenCut }));
     await tap(1);
     await key(page, 'copy').click();
     await tap(0);

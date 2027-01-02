@@ -183,12 +183,13 @@ class DjInstrument extends DjPlayed {
     const { state } = this;
     const surface = this.#surface;
     if (surface?.tuned === "kit") return t("instrument.fit.drums");
+    const touch = SOUNDS[state.info?.id]?.touch && t("instrument.touch");
     const { key, from, deck, sure, own } = state.tuning();
-    if (from === "own") return t(surface?.tuned === "chord" ? "instrument.fit.tuned" : "instrument.fit.own", { key: sayScale(own) }); // (a chord sounds whole, also the note a pentatonic leaves out)
-    if (from === "deck") return joined([t("instrument.fit.deck", { key: sayScale(key), deck }), sure < KEY_CONFIDENCE_MIN && t("instrument.fit.unsure")], "kit.sentences.stopped");
+    if (from === "own") return joined([t(surface?.tuned === "chord" ? "instrument.fit.tuned" : "instrument.fit.own", { key: sayScale(own) }), touch], "kit.sentences.stopped"); // (a chord sounds whole, also the note a pentatonic leaves out)
+    if (from === "deck") return joined([t("instrument.fit.deck", { key: sayScale(key), deck }), sure < KEY_CONFIDENCE_MIN && t("instrument.fit.unsure"), touch], "kit.sentences.stopped");
     const strings = surface?.tuned ? t("instrument.fit.tuned", { key: sayScale(own) }) : "";
-    if (state.controls.stay === "deck") return joined([deck ? t("instrument.fit.nokey", { deck }) : t("instrument.fit.nodeck"), strings], "kit.sentences.stopped");
-    return strings || t("instrument.fit.all");
+    if (state.controls.stay === "deck") return joined([deck ? t("instrument.fit.nokey", { deck }) : t("instrument.fit.nodeck"), strings, touch], "kit.sentences.stopped");
+    return joined([strings || t("instrument.fit.all"), touch], "kit.sentences.stopped");
   }
 
   draw() {

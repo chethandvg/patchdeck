@@ -1439,11 +1439,12 @@ export class Sound {
    * @param {boolean} on
    * @param {number} [velocity]
    * @param {number} [frame]
+   * @param {number} [touch] How hard it is struck (0 to 1), where the instrument was recorded softly and hard.
    */
-  note(module, hz, on, velocity = 1, frame = undefined) {
+  note(module, hz, on, velocity = 1, frame = undefined, touch = undefined) {
     const block = this.made.get(module.id)?.blocks[0];
     if (block === undefined) return;
-    const begin = [{ block, control: "velocity", value: velocity }, { block, control: "note_on", value: hz }];
+    const begin = [{ block, control: "velocity", value: velocity }, ...(touch === undefined ? [] : [{ block, control: "touch", value: touch }]), { block, control: "note_on", value: hz }];
     this.engine.send((on ? (frame === undefined ? begin : this.#unsnapped(module, block, begin)) : [{ block, control: "note_off", value: hz }]).map((m) => (frame === undefined ? m : { ...m, frame })));
   }
 

@@ -7,6 +7,7 @@
 // what it opens at, for a part that has such places (a lesson).
 
 import { att, t } from "./text.js";
+import { onItsWay } from "./wait.js";
 import { whyOf } from "./why.js";
 
 /** @typedef {import("./text.js").TextKey} TextKey */
@@ -49,7 +50,7 @@ export class Door extends HTMLElement {
   /** @param {HTMLElement} from @param {string} [what] */
   async open(from, what) {
     try {
-      await (await this.made()).open(from, what);
+      await (await onItsWay(this.querySelector("button"), this.made())).open(from, what);
     } catch (err) {
       (await this.#deps).tell(t(this.#kind.failed, { why: whyOf(err) }));
     }

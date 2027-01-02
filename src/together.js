@@ -18,6 +18,7 @@ import { CodeCamera } from "./qr-view.js";
 import { isInvite } from "./share.js";
 import { openSheet, shutAll } from "./sheet.js";
 import { att, esc, html, t } from "./text.js";
+import { waiting } from "./wait.js";
 import { whyOf } from "./why.js";
 
 /** With nobody in and no link sent, it ends this long after the code went off the screen (ms): as long as that code still lets in (link/host.js, NEAR_MS). */
@@ -77,21 +78,28 @@ export class Together {
     frame.did("together");
     openSheet(sheet);
     this.#stays();
-    if (!this.screen) {
-      try {
+    const box = sheet.querySelector(".pd-box");
+    const wait = (!this.screen || event.state === "off") && !box.querySelector(".pd-wait") ? waiting(t("together.starting")) : null;
+    if (wait) box.append(wait);
+    try {
+      if (!this.screen) {
         const { PdTogether } = await import("./event/screen.js");
         if (!this.screen) {
           this.screen = new PdTogether();
-          sheet.querySelector(".pd-box").append(this.screen);
+          this.screen.hidden = true; // until there is a code to show
+          box.append(this.screen);
           this.screen.mount({ ...this.o, together: this });
         }
-      } catch (err) {
-        console.warn("Patchdeck: Play together did not load:", err);
-        sheet.close();
-        return tell(t("together.failed", { why: whyOf(err) }));
       }
+      if (event.state === "off") await event.start({ event: "", name: String(keptEvent().name ?? "") });
+    } catch (err) {
+      console.warn("Patchdeck: Play together did not load:", err);
+      sheet.close();
+      return tell(t("together.failed", { why: whyOf(err) }));
+    } finally {
+      wait?.remove();
+      if (wait && this.screen) this.screen.hidden = false;
     }
-    if (event.state === "off") await event.start({ event: "", name: String(keptEvent().name ?? "") });
     if (sheet.open) await event.host?.showCode();
     this.screen.show();
   }

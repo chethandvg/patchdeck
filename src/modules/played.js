@@ -6,7 +6,7 @@
 // computer's keys and by a MIDI keyboard; and the row that says which module has those two (play-keys.js).
 // A module says which cell plays which key: keyAt(index), and cellOf(key).
 
-import { DjModule, announce } from "@chethandvg/design-system";
+import { DjModule, announce, boxOf, pointOf } from "@chethandvg/design-system";
 import { MIDI_WORDS, keepMidiKeys } from "../device.js";
 import { moduleWords } from "../names.js";
 import { sayLine } from "../line.js";
@@ -41,7 +41,7 @@ export class DjPlayed extends DjModule {
       const { index, on, bare } = e.detail;
       if (on) {
         const key = this.keyAt(index);
-        const note = key === null ? null : this.state.press(key, e.timeStamp);
+        const note = key === null ? null : this.state.press(key, e.timeStamp, this.#hard(index));
         if (note) this.#held.set(index, [/** @type {number} */ (key), note]);
         return;
       }
@@ -54,12 +54,27 @@ export class DjPlayed extends DjModule {
       setTimeout(() => this.state?.lift(...held), BARE_NOTE_MS);
     });
     p.keys.addEventListener("pointerdown", () => keys?.touched(this.state.id));
+    // where a finger is, for as long as the grid tells of what it pressed
+    for (const type of ["pointerdown", "pointermove"]) {
+      p.keys.addEventListener(type, (/** @type {PointerEvent} */ e) => (this.#y = pointOf(e).y), { capture: true });
+      p.keys.addEventListener(type, () => (this.#y = null));
+    }
     keys?.addEventListener("down", this.#down);
     keys?.addEventListener("change", this.#who);
     this.#keys = keys;
     this.#control = /** @type {any} */ (this.closest("dj-stage"))?.control ?? null;
     this.#control?.addEventListener("change", this.#who);
     this.#who();
+  }
+
+  /** Where the finger that presses now is, from top to bottom of the desk; null for any other press. @type {number | null} */
+  #y = null;
+
+  /** How hard cell `index` is pressed: by the place of the finger on it, where the module says so. @param {number} index @returns {number | undefined} */
+  #hard(index) {
+    if (this.#y === null || !this.state.placed) return undefined;
+    const { top, height } = boxOf(this.parts.keys.list[index].button); // in the desk's directions, also where the page turned it
+    return this.state.placed((this.#y - top) / height);
   }
 
   /** The key and the note each cell holds. @type {Map<number, [number, any]>} */

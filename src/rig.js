@@ -75,7 +75,7 @@ import { num, t } from "./text.js";
  * @property {(deck: any, beats: number, pads: Module) => string} roll Pads in Loop roll mode: a deck repeats `beats` while a pad of `pads` is held; what to say.
  * @property {(deck: any) => void} unroll The roll's pad is let go.
  * @property {Map<string, unknown>} rolls The loop rolls held, by deck.
- * @property {(module: Module, hz: number, on: boolean, velocity?: number, frame?: number) => void} note A note at `hz` of the synth or an instrument starts, or is let go (on engine frame `frame`).
+ * @property {(module: Module, hz: number, on: boolean, velocity?: number, frame?: number, touch?: number) => void} note A note at `hz` of the synth or an instrument starts, or is let go (on engine frame `frame`).
  * @property {(module: Module, frame?: number) => number} waits How long a note started now waits for the desk's beat (or for engine frame `frame`), in seconds.
  * @property {() => string} leadName The letter of the deck the desk's clock follows, or "".
  * @property {(key: number) => number} noteHz A key's pitch in Hz (pitch-math).

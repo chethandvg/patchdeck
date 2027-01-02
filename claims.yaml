@@ -9,6 +9,11 @@ claims:
     level: T
     statement: "One tap is music. In Chromium and Firefox the first screen asks for nothing but a tap; two songs the page makes itself then play within six seconds, on one beat, the second not heard until the slider goes over to it, and nothing was asked of any other server."
     tests: [tests/unit/starters.test.mjs, tests/browser/play.mjs]
+  - id: patchdeck:WAITS-SAID
+    version: 1.0.0
+    level: T
+    statement: "Waiting is said, and no tap is lost in it. With each file held back: in Chromium and Firefox a tap on Play before the app is there starts the music, and in these and WebKit the screen says that it gets ready and nothing moves under the finger; a friend with an invite is told at once that their friend is looked for; Play together, the lessons and the sheet music say that they come; an app, or a friend's page, that does not come says so and has a key to try again."
+    tests: [tests/browser/waits.mjs]
   - id: patchdeck:FITS
     version: 1.0.0
     level: T
@@ -257,7 +262,7 @@ claims:
   - id: patchdeck:INSTRUMENT-SURFACE
     version: 2.0.0
     level: T
-    statement: "An instrument holds only notes it can play: for each of the 26 sounds, at every octave and in each of 72 keys, every note lies inside the instrument and, in a key, belongs to it."
+    statement: "An instrument holds only notes it can play: for each of the 27 sounds, at every octave and in each of 72 keys, every note lies inside the instrument and, in a key, belongs to it."
     tests: [tests/unit/instrument.test.mjs]
   - id: patchdeck:INSTRUMENT-KEY
     version: 2.0.0
@@ -279,6 +284,11 @@ claims:
     level: T
     statement: "The instruments the app makes are as loud as each other under the same hand: on the real engine in Node the loudest 0.4 s of six notes and a chord came within 0.5 dB of -17 LUFS for all thirteen (of themselves they were 11 dB apart). No pad is more than 1 dB louder than the kick in its loudest 0.1 s, none more than 6.5 dB quieter, and none reaches the limiter. The recorded instruments were measured the same way, by hand."
     tests: [tests/unit/loudness.test.mjs]
+  - id: patchdeck:INSTRUMENT-TOUCH
+    version: 1.0.0
+    level: T
+    statement: "The piano, the cello and the harp are played softly and hard: lower on a key is harder and its middle is as usual, a MIDI keyboard's 102 is the usual, and a soft, a usual and a hard key of the piano play its three recordings; how loud and how hard go to the engine apart. Every other instrument is under a finger as it was. A desk saved with the piano or the cello from before plays the new one."
+    tests: [tests/unit/instrument.test.mjs]
   - id: patchdeck:INSTRUMENT-CREDIT
     version: 2.0.0
     level: T

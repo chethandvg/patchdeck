@@ -21,6 +21,7 @@ import { NotesChange } from "./notes-change.js";
 import { barsFor, drawBars, isFlatKey, looksOf, notesIn } from "./notes-draw.js";
 import { shutAll } from "./sheet.js";
 import { att, esc, html, joined, list, t } from "./text.js";
+import { onItsWay, waiting } from "./wait.js";
 import "./notes.css";
 
 /** Where the book is kept on the device (store.js, settings), and the one that stood there before a file, a link or a new page took its place. */
@@ -367,13 +368,21 @@ export class NotesSheet {
     return t("notes.bars.say", { from: from + 1, to, parts: joined(says, "kit.sentences.stopped") });
   }
 
+  /** Counts the drawings of sheet music asked for. */
+  #asked = 0;
   /** @param {import("@chethandvg/web-audio-kit/score.js").Score} score @param {number} from @param {number} bars @param {number} width @param {number} line */
   async #sheet(score, from, bars, width, line) {
     // one part is named beside its choice; of more the short names stand before the staves
     const abc = abcOf({ ...score, parts: score.parts.map((p) => ({ ...p, name: p.name.replace(/ \(.*\)$/, "") })) }, { from, bars, perLine: line, title: false, names: score.parts.length > 1 });
-    const { engrave } = await this.#draws();
-    if (this.view.value !== "sheet" || !this.dialog.open) return;
-    engrave(this.page, abc, { width, scale: width < 420 ? 0.82 : 1 });
+    // what was drawn before is not the sheet music. While notes are written down the page is drawn again and again: one loader
+    // stands all the while, and only the last of them is drawn
+    if (!this.page.querySelector(".pd-wait")) this.page.replaceChildren(waiting(t("notes.sheet.waits")));
+    const asked = (this.#asked += 1);
+    const draws = await this.#draws().catch(() => null);
+    if (asked !== this.#asked || this.view.value !== "sheet") return;
+    if (!this.dialog.open) return void (this.#drawn = ""); // drawn when it opens again
+    if (!draws) return void (this.page.textContent = t("notes.sheet.unread")); // another page or look tries again
+    draws.engrave(this.page, abc, { width, scale: width < 420 ? 0.82 : 1 });
   }
 
   #draws() {
@@ -401,7 +410,7 @@ export class NotesSheet {
     if (act === "clear") return this.#clear();
     if (act === "before") return this.#back();
     if (!act || !book.count) return;
-    if (act === "print") return void this.print();
+    if (act === "print") return void this.print(/** @type {HTMLElement} */ (this.saves.querySelector('[data-act="print"]'))).catch(() => {}); // #draws has said why
     const score = book.score(this.ids);
     if (act === "midi") download("patchdeck-notes.mid", new Blob([/** @type {any} */ (midiFile(score, { programs: book.programs() }))], { type: "audio/midi" }));
     if (act === "file") download("patchdeck-notes.json", new Blob([JSON.stringify(score, null, 1)], { type: "application/json" }));
@@ -462,8 +471,9 @@ export class NotesSheet {
   }
 
   /** The whole piece on paper, in the browser's own print window. */
-  async print() {
-    const { engrave } = await this.#draws();
+  /** @param {HTMLElement | null} [key] The key that asked. */
+  async print(key = null) {
+    const { engrave } = await onItsWay(key, this.#draws());
     document.querySelector(".nt-print")?.remove();
     const paper = document.createElement("div");
     paper.className = "nt-print";

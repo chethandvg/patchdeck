@@ -36,6 +36,7 @@ import { speakerRun } from './speaker.mjs';
 import { themeRun } from './theme.mjs';
 import { togetherRun } from './together.mjs';
 import { firstVisitRun, updateRun } from './update.mjs';
+import { waitsRun } from './waits.mjs';
 
 const SOUND = ['chromium', 'firefox'];
 const ALL = [...SOUND, 'webkit'];
@@ -47,6 +48,7 @@ const ALL = [...SOUND, 'webkit'];
  */
 const PARTS = [
   { part: 'first', run: firstRun, browsers: ALL, alone: 'how soon a tap is music; flashing, frame by frame' },
+  { part: 'waits', run: waitsRun, browsers: ALL },
   { part: 'whole', run: wholeRun, browsers: SOUND, alone: 'late blocks of the audio thread; from a press to its hit' },
   { part: 'hands', run: handsRun, browsers: SOUND, alone: "a hand's drag, which the controls time" },
   { part: 'together', run: togetherRun, browsers: ALL, alone: 'how soon a friend is in, and a hit of theirs is heard' },

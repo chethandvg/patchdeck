@@ -15,11 +15,11 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { KEY_CODES } from '@chethandvg/web-audio-kit/keys.js';
-import { MADE, NOTES, ZONE_STRIDE } from '@chethandvg/web-audio-kit/table.js';
+import { INSTRUMENT_NOTES, MADE, NOTES, ZONE_STRIDE } from '@chethandvg/web-audio-kit/table.js';
 import { TABLE, engineLimits } from '../../src/device.js';
 import { KINDS, addModule, addable, fromSaved, itemWords, toSaved } from '../../src/free.js';
-import { creditsHeard, stepSounds } from '../../src/instrument.js';
-import { DRUM_NAMES, FAMILY_NAMES, PACK_CACHE, Packs, SOUNDS, SOUND_NAMES, evened, isMade, madeInfo, wantAgain, whyNot } from '../../src/instruments.js';
+import { HARDEST, creditsHeard, stepSounds } from '../../src/instrument.js';
+import { BETTER, DRUM_NAMES, EVENED, FAMILY_NAMES, PACK_CACHE, Packs, SOUNDS, SOUND_NAMES, evened, isMade, madeInfo, wantAgain, whyNot } from '../../src/instruments.js';
 import { followLoop, hzOfNote, paint } from '../../src/kinds.js';
 import { Keybed, Ports, decode, loudnessOf } from '../../src/midi.js';
 import { PlayKeys } from '../../src/play-keys.js';
@@ -44,7 +44,7 @@ function playing(id, controls = {}) {
   const m = /** @type {any} */ (rig.get('instrument'));
   const pack = manifest.packs.find((p) => p.id === id);
   for (const [k, v] of Object.entries({ sound: id, ...controls })) rig.set(m.id, k, v);
-  m.info = madeInfo(id) ?? { ...pack, lasts: () => 1 };
+  m.info = madeInfo(id) ?? { ...pack, plays: id, lasts: () => 1 };
   return { rig, m };
 }
 
@@ -84,13 +84,15 @@ test('the key a deck sounds in: its own, moved by its tempo unless Keep key hold
   assert.equal(at(0.5, false, null), null);
 });
 
-test('the table of sounds: every made and every recorded instrument of web-audio-kit once, in a family, with a name; the made ones "(synth)"; the drums\' names are their packs\' own keys', () => {
-  assert.deepEqual(Object.keys(SOUNDS).sort(), [...MADE.map((m) => m.id), ...manifest.packs.map((p) => p.id)].sort());
+test('the table of sounds: every made and every recorded instrument of web-audio-kit once, in a family, with a name (but those that only stand in for a large one); the made ones "(synth)"; the drums\' names are their packs\' own keys', () => {
+  assert.deepEqual(Object.keys(SOUNDS).sort(), [...MADE.map((m) => m.id), ...manifest.packs.filter((p) => !manifest.packs.some((q) => q.light === p.id)).map((p) => p.id)].sort());
+  for (const p of manifest.packs) assert.equal(!!SOUNDS[p.id]?.touch, p.zones.some((v, i) => i % ZONE_STRIDE === 8 && v < 1), `${p.id}: recorded softly and hard, or not`);
+  assert.ok(Object.entries(BETTER).every(([old, now]) => SOUNDS[now] && !SOUNDS[old] && EVENED[old] !== undefined));
   for (const [id, s] of Object.entries(SOUNDS)) {
     assert.ok(Object.hasOwn(FAMILY_NAMES, s.family) && SOUND_NAMES[id], id);
     assert.equal(SOUND_NAMES[id].endsWith('(synth)'), isMade(id), SOUND_NAMES[id]);
   }
-  assert.equal(new Set(Object.values(SOUND_NAMES)).size, 26, 'no two are called the same');
+  assert.equal(new Set(Object.values(SOUND_NAMES)).size, 27, 'no two are called the same');
   for (const [id, drums] of Object.entries(DRUM_NAMES)) {
     const { zones } = manifest.packs.find((p) => p.id === id);
     const keys = Array.from({ length: zones.length / ZONE_STRIDE }, (_, i) => zones[i * ZONE_STRIDE]);
@@ -304,17 +306,16 @@ test('Snap: a note\'s sound begins on the frame of the desk\'s beat, and its lig
   }
 });
 
-test('the fullest desk the Add list allows, both its instruments at their heaviest: made and loaded, eight notes held on each and eight more taking their places, nothing refused', async () => {
+test('the fullest desk the Add list allows, both its instruments at their heaviest: made and loaded, sixteen notes held on each and sixteen more taking their places, nothing refused', async () => {
   const { engine, rig, close } = await desk(fullest(STANDARD), TABLE.standard, 48000, null, new Packs({ base: PACKS }));
   try {
-    for (const m of rig.modules.values()) if (m.type === 'instrument') rig.set(m.id, 'stay', 'off'); // a whole keyboard: sixteen notes to strike
     const strike = await playInstruments(rig);
     const two = [...rig.modules.values()].filter((m) => m.type === 'instrument');
     assert.equal(two.length, STANDARD.instruments);
     strike();
     await until(() => two.every((m) => m.sounds), 3000, 'both sounding');
     strike();
-    for (const m of two) assert.equal([...m.notes.values()].filter((n) => n.held).length, NOTES, m.id);
+    for (const m of two) assert.equal([...m.notes.values()].filter((n) => n.held).length, INSTRUMENT_NOTES, m.id);
     await until(() => [...rig.modules.values()].filter((m) => m.type === 'instrument').every((m) => m.sounds), 3000, 'still sounding');
     assert.equal(engine.x.eng_refused(), 0);
   } finally {
@@ -341,7 +342,7 @@ test('what cannot be had says why, and the old sound stays: a rate too low is no
     assert.ok(!/memory/.test(m.refused), m.refused);
     assert.equal(m.info.id, 'bass-synth');
     assert.ok(m.press(40), 'the old sound plays');
-    rig.set('instrument', 'sound', 'fluid-piano');
+    rig.set('instrument', 'sound', 'salamander-piano');
     await settled();
     assert.equal(m.refused, 'Piano: could not be fetched. Is there a network?');
     answer = async () => new Response(null, { status: 404 });
@@ -378,7 +379,7 @@ test('the packs\' store: the list is read once, a site without it says so, a net
   let site = async (url) => (String(url).includes('instruments.json') ? new Response(JSON.stringify(manifest)) : new Response('sound'));
   const packs = new Packs({ base: 'https://a.test/instruments/', get: /** @type {any} */ ((url) => ((asked += 1), site(url))), store });
   await Promise.all([packs.read(), packs.read()]);
-  assert.deepEqual([asked, packs.state, packs.list.packs.length], [1, 'there', 13]);
+  assert.deepEqual([asked, packs.state, packs.list.packs.length], [1, 'there', 16]);
   const pack = packs.list.packs[0];
   const url = `https://a.test/instruments/${pack.file}?${pack.sum}`;
   kept.set(`https://a.test/instruments/${pack.file}?00000000`, new Response('older'));
@@ -420,6 +421,45 @@ test('Keybed: the velocity curve, the sustain pedal and the pitch wheel, channel
 
 /** A computer key's event. */
 const press = (code, more = {}) => ({ code, repeat: false, timeStamp: 0, target: null, preventDefault() {}, ...more });
+
+test('an instrument recorded softly and hard: lower on a key is harder, a MIDI keyboard\'s 102 is the usual, and the engine is told how hard and how loud apart; any other is under a finger as it was', () => {
+  const { rig, m } = playing('salamander-piano', { stay: 'off' });
+  const told = [];
+  /** @type {any} */ (rig).sound = { noteHz: (/** @type {number} */ n) => 440 * 2 ** ((n - 69) / 12), waits: () => 0, note: (_m, _hz, on, velocity, _frame, touch) => on && told.push([velocity, touch]) };
+  const places = [0, 0.1, 0.3, 0.5, 0.6, 0.8, 1, 1.2, -0.2].map((y) => m.placed(y));
+  assert.deepEqual(places.slice(3, 5), [1, 1], 'the middle is the usual');
+  assert.ok(places.slice(0, 7).every((v, i) => i === 0 || v >= places[i - 1]));
+  assert.deepEqual([places[0], places[6], places[7], places[8]], [0.35, HARDEST, HARDEST, 0.35], 'past its edges as at them');
+  assert.ok(Math.abs(m.struck(loudnessOf(102)) - 1) < 0.005);
+  assert.ok(Math.abs(m.struck(loudnessOf(127)) - HARDEST) < 1e-9);
+  // the recordings: soft at the top of a key, the middle one as usual, hard at its lower end, the same by a MIDI keyboard
+  const { zones } = manifest.packs.find((p) => p.id === 'salamander-piano');
+  const borders = Array.from({ length: zones.length / ZONE_STRIDE }, (_, i) => zones.slice(i * ZONE_STRIDE, (i + 1) * ZONE_STRIDE)).filter((z) => z[0] <= 60 && 60 <= z[1]).map((z) => z[8]);
+  const which = (/** @type {number} */ velocity) => borders.findIndex((b) => m.touch(velocity) <= b);
+  assert.deepEqual([m.placed(0), 1, m.placed(1)].map(which), [0, 1, 2]);
+  assert.deepEqual([40, 80, 100, 115].map((v) => which(m.struck(loudnessOf(v)))), [0, 1, 1, 2]);
+  m.press(60);
+  m.press(62, 0, m.placed(1));
+  const even = evened('salamander-piano', 60);
+  assert.deepEqual(told, [[even, (1 / HARDEST) ** 2], [HARDEST * even, 1]]);
+  // the light one in its place is as loud as it should be of itself
+  m.info = { ...m.info, plays: 'fluid-piano' };
+  m.press(64);
+  assert.equal(told[2][0], evened('fluid-piano', 64));
+  // what is not recorded so has no place on a key and no touch
+  m.info = madeInfo('organ-synth');
+  assert.deepEqual([m.placed(0), m.struck(0.25), m.touch(1), m.hardest()], [1, 0.25, undefined, 1]);
+});
+
+test('a desk saved with an instrument that a better one took the place of plays the better one', () => {
+  const file = JSON.parse(JSON.stringify(toSaved(new Rig(deskOf('instrument')))));
+  for (const [old, now] of Object.entries(BETTER)) {
+    file.modules.find((m) => m.id === 'instrument').controls = { sound: old };
+    const back = fromSaved(structuredClone(file), STANDARD);
+    assert.ok('setup' in back, back.error);
+    assert.equal(back.setup.modules.find((m) => m.id === 'instrument').controls.sound, now);
+  }
+});
 
 test('the computer\'s keys play one module at a time: the first that has a keyboard, the one a hand or its key gives them to, or none; a held key never sticks', () => {
   const rig = new Rig(deskOf('synth', 'instrument'));
@@ -547,7 +587,7 @@ test('the credits a take owes: a recorded instrument that needs one and sounds, 
   assert.deepEqual(owed(), [credit]);
   looper.controls.playing = false;
   assert.deepEqual(owed(), []);
-  assert.deepEqual(manifest.packs.filter((p) => p.credit).map((p) => p.source).filter((s) => s !== 'fluid'), [], 'the public-domain packs owe none');
+  assert.deepEqual(manifest.packs.filter((p) => p.credit).map((p) => p.source).filter((s) => s !== 'fluid' && s !== 'salamander'), [], 'the public-domain packs owe none');
 });
 
 test('the build takes the recorded packs with their list and credits where they are; without them it says so and has none; a set that is not whole, or not the one listed, stops it', () => {

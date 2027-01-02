@@ -7,7 +7,7 @@
 // engine's four channels: the main output's left and right, the headphones' left and right) so that a
 // test can look for clicks.
 import { readFileSync } from 'node:fs';
-import { CHUNK_SAMPLES, CONTROLS, DEFAULT_LIMITS, KINDS, LOOP_LAYERS, MADE_REFUSALS, NOTES, ZONE_STRIDE, limitArgs } from '@chethandvg/web-audio-kit/table.js';
+import { CHUNK_SAMPLES, CONTROLS, DEFAULT_LIMITS, INSTRUMENT_NOTES, KINDS, LOOP_LAYERS, MADE_REFUSALS, ZONE_STRIDE, limitArgs } from '@chethandvg/web-audio-kit/table.js';
 import { Engine, Peaks, pcm16 } from '@chethandvg/web-audio-kit/host.js';
 import { TABLE, engineLimits } from '../../src/device.js';
 import { addModule, addable } from '../../src/free.js';
@@ -197,21 +197,22 @@ export class MadeWorker {
 
 /**
  * Every instrument of a desk (given a Packs, desk()) with a sound at its heaviest: a held one, whose notes loop, and the made
- * instrument that takes the most memory. Gives what strikes eight new notes on each, which take the places of the eight held:
- * with eight more fading out, sixteen voices.
+ * instrument that takes the most memory. Gives what strikes as many new notes on each as it holds (sixteen), which take the places of
+ * those held: with these fading out, twice as many voices. Each plays every note (its `stay` off).
  * @param {Rig} rig
  */
 export async function playInstruments(rig) {
   globalThis.Worker ??= /** @type {any} */ (MadeWorker);
   const all = /** @type {any[]} */ ([...rig.modules.values()].filter((m) => m.type === 'instrument'));
   for (const [i, m] of all.entries()) {
+    rig.set(m.id, 'stay', 'off');
     rig.set(m.id, 'sound', i ? 'harp-synth' : 'organ-synth');
     await until(() => m.info && !m.loading, 20000, `the sound of ${m.id}`);
   }
   let turn = 0;
   return () => {
     turn += 1;
-    for (const m of all) for (let i = 0; i < NOTES; i += 1) m.press(m.keyAt(2 * i + (turn % 2)));
+    for (const m of all) for (let i = 0; i < INSTRUMENT_NOTES; i += 1) m.press(m.info.keys[0] + 12 + 2 * i + (turn % 2));
   };
 }
 

@@ -154,7 +154,7 @@ export class PlayKeys extends EventTarget {
     if (!bed) this.#beds.set(from, (bed = new Keybed()));
     const did = bed.take(m);
     for (const one of did) {
-      if (one.act === "on") this.#press(`midi ${from} ${one.id}`, module, module.keyOf(one.note), at, one.velocity, from);
+      if (one.act === "on") this.#press(`midi ${from} ${one.id}`, module, module.keyOf(one.note), at, module.struck?.(one.velocity) ?? one.velocity, from);
       else if (one.act === "off") this.#let(`midi ${from} ${one.id}`);
       else this.#bend(module, one.semitones);
     }

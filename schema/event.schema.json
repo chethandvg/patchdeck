@@ -112,7 +112,7 @@
           "velocity": {
             "type": "number",
             "minimum": 0,
-            "maximum": 1
+            "maximum": 1.25
           },
           "n": {
             "type": "integer",

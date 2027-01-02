@@ -58,6 +58,15 @@ export async function workshopRun(name, type, launch, h) {
     const helped = await work();
     check(name, 'a recording is opened, what is in it is said in plain words, and one key does what helps', /^I heard: .*a hum/.test(found) && /a noise/.test(found) && /a soft sound/.test(found) && helped.hum === 50 && helped.clean === 0.5 && helped.loud === 'speech' && (await key('help').isDisabled()), JSON.stringify({ found, helped }));
 
+    // one choice of the workshop leaves the others as they are
+    const chosen = () => page.evaluate(() => Object.fromEntries(['heard', 'clean', 'hum', 'loud'].map((n) => [n, document.querySelector(`#sheet-work dj-choice[name="${n}"]`).chosen])));
+    await step('clean');
+    const were = await chosen();
+    await page.locator('#sheet-work dj-choice[name="clean"] [role="radio"]').nth(3).click();
+    const are = await chosen();
+    check(name, 'how much noise goes is chosen, and what is heard (Before or Now), the hum and the loudness stay chosen', !!were.heard && !!were.hum && !!were.loud && are.clean !== were.clean && (await work()).clean === 0.9 && are.heard === were.heard && are.hum === were.hum && are.loud === were.loud, JSON.stringify({ were, are }));
+    await key('undo').click();
+
     // a finger marks a piece on the picture; it goes, and comes back
     await step('cut');
     const r = await page.evaluate(() => { const b = document.querySelector('.wk-wave').getBoundingClientRect(); return { x: b.left, y: b.top + b.height / 2, w: b.width }; });

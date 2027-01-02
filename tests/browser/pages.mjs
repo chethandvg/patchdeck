@@ -77,7 +77,22 @@ export async function turnRun(name, type, launch, h) {
       await shut(page);
       return got;
     };
+    /** Where on a key a finger is that taps it at a share of its length from its top, as the page reads it. @param {boolean} isTurned */
+    const placed = async (isTurned) => {
+      if (sound) await page.evaluate(() => window.patchdeck.startSound());
+      await until(page, () => !!window.patchdeck.rig.get('instrument').info && !window.patchdeck.rig.get('instrument').loading);
+      await page.evaluate(() => { const { rig, frame } = window.patchdeck; frame.show('instrument'); rig.get('instrument').placed = (y) => ((window.placedAt = y), 1); });
+      const read = [];
+      for (const share of [0.2, 0.85]) {
+        const box = await page.locator('[module="instrument"] [name="keys"] button:not([data-off])').nth(2).boundingBox();
+        const [x, y] = isTurned ? [box.x + box.width * (1 - share), box.y + box.height / 2] : [box.x + box.width / 2, box.y + box.height * share];
+        await page.touchscreen.tap(x, y);
+        read.push(await page.evaluate(() => window.placedAt));
+      }
+      return read;
+    };
     const onTurned = await drags(true);
+    const placedTurned = await placed(true);
     // a tap of a pad and the row, where they are seen
     await page.evaluate(() => window.patchdeck.frame.show('songs'));
     const key = await pointOn(page.locator('#dock [data-part="pads"]'));
@@ -93,6 +108,8 @@ export async function turnRun(name, type, launch, h) {
     await page.setViewportSize({ width: 664, height: 390 });
     await until(page, () => !document.documentElement.hasAttribute('data-pd-turn') && document.querySelector('.pd').dataset.view === 'side');
     const straight = await drags(false);
+    const placedStraight = await placed(false);
+    check(name, 'how low on a key a finger taps it is read the same on the turned page', [placedTurned, placedStraight].every(([high, low]) => Math.abs(high - 0.2) < 0.04 && Math.abs(low - 0.85) < 0.04), JSON.stringify({ placedTurned, placedStraight }));
     const same = Object.keys(onTurned).filter((k) => Math.abs(onTurned[k] - straight[k]) < 0.02 && Math.abs(onTurned[k] - 0.2) > 0.01);
     check(name, `${cdp ? 'a finger' : 'a mouse'} moves each kind of control along it on the turned page as on one not turned, and a tap opens a part`, same.length === KINDS.length && there === 'pads', JSON.stringify({ onTurned, straight, there }));
     await page.setViewportSize({ width: 390, height: 664 });

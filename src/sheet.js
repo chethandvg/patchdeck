@@ -9,7 +9,8 @@
 //   data-opens="songs"    on any key: opens the sheet of that id, or of that name in the key's own module
 //   data-shuts            on a key in a sheet: closes it
 //   moreOf(...), moreKey   a part's sheet More and its key; data-leaves in it takes the part off the desk (desk-sheet.js)
-//   pagesOf(...)          pages of a sheet behind one choice of keys; one is shown at a time
+//   pagesOf(...)          pages of a sheet behind one choice of keys (data-pages); one is shown at a time. Any other choice in a
+//                         sheet that looks the same (.pd-tabs) is its own sheet's business
 // A tap beside the box closes it too. Only one sheet is open at a time but for one asked for from another (Another song, from
 // More): that one lies over it, and a choice made there closes both (shutAll).
 // The music plays on under every sheet. A sheet that is opened again stands where it stood: nothing of it is made anew.
@@ -33,7 +34,7 @@ export const notesKey = () => `<button type="button" class="pd-key" data-opens="
 
 /** Pages behind one choice. @param {string} label @param {readonly (readonly [string, string, string])[]} pages [its name, its title, its markup] */
 export const pagesOf = (label, pages) =>
-  `<dj-choice class="pd-tabs" label="${esc(label)}" value="${pages[0][0]}" options="${esc(pages.map(([name, title]) => `${name}:${title}`).join("|"))}"></dj-choice><div class="pd-roll">${pages.map(([name, , body], i) => `<div class="pd-page" data-page="${name}"${i ? " hidden" : ""}>${body}</div>`).join("")}</div>`;
+  `<dj-choice class="pd-tabs" data-pages label="${esc(label)}" value="${pages[0][0]}" options="${esc(pages.map(([name, title]) => `${name}:${title}`).join("|"))}"></dj-choice><div class="pd-roll">${pages.map(([name, , body], i) => `<div class="pd-page" data-page="${name}"${i ? " hidden" : ""}>${body}</div>`).join("")}</div>`;
 
 /** Opens a sheet over the desk. @param {any} sheet */
 export function openSheet(sheet) {
@@ -49,7 +50,7 @@ export function shutAll() {
 /** Shows a page of a sheet. @param {HTMLElement} sheet @param {string} name */
 export function showPage(sheet, name) {
   for (const page of sheet.querySelectorAll(".pd-page")) /** @type {HTMLElement} */ (page).hidden = /** @type {HTMLElement} */ (page).dataset.page !== name;
-  const tabs = /** @type {any} */ (sheet.querySelector(".pd-tabs"));
+  const tabs = /** @type {any} */ (sheet.querySelector("[data-pages]"));
   if (tabs && tabs.value !== name) tabs.value = name;
 }
 
@@ -68,7 +69,7 @@ export function listenSheets(root = document) {
     const tabs = /** @type {any} */ (e.target);
     const sheet = tabs.matches?.(".pd-tabs") && tabs.closest("dialog");
     if (!sheet) return;
-    showPage(sheet, tabs.value);
+    if (tabs.matches("[data-pages]")) showPage(sheet, tabs.value);
     announce(tabs.chosen);
   });
 }

@@ -43,7 +43,7 @@
 //                  left-out control at its default; what this app or device cannot run left out with why, every problem in words
 
 import { STAYS } from "./instrument.js";
-import { SOUND_IDS } from "./instruments.js";
+import { BETTER, SOUND_IDS } from "./instruments.js";
 import { DIP_FALLS, DRUM_PATTERNS, FX_EFFECTS, FX_TIMES, LOOP_BARS, OCTAVES, SNAPS, WAVE_NAMES } from "./kinds.js";
 import { controlWords, idOf, kindWords, moduleWords, typeOf } from "./names.js";
 import { PRESETS } from "./picture.js";
@@ -669,6 +669,7 @@ export function fromSaved(value, limits) {
     if (numberOf(m.id) < 1 || m.id !== idOf(m.type, { deck: m.deck, n: numberOf(m.id) })) bad.push(t("desk.name", { id: m.id, module: m.deck ? t("kit.module.named", { name: kindWords(m.type), which: m.deck }) : kindWords(m.type) }));
     else if (STRIP_KINDS.includes(m.type) && !headOf(modules, m.deck)) bad.push(t("desk.strip.no.deck", { module: moduleWords(m.id), deck: String(m.deck) }));
     const defaults = controlsOf(m);
+    if (m.controls && Object.hasOwn(BETTER, String(m.controls.sound))) m.controls.sound = BETTER[String(m.controls.sound)];
     for (const [control, v] of Object.entries(m.controls ?? {})) {
       if (!Object.hasOwn(defaults, control) || DEVICE_CONTROLS.has(control)) bad.push(t("desk.unknown.control", { module: moduleWords(m.id), control: controlWords(m.type, control) }));
       else if (!takesValue(control, v, defaults[control])) bad.push(t("desk.bad.value", { module: moduleWords(m.id), control: controlWords(m.type, control) }));
