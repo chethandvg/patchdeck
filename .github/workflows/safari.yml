@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [safari-check]
+    paths-ignore: [tests/safari/blank.mjs, .github/workflows/*.yml]
 
 permissions:
   contents: read
