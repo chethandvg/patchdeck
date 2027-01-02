@@ -16,4 +16,4 @@
 .pd-lib-field select { background-color: var(--dj-well); padding-inline-end: 30px; } .in-sound select { background-color: var(--dj-raise); }
 }
 @layer app { .nt-part select { appearance: none; padding: 4px 28px 4px 12px; min-inline-size: 0; } [data-view="side"] .nt-part select { padding-inline: 8px 24px; } }
-@layer sheets { .pd-cap { display: grid; } .pd-cap > span { inline-size: auto; block-size: auto; min-inline-size: 0; } }
+@layer sheets { #sheet-desk .pd-roll { scrollbar-gutter: stable; } }

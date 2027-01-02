@@ -92,6 +92,13 @@ try {
   note('the browser', JSON.stringify({ name: page.got.browserName, version: page.got.browserVersion, platform: page.got.platformName, device: page.got['safari:deviceName'] }));
   if (!phone) await page.size(1280, 860);
 
+  await part('a canvas of a plain page', async () => {
+    await page.goto(`data:text/html,${encodeURIComponent('<!doctype html><style>canvas{border:2px solid;margin:8px}</style><canvas id="a" width="120" height="120"></canvas><canvas id="b" width="120" height="120"></canvas><script>for (const [id, o] of [["a", {}], ["b", { willReadFrequently: true }]]) { const c = document.getElementById(id).getContext("2d", o); c.fillStyle = "red"; c.fillRect(20, 20, 80, 80); }</' + 'script>')}`);
+    await sleep(1000);
+    note('a canvas of a plain page', `see ${what}-canvas.png: two red squares where this machine shows a canvas`);
+    await shot('canvas');
+  });
+
   await part('the page opens', async () => {
     await page.goto(URL_);
     await ready();
@@ -114,6 +121,12 @@ try {
     check('the song is heard in the engine', true, String(await page.evaluate(`(${loud})()`)));
     await shot('plays');
     note('pictures in a second while it plays', await page.evaluate(() => new Promise((done) => { let n = 0; const from = performance.now(); const next = (now) => (now - from > 3000 ? done(Math.round(n / ((now - from) / 1000))) : ((n += 1), requestAnimationFrame(next))); requestAnimationFrame(next); })));
+  });
+
+  await part('the waves of the songs', async () => {
+    // the pixels the page drew, and a picture of a plain page with a canvas, which says whether this machine shows a canvas at all
+    const drawn = await page.evaluate(() => [...document.querySelectorAll('#desk [data-part="songs"] canvas')].filter((c) => c.checkVisibility() && c.width).map((c) => { const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height); let n = 0; for (let i = 3; i < data.length; i += 4) n += data[i] > 20; return Math.round((n / (data.length / 4)) * 100); }));
+    check('the waves of both songs are drawn', drawn.length >= 2 && drawn.every((x) => x > 1), `share of each picture that is drawn, in %: ${drawn.join(', ')}`);
   });
 
   await part('drums, keys and written notes', async () => {
