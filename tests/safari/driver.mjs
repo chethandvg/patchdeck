@@ -6,6 +6,7 @@
 // tap, drag, type, screenshot. No package is needed: the protocol is JSON over HTTP.
 import { spawn } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
+import { request } from 'node:http';
 
 const ELEMENT = 'element-6066-11e4-a52e-4f735466cecf';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -13,10 +14,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** @param {{ program: string, args?: string[], port: number, capabilities: any }} o */
 export async function openBrowser({ program, args = [], port, capabilities }) {
   const driver = spawn(program, [...args, ...(program.includes('safaridriver') ? ['-p', String(port)] : [`--port=${port}`])], { stdio: ['ignore', 'inherit', 'inherit'] });
-  const at = `http://127.0.0.1:${port}`;
+  // a connection of its own for each call: the driver drops one that was quiet for a while
   const call = async (method, path, body, ms = 120_000) => {
-    const r = await fetch(`${at}${path}`, { method, ...(method === 'POST' && { body: JSON.stringify(body ?? {}), headers: { 'content-type': 'application/json' } }), signal: AbortSignal.timeout(ms) });
-    const { value } = await r.json();
+    const text = method === 'POST' ? JSON.stringify(body ?? {}) : '';
+    const { value } = await new Promise((done, no) => {
+      const r = request({ host: '127.0.0.1', port, path, method, agent: false, headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(text) }, signal: AbortSignal.timeout(ms) }, (answer) => {
+        const parts = [];
+        answer.on('data', (x) => parts.push(x)).on('error', no).on('end', () => { try { done(JSON.parse(Buffer.concat(parts).toString())); } catch (err) { no(err); } });
+      });
+      r.on('error', no).end(text);
+    });
     if (value?.error) throw new Error(`${value.error}: ${String(value.message).split('\n')[0]}`);
     return value;
   };

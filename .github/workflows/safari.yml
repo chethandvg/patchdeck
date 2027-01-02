@@ -6,7 +6,6 @@ on:
   workflow_dispatch:
   push:
     branches: [safari-check]
-    paths-ignore: [tests/safari/blank.mjs, .github/workflows/*.yml]
 
 permissions:
   contents: read
@@ -14,16 +13,20 @@ permissions:
 jobs:
   safari:
     name: ${{ matrix.device || 'Mac' }}
-    runs-on: macos-26
-    timeout-minutes: 30
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
+          # Safari on GitHub's macos-26 draws no page at all, not even a plain one (2 Jan 2027); the same Safari on macos-15 draws everything
           - what: mac
+            os: macos-15
           - what: iphone
+            os: macos-26
             device: iPhone 17 Pro
           - what: iphone
+            os: macos-26
             device: iPhone SE (3rd generation)
     steps:
       - uses: actions/checkout@v7
@@ -44,7 +47,7 @@ jobs:
           xcrun simctl boot "$DEVICE"
           xcrun simctl bootstatus "$DEVICE" -b
           # Safari once by itself, and time for a new phone to finish what it does after its first start
-          xcrun simctl openurl "$DEVICE" https://chethandvg.github.io/patchdeck/guide.html
+          for i in 1 2 3 4; do xcrun simctl openurl "$DEVICE" https://chethandvg.github.io/patchdeck/guide.html && break; sleep 20; done
           sleep 60
         env:
           DEVICE: ${{ matrix.device }}

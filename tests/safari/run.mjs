@@ -7,8 +7,9 @@
 //   node tests/safari/run.mjs mac | iphone ["iPhone 17 Pro"]
 //   WEBDRIVER=path/to/chromedriver CHROME=path/to/chrome node tests/safari/run.mjs mac      the script itself, tried in another browser
 // Every check says what it saw. What only tells how the machine is (has it a sound output?) is a note, not a failure.
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { promisify } from 'node:util';
 import { everyState, fitsNow } from '../browser/fit.mjs';
 import { wavFile } from '../browser/workshop.mjs';
 import { openBrowser } from './driver.mjs';
@@ -50,10 +51,10 @@ const ready = async () => {
 /** The page as the browser gives it, and the screen as it is, with the browser's own bars. */
 const shot = async (name) => {
   await page.screenshot(`${OUT}/${what}-${name}.png`);
-  if (WEBDRIVER) return;
+  if (WEBDRIVER || (phone && !/^(first|plays|workshop|field|broken)/.test(name))) return; // a simulated phone takes long over one
+  const file = `${OUT}/${what}-${name}-screen.png`;
   try {
-    if (phone) execFileSync('xcrun', ['simctl', 'io', 'booted', 'screenshot', `${OUT}/${what}-${name}-screen.png`], { stdio: 'ignore', timeout: 30_000 });
-    else execFileSync('screencapture', ['-x', `${OUT}/${what}-${name}-screen.png`], { stdio: 'ignore', timeout: 30_000 });
+    await promisify(execFile)(...(phone ? ['xcrun', ['simctl', 'io', 'booted', 'screenshot', file]] : ['screencapture', ['-x', file]]), { timeout: 60_000 });
   } catch (err) {
     console.log(`no picture of the screen: ${String(err).slice(0, 120)}`);
   }
@@ -63,6 +64,7 @@ const shot = async (name) => {
  * looked at, and another way is tried: the driver's own press, then a finger's. What was needed is said. @param {string} css
  */
 const ways = {};
+let sounds = false;
 const tap = async (css) => {
   await page.presses();
   for (const way of ['press', 'finger', 'finger again']) {
@@ -77,7 +79,10 @@ const tap = async (css) => {
     if (got.some((x) => x.startsWith('click'))) return;
     note(`a tap on ${css} (${way}) was no click`, got.join(', ') || 'nothing came');
   }
-  throw new Error(`no tap came through on ${css}`);
+  // the sound needs a person's tap, which came through before this; the rest is asked of the page itself, and said
+  if (!sounds) throw new Error(`no tap came through on ${css}`);
+  ways.script = (ways.script ?? 0) + 1;
+  await page.evaluate((c) => document.querySelector(c).click(), css);
 };
 const shutAll = () => page.evaluate(() => [...document.querySelectorAll('dialog[open]')].reverse().forEach((d) => d.close()));
 const loud = () => { const s = window.patchdeck.sound; const b = s?.made.get('master')?.blocks[0]; return b !== undefined ? (s.engine.reading(b)?.rms ?? 0) : 0; };
@@ -96,7 +101,6 @@ try {
     await shot('first');
   });
 
-  let sounds = false;
   await part('one tap is music', async () => {
     await tap('#first-play');
     await page.waitForFunction(() => window.patchdeck.sound && window.patchdeck.rig.get('deck:A')?.deck?.playing, null, { timeout: 40_000 });
@@ -109,6 +113,7 @@ try {
     await page.waitForFunction(`() => (${loud})() > 0.003`, null, { timeout: 15_000 });
     check('the song is heard in the engine', true, String(await page.evaluate(`(${loud})()`)));
     await shot('plays');
+    note('pictures in a second while it plays', await page.evaluate(() => new Promise((done) => { let n = 0; const from = performance.now(); const next = (now) => (now - from > 3000 ? done(Math.round(n / ((now - from) / 1000))) : ((n += 1), requestAnimationFrame(next))); requestAnimationFrame(next); })));
   });
 
   await part('drums, keys and written notes', async () => {
@@ -136,6 +141,7 @@ try {
       s.showModal();
       window.patchdeck.notes.view.value = 'sheet';
       window.patchdeck.notes.show();
+      window.patchdeck.notes.keep();
     });
     await page.waitForSelector('.nt-page svg .abcjs-note', { timeout: 20_000 });
     check('sheet music is drawn', true, `${await page.evaluate(() => document.querySelectorAll('.nt-page svg .abcjs-note').length)} notes in sight`);
