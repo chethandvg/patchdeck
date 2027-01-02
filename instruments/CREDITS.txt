@@ -2,7 +2,9 @@ Instruments: where their sounds come from
 
 Made instruments (named "(synth)"): made by this code, from no recording. Nothing is owed.
 
-Piano, nylon guitar, steel guitar, acoustic bass, violin, cello, strings, flute and sitar: cut from the Fluid (R3) SoundFont (FluidR3_GM.sf2, Release 3, from https://deb.debian.org/debian/pool/main/f/fluid-soundfont/fluid-soundfont_3.1.orig.tar.gz), released by its author under the MIT licence:
+Piano: cut from the Salamander Grand Piano V3, a Yamaha C5 recorded by Alexander Holm (https://github.com/sfzinstruments/SalamanderGrandPiano, commit 3382bf9496bba2486f5ab0de55a264d1dfc38404), under the Creative Commons Attribution 3.0 licence (https://creativecommons.org/licenses/by/3.0/). Changed: three of its sixteen strengths, each note shortened to a loop that falls as it does, and all of them brought to one loudness.
+
+Piano (small), Nylon guitar, Steel guitar, Acoustic bass, Violin, Cello (small), Strings, Flute, Sitar: cut from the Fluid (R3) SoundFont (FluidR3_GM.sf2, Release 3, from https://deb.debian.org/debian/pool/main/f/fluid-soundfont/fluid-soundfont_3.1.orig.tar.gz), released by its author under the MIT licence:
 
 Copyright (c) 2000-2002, 2008 Frank Wen <getfrank@gmail.com>
 
@@ -27,5 +29,8 @@ WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 OTHER DEALINGS IN THE SOFTWARE.
 
-Marimba, vibraphone, drum kit and hand drums: cut from the Versilian Community Sample Library (https://github.com/sgossner/VCSL, commit c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e).
+Cello: cut from the Karoryfer x bigcat cello (https://github.com/sfzinstruments/karoryfer-bigcat.cello, commit 6fd75fbfc1dbb3109bf26220ba1adea46188a18b).
+The Karoryfer x bigcat cello was recorded by Karoryfer Lecolds and bigcat instruments (2016), played by Kamila Borowiak, and is under a Creative Commons 0 licence (CC0 1.0 Universal): no royalties, no credit, no special terms.
+
+Harp, Marimba, Vibraphone, Drum kit, Hand drums: cut from the Versilian Community Sample Library (https://github.com/sgossner/VCSL, commit c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e).
 The Versilian Community Sample Library is an open CC0 general-purpose sample library created by Versilian Studios LLC. This collection is under a Creative Commons 0 license (CC0 1.0 Universal): no royalties, no credit, no special terms.

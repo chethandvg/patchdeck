@@ -1,0 +1,1 @@
+import{h as e}from"./src-DGMGyowW.js";var t=5e3,n=new WeakMap;function r(r,i,a,o){return performance.now()<=(n.get(r)??0)?(n.delete(r),r.textContent=i,!0):(n.set(r,performance.now()+t),r.textContent=a,e(o),setTimeout(()=>performance.now()>(n.get(r)??0)&&(r.textContent=i),5100),!1)}export{r as t};

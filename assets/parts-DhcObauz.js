@@ -1,0 +1,1 @@
+export{t as GUEST_PARTS,n as HOST_PARTS}from"./parts-BSStaJhF.js";
