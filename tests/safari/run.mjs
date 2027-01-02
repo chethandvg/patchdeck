@@ -64,7 +64,7 @@ const shot = async (name) => {
  * looked at, and another way is tried: the driver's own press, then a finger's. What was needed is said. @param {string} css
  */
 const ways = {};
-let sounds = false;
+let sounds = false, canvases = true;
 const tap = async (css) => {
   await page.presses();
   for (const way of ['press', 'finger', 'finger again']) {
@@ -96,6 +96,7 @@ try {
     await page.goto(`data:text/html,${encodeURIComponent('<!doctype html><style>canvas{border:2px solid;margin:8px}</style><canvas id="a" width="120" height="120"></canvas><canvas id="b" width="120" height="120"></canvas><script>for (const [id, o] of [["a", {}], ["b", { willReadFrequently: true }]]) { const c = document.getElementById(id).getContext("2d", o); c.fillStyle = "red"; c.fillRect(20, 20, 80, 80); }</' + 'script>')}`);
     await sleep(1000);
     note('a canvas of a plain page', `see ${what}-canvas.png: two red squares where this machine shows a canvas`);
+    canvases = await page.evaluate(() => { try { return document.getElementById('a').getContext('2d').getImageData(50, 50, 1, 1).data[0] > 200; } catch { return false; } });
     await shot('canvas');
   });
 
@@ -124,6 +125,7 @@ try {
   });
 
   await part('the waves of the songs', async () => {
+    if (!canvases) return note('the waves of the songs', 'not looked at: this machine draws no canvas, not even on a plain page');
     // the pixels the page drew, and a picture of a plain page with a canvas, which says whether this machine shows a canvas at all
     const drawn = await page.evaluate(() => [...document.querySelectorAll('#desk [data-part="songs"] canvas')].filter((c) => c.checkVisibility() && c.width).map((c) => { const { data } = c.getContext('2d').getImageData(0, 0, c.width, c.height); let n = 0; for (let i = 3; i < data.length; i += 4) n += data[i] > 20; return Math.round((n / (data.length / 4)) * 100); }));
     check('the waves of both songs are drawn', drawn.length >= 2 && drawn.every((x) => x > 1), `share of each picture that is drawn, in %: ${drawn.join(', ')}`);

@@ -1,7 +1,7 @@
 name: safari
 
-# The live site in a real Safari, on GitHub's own Macs: on a Mac, and on two simulated iPhones (a large one and the smallest that
-# still gets new versions of iOS). It changes nothing and puts nothing online. Started by hand, or by a push to the branch safari-check.
+# The live site in a real Safari, on GitHub's own Macs: on a Mac, and on two simulated iPhones (a large one, whose screen the slow
+# machine can still draw, and the smallest that still gets new versions of iOS). It changes nothing and puts nothing online. Started by hand, or by a push to the branch safari-check.
 on:
   workflow_dispatch:
   push:
@@ -24,7 +24,7 @@ jobs:
             os: macos-15
           - what: iphone
             os: macos-26
-            device: iPhone 17 Pro
+            device: iPhone 11
           - what: iphone
             os: macos-26
             device: iPhone SE (3rd generation)

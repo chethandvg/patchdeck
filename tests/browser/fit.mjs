@@ -86,7 +86,11 @@ const LOOK = () => {
   }
   const d = document.scrollingElement;
   if (d.scrollHeight > innerHeight + 1 || d.scrollWidth > innerWidth + 1 || document.body.scrollHeight > document.body.clientHeight + 1 || document.body.scrollWidth > document.body.clientWidth + 1) wrong.out.add(`${Math.max(d.scrollWidth, document.body.scrollWidth)}x${Math.max(d.scrollHeight, document.body.scrollHeight)} in ${w}x${h}`);
-  for (const roll of root.querySelectorAll('.pd-roll')) if (seen(roll) && roll.scrollWidth > roll.clientWidth + 1) wrong.out.add(`a list goes sideways by ${roll.scrollWidth - roll.clientWidth}`);
+  for (const roll of root.querySelectorAll('.pd-roll')) if (seen(roll) && roll.scrollWidth > roll.clientWidth + 1) {
+    // what reaches furthest, by its name and its place
+    const [far, el] = [...roll.querySelectorAll('*')].filter(seen).map((x) => /** @type {[number, Element]} */ ([boxOf(x).right, x])).reduce((a, b) => (b[0] > a[0] ? b : a));
+    wrong.out.add(`a list goes sideways by ${roll.scrollWidth - roll.clientWidth} (${el.localName}.${el.getAttribute('name') ?? el.className} ${nameOf(el)}, to ${Math.round(far)} of ${Math.round(boxOf(roll).right)})`);
+  }
   const words = { lost: 'out of sight', over: 'one on another', small: 'too small', cut: 'words cut', out: 'scrolls', soft: 'a long press picks its word', own: 'not drawn by us' };
   return Object.entries(wrong).filter(([, set]) => set.size).map(([k, set]) => `${words[k]}: ${[...set].slice(0, 4).join(', ')}${set.size > 4 ? ` and ${set.size - 4} more` : ''}`);
 };
