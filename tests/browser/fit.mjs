@@ -28,7 +28,7 @@ const LOOK = () => {
   const [w, h] = turned ? [innerHeight, innerWidth] : [innerWidth, innerHeight];
   const own = (r) => (turned ? { left: r.top, right: r.bottom, top: innerWidth - r.right, bottom: innerWidth - r.left, width: r.height, height: r.width } : r);
   const boxOf = (el) => own(el.getBoundingClientRect());
-  const wrong = { lost: new Set(), over: new Set(), small: new Set(), cut: new Set(), out: new Set() };
+  const wrong = { lost: new Set(), over: new Set(), small: new Set(), cut: new Set(), out: new Set(), soft: new Set(), own: new Set() };
   const nameOf = (el) => (el.getAttribute('aria-label') || el.label || el.textContent || el.getAttribute('name') || el.className).trim().replace(/\s+/g, ' ').slice(0, 26);
   const seen = (el) => el.checkVisibility({ checkOpacity: false, checkVisibilityCSS: true }) && !el.closest('[hidden]');
   const hands = 'button, a[href], input:not([type="file"]), select, summary, [role="slider"], [role="radio"], [role="switch"], [role="button"]';
@@ -43,7 +43,11 @@ const LOOK = () => {
     else if (!list && (r.top < -0.5 || r.bottom > h + 0.5)) wrong.lost.add(who);
     const least = el.closest('dj-grid, .pd-note') ? 24 : document.querySelector('.pd[data-thin]') ? 40 : 44; // a phone on its side with the browser's bars over it
     const hand = el.type === 'checkbox' && el.closest('label') ? boxOf(el.closest('label')) : r; // a tick is pressed by its label
-    if (Math.min(hand.width, hand.height) < least - 0.6 && !el.closest('p')) wrong.small.add(`${who} ${Math.round(r.width)}x${Math.round(r.height)}`);
+    if (Math.min(hand.width, hand.height) < least - 0.6 && !el.matches('p a')) wrong.small.add(`${who} ${Math.round(r.width)}x${Math.round(r.height)}`);
+    // a press that lasts picks no word of it, and a list is drawn by us: Safari's own stays flat, which no other browser shows
+    const style = getComputedStyle(el);
+    if (el.matches('button, summary, select') && style.webkitUserSelect !== 'none') wrong.soft.add(who);
+    if (el.localName === 'select' && style.appearance !== 'none') wrong.own.add(who);
     // a tap in its middle reaches it
     const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
     const box = list ? boxOf(roll) : { top: 0, bottom: h };
@@ -77,13 +81,17 @@ const LOOK = () => {
     const key = el.closest('button, .pd-cap');
     if (key) {
       const k = boxOf(key);
-      if (t.left < k.left - 1 || t.right > k.right + 1 || t.top < k.top - 1 || t.bottom > k.bottom + 1) wrong.cut.add(`${el.textContent.trim().slice(0, 26)} (past its key)`);
+      if (t.left < k.left - 1 || t.right > k.right + 1 || t.top < k.top - 1 || t.bottom > k.bottom + 1) wrong.cut.add(`${el.textContent.trim().slice(0, 26)} (past its key by ${Math.ceil(Math.max(k.left - t.left, t.right - k.right, k.top - t.top, t.bottom - k.bottom))})`);
     }
   }
   const d = document.scrollingElement;
   if (d.scrollHeight > innerHeight + 1 || d.scrollWidth > innerWidth + 1 || document.body.scrollHeight > document.body.clientHeight + 1 || document.body.scrollWidth > document.body.clientWidth + 1) wrong.out.add(`${Math.max(d.scrollWidth, document.body.scrollWidth)}x${Math.max(d.scrollHeight, document.body.scrollHeight)} in ${w}x${h}`);
-  for (const roll of root.querySelectorAll('.pd-roll')) if (seen(roll) && roll.scrollWidth > roll.clientWidth + 1) wrong.out.add(`a list goes sideways by ${roll.scrollWidth - roll.clientWidth}`);
-  const words = { lost: 'out of sight', over: 'one on another', small: 'too small', cut: 'words cut', out: 'scrolls' };
+  for (const roll of root.querySelectorAll('.pd-roll')) if (seen(roll) && roll.scrollWidth > roll.clientWidth + 1) {
+    // what reaches furthest, by its name and its place
+    const [far, el] = [...roll.querySelectorAll('*')].filter(seen).map((x) => /** @type {[number, Element]} */ ([boxOf(x).right, x])).reduce((a, b) => (b[0] > a[0] ? b : a));
+    wrong.out.add(`a list goes sideways by ${roll.scrollWidth - roll.clientWidth} (${el.localName}.${el.getAttribute('name') ?? el.className} ${nameOf(el)}, to ${Math.round(far)} of ${Math.round(boxOf(roll).right)})`);
+  }
+  const words = { lost: 'out of sight', over: 'one on another', small: 'too small', cut: 'words cut', out: 'scrolls', soft: 'a long press picks its word', own: 'not drawn by us' };
   return Object.entries(wrong).filter(([, set]) => set.size).map(([k, set]) => `${words[k]}: ${[...set].slice(0, 4).join(', ')}${set.size > 4 ? ` and ${set.size - 4} more` : ''}`);
 };
 

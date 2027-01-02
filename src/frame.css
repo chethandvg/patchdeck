@@ -79,6 +79,9 @@
   .pd-page { display: grid; gap: 12px; align-content: start; min-inline-size: 0; }
   .pd-input { box-sizing: border-box; inline-size: 100%; min-block-size: 46px; padding: 0 12px; border: 0; border-radius: var(--dj-r-2); background: var(--dj-well); box-shadow: inset 0 var(--dj-stroke-2) 0 var(--dj-pit), inset 0 0 0 var(--dj-stroke) var(--dj-line); color: var(--dj-ink); font: 600 1rem/1.3 var(--dj-font-label); }
   .pd-input:focus-visible { outline: var(--dj-stroke-2) solid var(--dj-focus); outline-offset: 2px; box-shadow: 0 0 0 calc(var(--dj-stroke-2) * 2 + 2px) var(--dj-focus-2); }
+  /* This list nearly always scrolls: room for its bar from the start. Safari gave the cards their height first and then the bar its
+     place, so the words of a narrow card went past it. */
+  #sheet-desk .pd-roll { scrollbar-gutter: stable; }
   .pd-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; } .pd-tiles .pd-cap { min-block-size: 74px; } .pd-tiles .pd-cap > span { padding: 6px 3px; font-size: 0.7rem; }
 
   /* --- one line over the part: what happened elsewhere, or why something did not ------------------------------------------ */

@@ -43,7 +43,7 @@
   .pdc-row[data-away] .pdc-to { color: var(--dj-ink-2); }
   .pdc-row .pd-key { grid-area: remove; }
   .pdc-form { grid-area: form; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-family: var(--dj-font-label); font-size: var(--dj-t-1); color: var(--dj-ink-2); }
-  .pdc-form select { min-block-size: var(--dj-target); max-inline-size: 100%; padding: 0 10px; border: var(--dj-stroke) solid var(--dj-line); border-radius: var(--dj-r-2); background: var(--dj-raise); color: var(--dj-ink); font: inherit; font-weight: 700; color-scheme: inherit; }
+  .pdc-form select { min-block-size: var(--dj-target); inline-size: auto; max-inline-size: 100%; border: var(--dj-stroke) solid var(--dj-line); background-color: var(--dj-raise); font: inherit; font-weight: 700; }
   .pdc-form select:focus-visible { outline: var(--dj-stroke-2) solid var(--dj-focus); outline-offset: 2px; box-shadow: 0 0 0 calc(var(--dj-stroke-2) * 2 + 2px) var(--dj-focus-2); }
   @container dj-module (min-width: 560px) {
     .pdc-row { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "pair form remove"; }

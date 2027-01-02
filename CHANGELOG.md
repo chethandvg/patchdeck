@@ -26,10 +26,12 @@ Everything since 0.1.0, in short. What each thing does exactly is in [docs/playi
 - **Turned sideways by one key,** at once, for a phone whose own turning is locked; the browser is not asked for its full screen any more.
 - **The instruments are as loud as each other,** and the drum kit and the hand drums are heard over a song: of themselves they were up to 23 dB apart. No pad is far louder than the kick any more (the crash was by 5 dB).
 - A tap that follows a quick flick of a slider is never lost.
+- **In Safari** the lists to choose from are as high as the keys beside them (they were flat strips there), a press that lasts a little long no longer picks a key's word for copying, and the cards of **Your desk** keep their words inside.
+- The length of a WAV, FLAC or MP3 file is read from the file itself, so its speed and key are found even where the browser's player answers late.
 - A key that cannot do its work says why in one line on the screen.
 - The words are those of a person who plays, not of a DJ: song, mark, repeat, friend.
 
-Nobody has listened to it yet, and no phone, iPhone or Safari has run it: [what is not tested](docs/how-it-is-verified.md#not-tested).
+Nobody has listened to it yet, and no real phone has run it: [what is not tested](docs/how-it-is-verified.md#not-tested).
 
 ## [0.1.0] - 2026-12-10
 

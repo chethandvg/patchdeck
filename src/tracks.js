@@ -35,6 +35,7 @@
 import { mp4Header } from "@chethandvg/web-audio-kit/mp4.js";
 import { access, isMusic, isVideo, storageState } from "./device.js";
 import { MIB } from "./room.js";
+import { headerSeconds } from "./sound-length.js";
 import { Store } from "./store.js";
 
 /**
@@ -555,8 +556,8 @@ export class Tracks extends EventTarget {
       for (const entry of entries) {
         const file = this.files.get(entry.id);
         if (!file || entry.seconds != null) continue;
-        // a media element first; for an MP4 it cannot play (Apple Lossless), the file's own header
-        const seconds = (await mediaSeconds(file)) ?? (await mp4Header(file))?.seconds;
+        // the file's own first bytes; then the browser's player; for an MP4 it cannot play (Apple Lossless), that file's header
+        const seconds = (await headerSeconds(file)) ?? (await mediaSeconds(file)) ?? (await mp4Header(file))?.seconds;
         if (seconds != null && this.list.has(entry.id)) await this.setSeconds(entry.id, seconds);
       }
     });

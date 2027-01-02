@@ -17,7 +17,7 @@
   .pd-sp-title { font-family: var(--dj-font-display); font-size: var(--dj-t-3); font-weight: 800; }
   .pd-sp-note { font-size: var(--dj-t-1); color: var(--dj-ink-2); max-inline-size: 60ch; }
   .pd-sp-keys { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
-  .pd-sp select { min-block-size: var(--dj-target); inline-size: min(22rem, 100%); padding: 0 10px; border: var(--dj-stroke) solid var(--dj-line); border-radius: var(--dj-r-2); background: var(--dj-raise); color: var(--dj-ink); font: inherit; }
+  .pd-sp select { min-block-size: var(--dj-target); inline-size: min(22rem, 100%); border: var(--dj-stroke) solid var(--dj-line); background-color: var(--dj-raise); font: inherit; }
   .pd-sp select:focus-visible { outline: var(--dj-stroke-2) solid var(--dj-focus); outline-offset: 2px; box-shadow: 0 0 0 calc(var(--dj-stroke-2) * 2 + 2px) var(--dj-focus-2); }
   .pd-sp-list { display: grid; gap: 6px; padding: 0; list-style: none; }
   .pd-sp-list li { display: grid; gap: 2px; padding-block-start: 6px; border-block-start: var(--dj-stroke) solid var(--dj-line); }

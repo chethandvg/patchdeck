@@ -34,7 +34,7 @@
   "guide.devices.sound.without": "There is no sound. Your songs still open.",
   "guide.devices.tab": "Bring in the sound of another tab",
   "guide.devices.tab.without": "The app does not offer the tab input. Everything else works.",
-  "guide.devices.tried": "Tried so far: the browsers Chromium and Firefox on one Windows laptop, and there without anybody listening. The page alone was looked at in WebKit, on which Safari is built. No phone, no iPhone, no iPad and no real Safari has run this version. No real controller, turntable or DJ sound card has been connected.",
+  "guide.devices.tried": "Tried so far: the browsers Chromium and Firefox on one Windows laptop, and Safari on a Mac and on a simulated iPhone, all without anybody listening. No real phone and no iPad has run this version. No real controller, turntable or DJ sound card has been connected.",
   "guide.devices.what": "What",
   "guide.devices.without": "Where the browser cannot do it",
   "guide.devices.yes": "Yes",

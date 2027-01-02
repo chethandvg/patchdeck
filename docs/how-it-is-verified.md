@@ -29,6 +29,7 @@ Every claim about the app stands in [claims.yaml](../claims.yaml) with how it is
   - everything fits, at fifteen sizes of window, in every state of the desk (`fit.mjs`);
   - the page turned sideways, every lesson by its own Show me, every word, and the visitor mode (`pages.mjs`);
   - the songs kept and played without a network, 500 of them, full storage (`library.mjs`); recording, sharing, microphone, another player, another tab, a controller, the loops, the space and the light show (`features.mjs`); the guide, the colours and new versions (`help.mjs`, `theme.mjs`, `update.mjs`).
+- **The live site in Safari itself** (`tests/safari/run.mjs`, run by `.github/workflows/safari.yml` on GitHub's Macs): on a Mac, in three sizes of window, and on simulated iPhones. One tap and the sound, pads and keys, written notes and changing one, the workshop, the recorder, a song's speed, what is there after a reload, and whether everything fits. It is not part of `check.sh`.
 
 ## Running the checks
 
@@ -50,9 +51,9 @@ CI: the shared `pages-deploy` workflow runs `npm ci` and `npm run build`, and th
 
 ## Not tested
 
-What nobody has tried, or what the tests cannot see. Everything ran on one Windows laptop, with the sound muted.
+What nobody has tried, or what the tests cannot see. But for Safari, everything ran on one Windows laptop, with the sound muted.
 
-- **No phone, no iPhone, no iPad and no Safari has run this version.** WebKit, Safari's engine, was tried on Windows, where it has no sound and no connection between devices. A phone's own bars, its keyboard, its camera and the feel of a real finger are not known.
+- **No real phone and no iPad has run this version.** Safari itself ran it on a Mac and on a simulated iPhone (above), and not everything: nobody played together there, and no song file was picked by hand. The feel of a real finger, a phone's camera and its speaker, and how fast a real iPhone is are not known. WebKit on Windows, in which everything else ran, has no sound and no connection between devices, and does not show some faults that Safari has.
 - **Nobody has played together on two real devices.** Both sides were pages of one browser, with a relay of the tests' own and a stand-in camera. No public relay, no two networks, no real Wi-Fi; how many friends a device serves is a guess.
 - **Nobody has heard it:** not the blend, the effects, Keep the key, the instruments, the space on headphones, nor how loud one part is against another. That the songs, the instruments and the pads are as loud as each other was measured with the meter of the standard, not by ear. The drum kit's clap and side stick stay 11 and 7 dB under its kick: their recordings begin with a spike that already fills the scale.
 - **No beginner has tried it.** That it can be understood without help is what it was made for, and nobody has checked it with a person.

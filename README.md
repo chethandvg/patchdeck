@@ -34,7 +34,7 @@ Part of **[Frequencies of Life](https://chethandvg.github.io/frequencies-of-life
 
 ## What has not been tried
 
-Everything here was tested on one Windows laptop with the sound muted: in Chromium and Firefox, and the page without sound in WebKit. **No phone, no iPhone and no Safari has run this version,** nobody has listened to it, nobody has played together on two real devices, and no real MIDI controller, turntable, microphone or DJ sound card has been connected. [The full list](docs/how-it-is-verified.md#not-tested).
+Everything here was tested on one Windows laptop with the sound muted: in Chromium and Firefox, and the page without sound in WebKit. The main things were also tried in Safari, on a Mac and on a simulated iPhone. **No real phone has run this version,** nobody has listened to it, nobody has played together on two real devices, and no real MIDI controller, turntable, microphone or DJ sound card has been connected. [The full list](docs/how-it-is-verified.md#not-tested).
 
 ## The documents
 

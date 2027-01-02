@@ -73,6 +73,19 @@
   .pd-say:empty { display: none; }
 
   /* a plain key of a list or a sheet, in the kit's colours */
+  /* A key is pressed, never read letter by letter: a press that lasts a little long must not pick its word for copying, as a phone
+     does with any text. The same on the desk itself. What is typed stays text (Safari hands "none" down to a field). */
+  :is(button, summary, select, label), .pd-frame { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  :is(input, textarea) { user-select: text; -webkit-user-select: text; }
+  /* A list to choose from is drawn here: Safari's own is a flat strip, whatever height it is given. Each place changes only what
+     differs there, by background-color, so that the arrow stays. */
+  select {
+    appearance: none; inline-size: 100%; min-inline-size: 0; min-block-size: 44px; padding: 4px 28px 4px 12px; border: 0; border-radius: var(--dj-r-2);
+    background: no-repeat right 17px top 50% / 5px 5px linear-gradient(45deg, transparent 50%, var(--dj-ink) 50%), no-repeat right 12px top 50% / 5px 5px linear-gradient(-45deg, transparent 50%, var(--dj-ink) 50%), var(--dj-well);
+    color: var(--dj-ink); font: 600 var(--dj-t-1)/1.2 var(--dj-font-label); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer;
+  }
+  @media (forced-colors: active) { select { appearance: auto; } }
+
   .pd-key {
     min-block-size: var(--dj-target);
     min-inline-size: var(--dj-target);
@@ -99,7 +112,7 @@
   .pd-tracks { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 10px; min-block-size: 0; position: relative; }
   .pd-tr-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
   .pd-tr-top > .pd-cap:only-child, .pd-tr-top > input[hidden] + .pd-cap { grid-column: 1 / -1; }
-  .pd-tr-top input[type="search"], .pd-lib-field :is(input, select) { inline-size: 100%; min-block-size: 48px; padding: 4px 14px; border: 0; border-radius: var(--dj-r-2); background: var(--dj-well); box-shadow: inset 0 var(--dj-stroke-2) 0 var(--dj-pit), inset 0 0 0 var(--dj-stroke) var(--dj-line); color: var(--dj-ink); font: 600 1rem/1.2 var(--dj-font-label); } /* 16 px: a phone does not zoom into the field */
+  .pd-tr-top input[type="search"], .pd-lib-field :is(input, select) { inline-size: 100%; min-block-size: 48px; padding: 4px 14px; border: 0; border-radius: var(--dj-r-2); background-color: var(--dj-well); box-shadow: inset 0 var(--dj-stroke-2) 0 var(--dj-pit), inset 0 0 0 var(--dj-stroke) var(--dj-line); color: var(--dj-ink); font: 600 1rem/1.2 var(--dj-font-label); } /* 16 px: a phone does not zoom into the field; it never does so for a list */ .pd-lib-field select { padding-inline: 12px 26px; font-size: var(--dj-t-1); }
   .pd-tr-top input::placeholder { color: var(--dj-ink-2); opacity: 1; }
   .pd-tr-note, .pd-tr-msg, .pd-tr-empty { margin: 0; font-family: var(--dj-font-num); font-size: var(--dj-t-1); font-stretch: 87.5%; line-height: 1.5; color: var(--dj-ink-2); }
   .pd-tr-msg { color: var(--dj-ink); }
