@@ -29,6 +29,9 @@ const NAMES = words({ f32: "recorder.format.exact", s16: "recorder.format.16bit"
 /** How a take ended, said where it did not end by the person's hand. */
 const STATE_WORDS = words({ recording: "recorder.is.recording", stopped: "recorder.is.stopped", recovered: "recorder.is.mended" });
 
+/** Whether the page has the sound workshop (main.js): a practice desk and a guest have none. */
+export const asked = { work: false };
+
 /** The strip of what was recorded. */
 class PdStrip extends HTMLElement {
   connectedCallback() {
@@ -149,6 +152,7 @@ class DjRecorder extends DjModule {
     if (!take) return;
     try {
       if (act === "download") await r.download(take);
+      else if (act === "work") this.dispatchEvent(new CustomEvent("pd-work", { bubbles: true, detail: { take } }));
       else if (act === "list") await r.download(take, true);
       else if (act === "save") await r.save(take);
       else if (act === "give") {
@@ -215,6 +219,7 @@ class DjRecorder extends DjModule {
               ? ""
               : [
                   key("download", html("recorder.download"), att("aria-label", "recorder.download.of", of)),
+                  asked.work ? key("work", html("recorder.work"), att("aria-label", "recorder.work.how", of)) : "",
                   key("list", html("recorder.played"), att("aria-label", "recorder.played.of", of)),
                   save ? key("save", html("recorder.save"), att("aria-label", "recorder.save.of", of)) : "",
                   gives(take.name) && key("give", html(gives(take.name) === "given" ? "event.give.done" : "event.give"), att("aria-label", gives(take.name) === "given" ? "event.give.done.of" : "event.give.of", of)),

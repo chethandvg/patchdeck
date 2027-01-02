@@ -19,6 +19,7 @@ The first four schemas are written from the code by `node scripts/schema.mjs`, a
 - [Sizes](#sizes)
 - [The messages of an event](#the-messages-of-an-event)
 - [The messages to the sound engine](#the-messages-to-the-sound-engine)
+- [Notes files](#notes-files)
 - [Made by other authors](#made-by-other-authors)
 
 <!-- /contents -->
@@ -153,6 +154,15 @@ The page tells the engine one thing at a time: set this control of this block to
 ```
 
 Adding, removing, switching and wiring are controls too. [web-audio-kit's README](https://github.com/chethandvg/web-audio-kit#the-message-format) lists every control of every block. In Patchdeck only `src/sound.js` sends them: a module says what its controls are worth ([adding-a-module.md](adding-a-module.md#2-the-sound-which-blocks-of-the-engine)), never when or how.
+
+## Notes files
+
+[Written notes](playing.md#written-notes) saves two files. Neither is one of the three above: both are formats that others read too.
+
+- `patchdeck-notes.mid` is a standard MIDI file (format 1, 960 ticks a quarter note): a first track with the title and the tempo, then one track a part, the drums on channel 10. It is written by web-audio-kit, whose tests hold it against a second writer of this project, message by message.
+- `patchdeck-notes.json` is a [`score@1`](https://github.com/chethandvg/biological-harmony), the project's own format for composed music: every note with its beat, its length, its pitch in Hz or its drum, and how hard it was played, exactly as it was played.
+
+**Open a file** reads both, and MIDI files of other programs (formats 0 and 1, up to 8 MB). A file that is neither is refused, and what is written stays.
 
 ## Made by other authors
 

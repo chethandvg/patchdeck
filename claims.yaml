@@ -289,6 +289,27 @@ claims:
     level: T
     statement: "A pad's own sound comes from a file or the microphone, which opens by Record alone and is closed when the take ends."
     tests: [tests/unit/tab.test.mjs, tests/browser/features.mjs]
+  - id: patchdeck:NOTES-EXACT
+    version: 1.0.0
+    level: T
+    statement: "What is played is written where it is played: on the real engine in Node every note and hit of a small band, played again, started on the same frame as the first time, and every step of the beat stood on its sixteenth."
+    tests: [tests/unit/notes.test.mjs]
+  - id: patchdeck:NOTES-HANDS
+    version: 1.0.0
+    level: T
+    statement: "Every key and pad that was tapped in Chromium and Firefox was written, shown, played again and in the MIDI file, and a friend's hit stood in the host's notes (in WebKit, which has no sound here, the pads)."
+    tests: [tests/browser/notes.mjs, tests/browser/together.mjs]
+  - id: patchdeck:NOTES-EDIT
+    version: 1.0.0
+    level: T
+    statement: "What is written can be changed by hand and taken back: in Chromium, Firefox and WebKit a note was picked with a finger, drawn with a mouse, moved by its keys and by the keyboard alone, added on an empty place and deleted; bars were played twice, cut out and copied, all parts together; after Undo every note stood where it was, and after a reload the changed ones did."
+    tests: [tests/unit/notes-edit.test.mjs, tests/browser/change.mjs]
+  - id: patchdeck:WORKSHOP
+    version: 1.0.0
+    level: T
+    statement: "A recording with noise and hum under speech, opened, helped with one key, cut, with music put under it, is heard without a gap while it is changed (Chromium, Firefox) and saved as a new recording within 0.4 LU of -16 LUFS in Chromium, Firefox and WebKit; the recording itself is only read."
+    tests: [tests/unit/workshop.test.mjs, tests/browser/workshop.mjs]
+    assumption: "The sounds are made by the test. Nobody has judged by ear how it sounds."
   - id: patchdeck:SPACE-HEARD
     version: 2.0.0
     level: T

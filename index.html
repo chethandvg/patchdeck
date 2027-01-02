@@ -35,6 +35,7 @@
       <header class="pd-bar">
         <button type="button" class="pd-cap pd-menu" data-opens="sheet-menu" data-t-aria-label="menu.how" aria-label="Menu: settings, help, share"><span data-icon="menu"><b id="where" data-t="app.title">Patchdeck</b></span></button>
         <pd-inputs id="inputs" hidden></pd-inputs>
+        <button type="button" class="pd-cap pd-square" id="notes-on" data-opens="sheet-notes" data-t-aria-label="notes.name" aria-label="Written notes" hidden><span data-icon="note"></span></button>
         <button type="button" class="pd-cap" id="start" hidden><span data-t="app.again">Sound on</span></button>
         <button type="button" class="pd-cap pd-square" id="turn" data-t-aria-label="turn.key" aria-label="Turn sideways" aria-pressed="false" hidden><span data-icon="turn"></span></button>
         <button type="button" class="pd-cap" id="together" data-main><span data-t="together.name">Play together</span></button>
@@ -78,11 +79,23 @@
         <button type="button" class="pd-key" data-opens="sheet-volume" data-t="menu.volume">Volume and headphones</button>
         <pd-help id="help"><a class="pd-key" href="./guide.html" data-t="help.name">Help</a></pd-help>
         <pd-lessons id="lessons"></pd-lessons>
+        <button type="button" class="pd-key" data-opens="sheet-notes" data-t="notes.name">Written notes</button>
+        <button type="button" class="pd-key" data-opens="sheet-work" data-t="work.name">Sound workshop</button>
         <button type="button" class="pd-key" data-opens="sheet-share" data-t="share.name">Save and share</button>
         <button type="button" class="pd-key" data-opens="sheet-join" data-t="menu.join">Join a friend</button>
         <button type="button" class="pd-key" data-opens="sheet-settings" data-t="settings.name">Settings</button>
         <button type="button" class="pd-key" id="update" data-t="app.update" hidden>Update</button>
       </div>
+    </div></dialog>
+    <dialog class="pd-sheet" id="sheet-notes" aria-labelledby="sheet-notes-h"><div class="pd-box pd-tall">
+      <header class="pd-sheet-head"><h2 id="sheet-notes-h" tabindex="-1" data-t="notes.heading">Notes</h2><button type="button" class="pd-key" data-shuts data-t="sheet.close">Close</button></header>
+    </div></dialog>
+    <dialog class="pd-sheet" id="sheet-work" aria-labelledby="sheet-work-h"><div class="pd-box pd-tall">
+      <header class="pd-sheet-head"><h2 id="sheet-work-h" tabindex="-1" data-t="work.heading">Workshop</h2><button type="button" class="pd-key" data-work="other" data-t="work.other" hidden>Another</button><button type="button" class="pd-key" data-shuts data-t="sheet.close">Close</button></header>
+    </div></dialog>
+    <dialog class="pd-sheet" id="sheet-notes-save" aria-labelledby="sheet-notes-save-h"><div class="pd-box">
+      <header class="pd-sheet-head"><h2 id="sheet-notes-save-h" tabindex="-1" data-t="notes.save.title">Save your notes</h2><button type="button" class="pd-key" data-shuts data-t="sheet.close">Close</button></header>
+      <div class="pd-roll"></div>
     </div></dialog>
     <dialog class="pd-sheet" id="sheet-share" aria-labelledby="sheet-share-h"><div class="pd-box">
       <header class="pd-sheet-head"><h2 id="sheet-share-h" tabindex="-1" data-t="share.name">Save and share</h2><button type="button" class="pd-key" data-shuts data-t="sheet.close">Close</button></header>

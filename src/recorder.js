@@ -465,6 +465,17 @@ export class Recorder extends EventTarget {
     return this.#ask("meta-done", { type: "meta", name: take.name, json: JSON.stringify(json), final: state !== "recording" }, [], take.name).catch(() => {});
   }
 
+  /**
+   * Takes in a sound that another part of the app wrote among the takes (the sound workshop): its small file, and the list again.
+   * @param {string} name @param {{ seconds: number, rate: number, channels: number, frames: number, bytes: number }} made
+   * @param {{ credits?: readonly string[], phones?: boolean }} [from] What goes with the takes it was made from: the credits it owes, and whether it is made for headphones.
+   */
+  async adopt(name, { seconds, rate, channels, frames, bytes }, { credits = [], phones = false } = {}) {
+    const json = { version: 1, name, format: "s16", mime: "audio/wav; 16-bit PCM", file: `${name}.wav`, sampleRate: rate, channels, bits: 16, exact: false, frames, seconds: at3(seconds), bytes, startedAt: new Date().toISOString(), state: "stopped", stopReason: "", dither: { kind: "tpdf", by: "web-audio-kit workshop.js" }, gaps: 0, doubles: 0, grown: 0, played: [], markers: [], credits: [...credits], phones };
+    await this.#ask("meta-done", { type: "meta", name, json: JSON.stringify(json), final: true }, [], name);
+    await this.refresh();
+  }
+
   /** The folder of takes in the origin's private storage (room.js). */
   folder() {
     return privateFolder(this.takes);

@@ -10,6 +10,7 @@ import { DjModule, announce } from "@chethandvg/design-system";
 import { MIDI_WORDS, keepMidiKeys } from "../device.js";
 import { moduleWords } from "../names.js";
 import { sayLine } from "../line.js";
+import { notesKey } from "../sheet.js";
 import { att, joined, says, t } from "../text.js";
 
 /** How long a bare click on a key (a screen reader, a switch) holds its note, in ms. */
@@ -30,7 +31,7 @@ export class DjPlayed extends DjModule {
 
   /** The row that says who has the computer's keys and the MIDI keyboard, and gives them. */
   get hands() {
-    return `<div class="ky"><dj-button name="hands" ${att("label", "keys.computer")} ${att("aria", "keys.computer.how")} toggle lamp></dj-button><dj-button name="midi" ${att("label", "keys.midi")} ${att("aria", "keys.midi.how")} toggle lamp></dj-button><p class="pd-say" name="has"></p></div>`;
+    return `<div class="ky"><dj-button name="hands" ${att("label", "keys.computer")} ${att("aria", "keys.computer.how")} toggle lamp></dj-button><dj-button name="midi" ${att("label", "keys.midi")} ${att("aria", "keys.midi.how")} toggle lamp></dj-button><p class="pd-say" name="has"></p></div>${notesKey()}`;
   }
 
   /** Joins the grid and the row to the module (called by wire). @param {Record<string, any>} p */

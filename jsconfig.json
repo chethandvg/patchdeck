@@ -24,6 +24,9 @@
       ],
       "@chethandvg/track-analysis/worker": [
         "./types/track-analysis-worker.d.ts"
+      ],
+      "abcjs/src/api/abc_tunebook_svg.js": [
+        "./types/abcjs.d.ts"
       ]
     }
   },

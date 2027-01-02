@@ -11,6 +11,8 @@
 //   - is a word cut, but for the names of songs and people, which may be as long as they like and end in dots
 // The pages are made with no sound (?demo), so that WebKit, which has none on Windows, lays out the same desk.
 
+import { wavFile } from './workshop.mjs';
+
 /** The window as it is once the browser's own bars are there: phones from the smallest sold to the largest, upright and on their side, then windows on computers. */
 export const PHONES = [[320, 454], [360, 560], [375, 548], [390, 664], [430, 740], [568, 232], [640, 280], [667, 325], [750, 340]];
 export const WIDE = [[768, 950], [960, 500], [1024, 600], [1280, 560], [1366, 620], [1900, 900]];
@@ -137,6 +139,58 @@ export async function everyState(page, look) {
     await page.evaluate((id) => { const d = document.getElementById(id); if (!d.open) { d.dispatchEvent(new CustomEvent('pd-opens')); d.showModal(); } }, sheet);
     await look(sheet.slice(6));
     await page.evaluate(() => document.querySelectorAll('dialog[open]').forEach((d) => d.close()));
+  }
+  // the sound workshop: nothing in it, then each of its steps with a sound
+  await page.evaluate(() => { const s = document.getElementById('sheet-work'); s.dispatchEvent(new CustomEvent('pd-opens')); s.showModal(); });
+  await look('workshop, empty');
+  await page.locator('#sheet-work input[type="file"]').setInputFiles({ name: 'A rather long name of a recording from last summer.wav', mimeType: 'audio/wav', buffer: wavFile(4, (t) => (t % 2 < 1.1 ? 0.05 : 0.0005) * Math.sin(2400 * t), 8000) });
+  await page.waitForFunction(() => window.patchdeck.workshop.work, null, { timeout: 15000 });
+  for (const step of ['look', 'cut', 'clean', 'tone', 'even', 'room', 'add', 'save']) {
+    await page.evaluate((s) => {
+      const w = window.patchdeck.workshop;
+      if (s === 'cut') w.marked = { from: 1, to: 2 };
+      if (s === 'add') w.change({ ...w.work, under: { id: 'x', name: 'Night bus', seconds: 3, gain: -8 } });
+      w.go(s);
+    }, step);
+    await look(`workshop, ${step}`);
+  }
+  await page.evaluate(() => { window.patchdeck.workshop.close(); document.querySelectorAll('dialog[open]').forEach((d) => d.close()); });
+  // written notes: an empty page, and a small band in both views
+  for (const view of ['', 'simple', 'sheet']) {
+    await page.evaluate((v) => {
+      const { book, notes } = window.patchdeck;
+      const at = (beat, hz) => ({ beat, beats: 1, hz, midi: 69 + 12 * Math.log2(hz / 440), velocity: 0.8, pan: 0 });
+      const four = Array.from({ length: 24 }, (_, i) => i);
+      // the app's own names, as of parts that were played here
+      const named = (id) => document.querySelector(`select[name="sound"] option[value="${id}"]`)?.textContent ?? id;
+      if (v) book.take({ schema: 'score@1', title: 'A band', tempo: [{ beat: 0, bpm: 100 }], meter: [{ beat: 0, beats: 4, unit: 4 }], length_beats: 24, made_by: { software: 'a test', version: '1' }, parts: [{ name: named('sitar-synth'), role: 'pluck', notes: four.map((i) => at(i, [220, 277.18, 329.63][i % 3])) }, { name: named('fluid-bass'), role: 'bass', notes: four.map((i) => at(i, 55)) }, { name: named('vcsl-drum-kit'), role: 'drums', notes: four.map((i) => ({ beat: i, beats: 0.25, drum: i % 2 ? 'snare' : 'kick', velocity: 0.8, pan: 0 })) }] });
+      const sheet = document.getElementById('sheet-notes');
+      sheet.dispatchEvent(new CustomEvent('pd-opens'));
+      sheet.showModal();
+      if (v) notes.view.value = v;
+      notes.show();
+    }, view);
+    if (view === 'sheet') await page.waitForSelector('.nt-page svg .abcjs-note', { state: 'attached', timeout: 15000 });
+    await look(`written notes, ${view || 'empty'}`);
+    if (view === 'simple') {
+      // its three pages for changing, a note and some bars picked
+      for (const page_ of ['note', 'bars', 'part']) {
+        await page.evaluate((p) => {
+          const { change } = window.patchdeck.notes;
+          change.start();
+          change.tabs.value = p;
+          change.tabs.dispatchEvent(new Event('input'));
+          if (p === 'note') change.act('next');
+        }, page_);
+        await look(`written notes, change: ${page_}`);
+      }
+      await page.evaluate(() => window.patchdeck.notes.change.done());
+    }
+    if (view === 'sheet') {
+      await page.evaluate(() => { const s = document.getElementById('sheet-notes-save'); s.dispatchEvent(new CustomEvent('pd-opens')); s.showModal(); });
+      await look('written notes, save');
+    }
+    await page.evaluate(() => [...document.querySelectorAll('dialog[open]')].reverse().forEach((d) => d.close()));
   }
 }
 

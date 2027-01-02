@@ -638,7 +638,7 @@ test('the settings table has the Library\'s columns on both rows; copies are kep
   assert.equal(capabilities({ navigator: { storage: {} }, Worker: able.Worker }).keepCopies, false);
   assert.equal(capabilities({ ...able, Worker: function () {} }).keepCopies, false); // a worker that runs no module
   assert.ok(isVideo({ name: 'a.wav', type: 'video/mp4' }) && isVideo({ name: 'a.MOV', type: '' }) && !isVideo({ name: 'a.mp4', type: 'audio/mp4' }) && !isVideo({ name: 'a.wav', type: '' }) && !isVideo({ name: 'mp4', type: '' }));
-  assert.deepEqual(FOLDERS, { library: 'library', takes: 'takes', practice: 'takes-practice' });
+  assert.deepEqual(FOLDERS, { library: 'library', takes: 'takes', practice: 'takes-practice', workshop: 'workshop' });
 });
 
 test('the choices for the Library are kept on the device as they are made, and read back; what cannot be read gives none', () => {

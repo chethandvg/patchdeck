@@ -20,7 +20,7 @@ import { DjModule, announce, axis, clamp, hzAt, say, shade, surface, tone } from
 import { KEY_CODES as COMPUTER_KEYS } from "@chethandvg/web-audio-kit/keys.js";
 import { DRUM_PATTERNS, DRUM_ROWS, DRUM_STEPS, KEYS, LOWEST_NOTE, OCTAVES, PADS, PAD_SOUNDS, ROLL_BEATS, deckOfPad, envelopeAt, hzOfNote, plays, timeOf } from "../kinds.js";
 import { sayLine } from "../line.js";
-import { moreKey, moreOf } from "../sheet.js";
+import { moreKey, moreOf, notesKey } from "../sheet.js";
 import { tabRule } from "../tabs.js";
 import { att, choices, esc, html, list, num, says, t } from "../text.js";
 import { bpmNumber, fraction, sayBars, sayBeats, sayNote, sayShort } from "../units.js";
@@ -52,7 +52,7 @@ class DjPads extends DjModule {
       <div class="pd-two"><dj-button name="own" ${att("label", "pads.own")} ${att("aria", "pads.own.load", { number: this.#own + 1 })}></dj-button><dj-button name="take" ${att("label", "pads.take")} ${att("aria", "pads.take.how")} toggle lamp></dj-button></div>
       <p class="pd-say" name="into">${esc(this.#into)}</p><p class="pd-say" name="takeSay" hidden></p>
       <div class="pd-three" name="made" hidden><dj-button name="hear" ${att("label", "pads.take.hear")}></dj-button><dj-button name="keep" ${att("label", "pads.take.keep")}></dj-button><dj-button name="drop" ${att("label", "pads.take.drop")}></dj-button></div>
-      <dj-knob name="level" ${att("label", "pads.level")} scale="level" default="0.8"></dj-knob>
+      <dj-knob name="level" ${att("label", "pads.level")} scale="level" default="0.8"></dj-knob>${notesKey()}
       <input name="file" type="file" accept="${ACCEPT}" hidden>`;
     return `<div class="pf pp"><dj-grid name="pads" ${att("label", "pads.name")} mode="pads" data-half="0"></dj-grid>
       <div class="pf-foot"><dj-button name="beat" ${att("label", "pads.beat")} ${att("aria", "pads.beat.how")} toggle lamp></dj-button><dj-button name="half" ${att("label", "pads.half")} ${att("aria", "pads.half.how")}></dj-button>${moreKey(this.label)}</div></div>${moreOf(this.label, more)}`;
@@ -211,7 +211,7 @@ class DjDrums extends DjModule {
     const more = `<dj-choice name="pattern" ${att("label", "drums.pattern")}></dj-choice>
       <div class="pd-field" role="group" ${att("aria-label", "drums.mutes")}><span class="dj-label" aria-hidden="true">${html("drums.mutes")}</span><div class="pd-four">${mutes}</div></div>
       <dj-knob name="swing" ${att("label", "drums.swing")}></dj-knob><dj-knob name="level" ${att("label", "drums.level")} scale="level" default="0.8"></dj-knob>
-      <div class="pd-two"><dj-button name="fill" ${att("label", "drums.fill")} toggle lamp></dj-button><dj-readout name="tempo" ${att("label", "drums.tempo")} ${att("unit", "deck.bpm")}></dj-readout></div>`;
+      <div class="pd-two"><dj-button name="fill" ${att("label", "drums.fill")} toggle lamp></dj-button><dj-readout name="tempo" ${att("label", "drums.tempo")} ${att("unit", "deck.bpm")}></dj-readout></div>${notesKey()}`;
     return `<div class="pf dm"><dj-choice class="dm-row" name="row" ${att("label", "drums.row")} value="0" options="${esc(DRUM_ROWS.map((r, i) => `${i}:${r.name}`).join("|"))}"></dj-choice>
       <div class="dm-rows"><div class="dm-names" aria-hidden="true">${DRUM_ROWS.map((r) => `<span>${esc(r.name)}</span>`).join("")}</div><dj-grid name="steps" ${att("label", "drums.steps", { sounds: list(DRUM_ROWS.map((r) => r.name)) })} mode="steps" data-row="0"></dj-grid></div>
       <div class="pf-foot"><dj-button name="play" ${att("label", "drums.play")} toggle lamp></dj-button>${moreKey(this.label)}</div></div>${moreOf(this.label, more)}`;

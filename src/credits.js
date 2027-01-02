@@ -20,6 +20,7 @@ export const CREDITS = Object.freeze([
   { id: "head", name: "credits.head", what: "credits.head.what", files: ["licenses/NOTICE-web-audio-kit.txt"] },
   { id: "analysis", name: "credits.analysis", what: "credits.analysis.what", files: ["licenses/analysis.txt"] },
   { id: "qr", name: "credits.qr", what: "credits.qr.what", files: ["licenses/qr.txt"] },
+  { id: "notes", name: "credits.notes", what: "credits.notes.what", files: ["licenses/notes.txt"] },
   { id: "link", name: "credits.link", what: "credits.link.what", files: ["licenses/link.txt"] },
   { id: "fonts", name: "credits.fonts", what: "credits.fonts.what", files: ["fonts/OFL-Unbounded.txt", "fonts/OFL-Martian-Mono.txt"] },
   { id: "apache", name: "credits.apache", what: "credits.apache.what", files: ["licenses/Apache-2.0.txt"] },

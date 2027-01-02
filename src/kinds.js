@@ -78,6 +78,7 @@ define("pads", {
       const { mode, bank, snap } = module.controls;
       if (mode === "samples") {
         const n = +bank * PADS + pad;
+        rig.book?.hit(module, n);
         if (rig.sound) rig.sound.hit(module, n, at);
         else if (n < PADS) module.shots.hit(n);
         return "";
@@ -238,6 +239,9 @@ define("synth", {
  *                             finger's and a computer key's is 1)
  *   lift(key, only)           it is let go; with `only`, just where the key still holds that very note
  *   silence()                 every key held is let go
+ *   sound(key, hz, velocity, frame), hush(key, note, frame)   the same for a written note that is played again (notes-play.js), on its
+ *                             engine frame, whatever key is kept to now
+ * What a hand plays is written down where the page writes notes (rig.book, notes.js).
  * A kind whose sounds are not equally loud of themselves says by what each key's is made so: `evened(key)`, a gain (the
  * instrument's, instruments.js). Only the engine gets it: the note, its light and a guest keep how hard the key was struck.
  * @param {any} module @param {import("./rig.js").Rig} rig
@@ -246,30 +250,43 @@ define("synth", {
 export function keyboard(module, rig, hzOf) {
   const notes = (module.notes = new Map());
   let pressed = 0;
-  module.press = (/** @type {number} */ key, /** @type {number} */ at = performance.now(), velocity = 1) => {
-    const hz = module.on ? hzOf(key) : null;
-    if (hz === null) return null;
+  /** @param {number} key @param {number} hz @param {number} velocity @param {number} [frame] */
+  const begin = (key, hz, velocity, frame) => {
     const had = notes.get(key);
     if (had?.held) {
       // the same key held twice (a finger and a computer key): the later note is the one that is held on, and the first is let go
       // where the key sounds another pitch by now (the tuning follows the deck's tempo)
       notes.delete(key);
-      if (had.hz !== hz) rig.sound?.note(module, had.hz, false);
+      if (had.hz !== hz) rig.sound?.note(module, had.hz, false, 1, frame);
     }
     makeRoom(notes);
-    const wait = rig.sound?.waits(module) ?? 0; // for the desk's beat (the instrument's Snap): its light waits with it
+    const wait = rig.sound?.waits(module, frame) ?? 0; // for the desk's beat (the instrument's Snap): its light waits with it
     const n = { hz, f: axis(hz), level: 0, age: -wait, wait, held: true, velocity, order: (pressed += 1) };
     notes.set(key, n);
-    module.pressedAt = at;
-    rig.sound?.note(module, hz, true, velocity * (module.evened?.(key) ?? 1));
+    rig.sound?.note(module, hz, true, velocity * (module.evened?.(key) ?? 1), frame);
     return n;
   };
-  module.lift = (/** @type {number} */ key, /** @type {unknown} */ only) => {
+  module.press = (/** @type {number} */ key, /** @type {number} */ at = performance.now(), velocity = 1) => {
+    const hz = module.on ? hzOf(key) : null;
+    if (hz === null) return null;
+    module.pressedAt = at;
+    const n = begin(key, hz, velocity);
+    rig.book?.down(module, key, n);
+    return n;
+  };
+  module.sound = (/** @type {number} */ key, /** @type {number} */ hz, /** @type {number} */ velocity, /** @type {number} */ frame) => (module.on && !module.handing ? begin(key, hz, velocity, frame) : null);
+  module.hush = (/** @type {number} */ key, /** @type {unknown} */ only, /** @type {number} */ frame) => end(key, only, frame);
+  /** @param {number} key @param {unknown} only @param {number} [frame] */
+  const end = (key, only, frame) => {
     const n = notes.get(key);
-    if (!n?.held || (only && only !== n)) return;
+    if (!n?.held || (only && only !== n)) return false;
     // one let go before its beat sounds for as long as it was held (the engine's rule)
     Object.assign(n, { held: false, off: n.age < 0 ? n.age + n.wait : n.age });
-    rig.sound?.note(module, n.hz, false);
+    rig.sound?.note(module, n.hz, false, 1, frame);
+    return true;
+  };
+  module.lift = (/** @type {number} */ key, /** @type {unknown} */ only) => {
+    if (end(key, only)) rig.book?.up(module, key);
   };
   module.silence = () => {
     for (const [key, n] of notes) if (n.held) module.lift(key);

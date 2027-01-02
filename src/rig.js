@@ -70,13 +70,13 @@ import { num, t } from "./text.js";
  * @property {(module: Module) => Promise<string>} sync Sync on: resolves with what the deck says ("Sync on"; says() puts its name before it).
  * @property {() => number} now The engine frame now, as the page can tell.
  * @property {{ sampleRate: number }} ctx The audio context.
- * @property {(module: Module, n: number, at?: number) => void} hit Pads: sound `n`, at once (or on engine frame `at`) with Snap off, else on the desk's next snapped beat.
+ * @property {(module: Module, n: number, at?: number, written?: boolean) => void} hit Pads: sound `n`, at once (or on engine frame `at`) with Snap off or `written`, else on the desk's next snapped beat.
  * @property {(deck: any, i: number, snap: number) => string} cueJump Pads in Cues mode: a deck's cue point, set or jumped to.
  * @property {(deck: any, beats: number, pads: Module) => string} roll Pads in Loop roll mode: a deck repeats `beats` while a pad of `pads` is held; what to say.
  * @property {(deck: any) => void} unroll The roll's pad is let go.
  * @property {Map<string, unknown>} rolls The loop rolls held, by deck.
- * @property {(module: Module, hz: number, on: boolean, velocity?: number) => void} note A note at `hz` of the synth or an instrument starts, or is let go.
- * @property {(module: Module) => number} waits How long a note started now waits for the desk's beat, in seconds.
+ * @property {(module: Module, hz: number, on: boolean, velocity?: number, frame?: number) => void} note A note at `hz` of the synth or an instrument starts, or is let go (on engine frame `frame`).
+ * @property {(module: Module, frame?: number) => number} waits How long a note started now waits for the desk's beat (or for engine frame `frame`), in seconds.
  * @property {() => string} leadName The letter of the deck the desk's clock follows, or "".
  * @property {(key: number) => number} noteHz A key's pitch in Hz (pitch-math).
  */
@@ -150,6 +150,8 @@ export class Rig extends EventTarget {
   keys = null;
   /** @type {import("./instruments.js").Packs | null} The recorded instruments' packs (instruments.js); the page sets it. */
   packs = null;
+  /** @type {import("./notes.js").NoteBook | null} Where what is played is written down (notes.js); the page sets it. */
+  book = null;
   /** @type {((module: Module, seconds: number) => void) | null} On a guest's page: writes the module's `out` as the host tells it (link/far-rig.js). */
   far = null;
   /** The master's highest level on this device (`most`), as a place of its Level fader. */
@@ -391,6 +393,7 @@ export class Rig extends EventTarget {
   step(seconds) {
     this.beat += (seconds * this.bpm) / 60;
     this.sound?.step(seconds);
+    this.book?.step(seconds);
     for (const module of this.modules.values()) {
       if (this.sound) this.sound.out(module, seconds);
       else if (this.far) this.far(module, seconds);

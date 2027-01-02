@@ -28,6 +28,9 @@ export const moreKey = (label) => `<button type="button" class="pd-cap pd-more" 
 /** A part's sheet More: what it can do beside what is on its face, and the key that takes it off the desk. @param {string} label @param {string} body markup @param {boolean} [stays] it cannot leave */
 export const moreOf = (label, body, stays = false) => sheetOf("more", label, `<div class="pd-roll">${body}</div>`, stays ? "" : `<button type="button" class="pd-key" data-leaves>${html("desk.leave")}</button>`);
 
+/** The key to what is written of what is played (notes-view.js), for More of every part that plays notes. */
+export const notesKey = () => `<button type="button" class="pd-key" data-opens="sheet-notes">${html("notes.name")}</button>`;
+
 /** Pages behind one choice. @param {string} label @param {readonly (readonly [string, string, string])[]} pages [its name, its title, its markup] */
 export const pagesOf = (label, pages) =>
   `<dj-choice class="pd-tabs" label="${esc(label)}" value="${pages[0][0]}" options="${esc(pages.map(([name, title]) => `${name}:${title}`).join("|"))}"></dj-choice><div class="pd-roll">${pages.map(([name, , body], i) => `<div class="pd-page" data-page="${name}"${i ? " hidden" : ""}>${body}</div>`).join("")}</div>`;

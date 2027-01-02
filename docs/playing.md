@@ -15,6 +15,8 @@ This is the long form: what each part does, exactly, with its limits and the rea
   - [A sound of your own for a pad](#a-sound-of-your-own-for-a-pad)
   - [Loops](#loops)
   - [Recording](#recording)
+  - [Written notes](#written-notes)
+  - [The sound workshop](#the-sound-workshop)
   - [The light show](#the-light-show)
   - [The hardware controller (MIDI)](#the-hardware-controller-midi)
   - [The microphone and another player](#the-microphone-and-another-player)
@@ -143,6 +145,49 @@ The loops record what hands play, the drums, the keys, the synth and the beat, n
 - **The strip** prints the recording out like a chart recorder: a column a second, newest on the right, the markers as ink lines.
 - **Takes:** each is named by its start (`take-2026-12-11-2057-21`; a second take started in the same second gets `-2`) and listed with its length, format and size, with **Download** (the sound), **What was played** (the `.json`), **Save** (both into a folder you pick, where the browser lets a page do that) and **Delete**, which asks for a second press; with the keys, the focus then goes on to the next take. Takes stay on this device until you delete them.
 - **It stops cleanly, keeping what was written,** when the site's storage runs out (or less than 64 MiB is left, the settings table's `recordMarginMB`), at the 4 GiB limit of a WAV file (at 48 kHz: 3 h 6 min of Best, 6 h 12 min of Good, computed), when the recorder leaves the desk or is switched off; the page says why, in plain words (the browser's own message goes to the console). The file is then a whole WAV of whole frames.
+
+### Written notes
+
+The menu's **Written notes** writes down what is played. Tap **Write**: the sheet closes, you play, and a note at the top of the screen shows that it is on. Written are
+
+- every key of an instrument or the synth: which one, when, how long and how hard;
+- every pad that plays a sound;
+- the beat, from its steps, exactly where the engine plays them;
+- what friends play on your desk, whoever they are.
+
+Not written is what the songs play: their notes are in the sound, and the app does not guess them. Loops are written once, as they are played in. On a friend's own page the friend's own notes are written.
+
+A note stands where you meant it: you play to what you hear, which is late by the delay of your output, so that delay is taken off. What **Snap** sets on the beat stands on the beat. With a song or the beat on, the bars are the music's; when another song takes over, the notes go on at the same beat of a bar. With no music on, your first note is the first beat, at the tempo the desk shows.
+
+**Simple** shows each note as a bar in the colour of its pitch, exactly as long as it was held, with its name beside it. **Sheet music** shows the same notes as musicians read them: rounded to a sixteenth, in the key the notes keep to best, drums on a staff of their own. Both show one part or everything, as many bars as fit, a page at a time.
+
+**Play** plays them again from the first bar in sight, on the instruments and pads of your desk; their keys light, and you can play along. With music on it goes with the music, from its next bar; else in the tempo it was written in. A part whose instrument is not on the desk any more is played by another one, in its nearest octave; what nothing can play is said by name.
+
+**Edit** changes what is written, on the coloured bars. Undo takes back change after change, until Done.
+
+- **Note:** a tap picks a note and plays it. The keys make it higher, lower, earlier, later, shorter or longer, a sixteenth at a time, or take it away; drawn with a finger or a mouse it goes up and down the notes of the key and along the bar, and its end makes it longer. A tap on an empty place adds one. With one part chosen, the notes of its key from a little under its lowest to a little over its highest stand there to be tapped, and for drums every sound of theirs. With a keyboard: the arrows, + and -, N for the next note, Delete, Ctrl+Z.
+- **Bars:** a tap picks a bar, sliding along picks more. They are copied, put elsewhere, played twice, taken out, made higher or lower, and put on the beat (sixteenths, and thirds of a beat where somebody played triplets). With Everything chosen, bars that are put in or taken out move what follows, for all parts together; with one part chosen the others stay as they are.
+- **Part:** another sound, louder, softer, or away with it.
+
+**Save** prints the sheet music (or makes a PDF, by the browser's own print window), gives a MIDI file or a notes file ([their formats](file-formats.md#notes-files)), opens one, and begins a new page. What stood there before a file or a new page took its place comes back by **Back to the earlier notes**. The last notes are kept on the device. Notes can also come by a link (`#notes=` and a packed MIDI file): they are in the address itself, and the part after `#` is never sent to a server. A book holds up to 30,000 notes, about an hour of a full band.
+
+### The sound workshop
+
+The menu's **Sound workshop** works on a sound that is finished: one of your recordings (**Work on it** in their list opens it here too), the song on a deck, or a file of the device. The sound itself is never changed; what you make is a new recording.
+
+It listens to it first and says what it heard: a hum from the mains, a steady noise, a top that was cut off, parts that are much louder than others, long pauses, a sound that is too soft or goes over the top. **Do what helps** sets what helps against it. Then there are seven steps, one at a time, in any order:
+
+- **Cut:** slide over the picture to mark a piece (or put the line somewhere and tap From here, To here), then cut it out or keep only it. Long pauses get short with one key, and the end fades out with another. A cut is no click: the two sides go over into each other within 5 ms.
+- **Clean:** a steady noise (hiss, a fan) goes down by up to about 20 dB; what it sounds like is learnt from the quietest moments, so there must be some. Hum goes at 50 or 60 Hz with its overtones.
+- **Tone:** low, middle and high, by up to 12 dB.
+- **Even out:** soft passages come up and loud ones down, as a hand on the fader would do it, and the peaks are held.
+- **Echo and room.**
+- **Add a sound:** another one behind it, or music under it, which gets softer by 12 dB while somebody speaks.
+- **Save:** as loud as it is, as speech (-16 LUFS) or as music (-14 LUFS), with no true peak over -1 dB, as a 16-bit WAV file with its name in it. It is then among your recordings, and one key puts it among the songs.
+
+It plays from the line on, and what you change is heard within a second: a few seconds are made at a time, ahead of what sounds. Before is the sound as it was, Now as it will be; both run side by side, so the key only changes over. While a stretch is played, its loudness is an estimate that can be a shade off; the saved one is measured. All of this happens on the device, in a thread of its own. WAV files, and so your recordings of Best and Good, are read and written piece by piece; any other file has to fit into memory as a song does.
+
+The tools are web-audio-kit's (`workshop.js`), and its claims hold what they do.
 
 ### The light show
 

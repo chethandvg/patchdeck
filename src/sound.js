@@ -1344,18 +1344,21 @@ export class Sound {
 
   /**
    * A pad's hit: sound `n` of the pads, at once or on the desk's next snapped beat (the engine snaps it); with Snap off
-   * and `at`, on that engine frame. Its light starts when it sounds.
+   * and `at`, on that engine frame; so too with `written`, whatever Snap says (a written note that is played again). Its light
+   * starts when it sounds.
    * @param {Module} module
    * @param {number} n
    * @param {number} [at]
+   * @param {boolean} [written]
    */
-  hit(module, n, at) {
+  hit(module, n, at, written = false) {
     const block = this.made.get(module.id)?.blocks[0];
     if (block === undefined) return;
-    const snap = +module.controls.snap;
+    const snap = written ? 0 : +module.controls.snap;
     const now = this.now();
     const frame = snap > 0 ? undefined : at;
-    this.engine.send({ block, control: "hit", value: n, ...(frame !== undefined && { frame }) });
+    const hit = [{ block, control: "hit", value: n }];
+    this.engine.send((written ? this.#unsnapped(module, block, hit) : hit).map((m) => (frame === undefined ? m : { ...m, frame })));
     const wait = Math.max(0, (snap > 0 ? this.beatFrameAfter(snap, now) : (frame ?? now)) - now);
     const time = this.ctx.currentTime;
     strike(this.hits, `${module.id}|${n}`, time + wait / this.ctx.sampleRate + (this.lateMs ?? 0) / 1000, time);
@@ -1430,19 +1433,29 @@ export class Sound {
 
   /**
    * A note of the synth or an instrument starts, as loud as `velocity` (0 to 4, 1 a quarter of full scale), or is let go; a note is known by its
-   * frequency.
+   * frequency. `frame`: the engine frame it does so on, past the module's Snap (left out: now, or as Snap says).
    * @param {Module} module
    * @param {number} hz
    * @param {boolean} on
    * @param {number} [velocity]
+   * @param {number} [frame]
    */
-  note(module, hz, on, velocity = 1) {
+  note(module, hz, on, velocity = 1, frame = undefined) {
     const block = this.made.get(module.id)?.blocks[0];
-    if (block !== undefined) this.engine.send(on ? [{ block, control: "velocity", value: velocity }, { block, control: "note_on", value: hz }] : [{ block, control: "note_off", value: hz }]);
+    if (block === undefined) return;
+    const begin = [{ block, control: "velocity", value: velocity }, { block, control: "note_on", value: hz }];
+    this.engine.send((on ? (frame === undefined ? begin : this.#unsnapped(module, block, begin)) : [{ block, control: "note_off", value: hz }]).map((m) => (frame === undefined ? m : { ...m, frame })));
   }
 
-  /** How long a note started now waits for the desk's beat (its module's Snap), in seconds, as the page can tell; the engine lands it on the frame. @param {Module} module */
-  waits(module) {
+  /** Messages that start something on a frame of its own, past the module's Snap. @param {Module} module @param {number} block @param {any[]} messages */
+  #unsnapped(module, block, messages) {
+    const snap = Number(module.controls.snap ?? 0);
+    return snap > 0 ? [{ block, control: "snap", value: 0 }, ...messages, { block, control: "snap", value: snap }] : messages;
+  }
+
+  /** How long a note started now waits for the desk's beat (its module's Snap), or for `frame`, in seconds, as the page can tell; the engine lands it on the frame. @param {Module} module @param {number} [frame] */
+  waits(module, frame) {
+    if (frame !== undefined) return Math.max(0, frame - this.now()) / this.ctx.sampleRate;
     const snap = module.type === "instrument" ? Number(module.controls.snap) : 0;
     const now = this.now();
     return snap > 0 ? Math.max(0, this.beatFrameAfter(snap, now + this.engine.glideFrames) - now) / this.ctx.sampleRate : 0;

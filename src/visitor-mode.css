@@ -4,6 +4,7 @@
    data-pd-library: visitors may pick songs. Every colour, size and time is a token of the kit. */
 @layer sheets {
   /* the owner's keys */
+  :root[data-pd-visitors] :is([data-opens="sheet-notes"], [data-opens="sheet-work"]) { display: none !important; } /* nothing a visitor plays is written down, and nobody works on recordings */
   :root[data-pd-visitors] .pd-bar > :is(.pd-menu, #together, #start, pd-inputs) { display: none !important; }
   /* keys that reach the device or take away what a visitor cannot bring back */
   :root[data-pd-visitors] :is([data-leaves], dj-deck :is([name="unload"], [name="reading"], [name="cue"]), dj-channel [name="cue"], dj-pads :is([name="own"], [name="into"], [name="file"], [name="take"], [name="takeSay"], [name="made"]), dj-synth [name="delay"], dj-visuals :is([name="full"], [name="second"]), dj-space [name="ears"]) { display: none !important; }

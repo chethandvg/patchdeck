@@ -88,6 +88,8 @@ export const GUIDE = Object.freeze([
       ["guide.keys.press", "guide.keys.press.does"], ["guide.keys.escape", "guide.keys.escape.does"],
       ["guide.keys.low", "guide.keys.low.does"], ["guide.keys.high", "guide.keys.high.does"]],
   ] },
+  { id: "notes", title: "notes.name", parts: [["list", "guide.notes.1", "guide.notes.2", "guide.notes.3", "guide.notes.4", "guide.notes.6", "guide.notes.5"]] },
+  { id: "work", title: "work.name", parts: [["list", "guide.work.1", "guide.work.2", "guide.work.3", "guide.work.4", "guide.work.5"]] },
   { id: "also", title: "guide.also", parts: [["list", "guide.also.lessons", "guide.also.share", "guide.also.colour", "guide.also.visitors", "guide.also.loudest", "guide.also.update"]] },
   { id: "late", title: "guide.late", parts: [
     ["p", "guide.late.about"],

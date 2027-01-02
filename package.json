@@ -27,6 +27,7 @@
     "@fontsource-variable/martian-mono": "5.3.1",
     "@fontsource-variable/unbounded": "5.3.1",
     "@noble/secp256k1": "3.3.0",
+    "abcjs": "6.7.3",
     "jsqr": "1.4.0",
     "uqr": "0.1.3"
   },

@@ -18,7 +18,7 @@ import { Engine, PROCESSOR_URL, compileEngine } from "@chethandvg/web-audio-kit/
 import { decodeFile, soundFormat } from "@chethandvg/web-audio-kit/decode.js";
 import { mp4Header } from "@chethandvg/web-audio-kit/mp4.js";
 import { ANALYSIS_RATE, Analyses, analysisDue, factsOf, fitsAnalysis, keepMarks } from "./analysis.js";
-import { askLastingStorage, blockMs, canAnalyse, canPlay, capabilities, connectRoute, decoderAt, deckRoom, deckShare, deviceSettings, engineLimits, fitsMemory, headerSound, keepGuest, keepPhones, keptEars, keptRoute, keptSink, keptVisitors, keepVisitors, keepLibrary, keptLibrary, keptMidiKeys, lockScreen, playsType, routesHere, screenAwake, soundOf, startFromTap, watchSound } from "./device.js";
+import { askLastingStorage, blockMs, canAnalyse, canPlay, capabilities, connectRoute, decoderAt, deckRoom, deckShare, deviceSettings, engineLimits, fitsMemory, headerSound, keepGuest, keepPhones, keptEars, keptRoute, keptSink, keptVisitors, keepVisitors, keepLibrary, keptLibrary, keptMidiKeys, lockScreen, outputDelay, playsType, routesHere, screenAwake, soundOf, startFromTap, watchSound } from "./device.js";
 import { Blend } from "./blend.js";
 import { calmly } from "./calm.js";
 import { DeskSheet } from "./desk-sheet.js";
@@ -60,6 +60,11 @@ import "./limit-panel.js";
 import { Packs } from "./instruments.js";
 import "./lessons.js";
 import { PlayKeys } from "./play-keys.js";
+import { NoteBook } from "./notes.js";
+import { NotePlayer } from "./notes-play.js";
+import { LINK, NotesSheet } from "./notes-view.js";
+import { WorkshopSheet } from "./workshop-view.js";
+import { asked as recordings } from "./modules/recorder.js";
 import { PracticeStore, practising } from "./practice.js";
 import { LINES, Rig, leadDeck as leadOf, sidesOf, tempoBpm } from "./rig.js";
 import { FOLDERS, MIB } from "./room.js";
@@ -156,7 +161,7 @@ const leadDeck = () => /** @type {any} */ (leadOf(rig));
  * (on a guest's page: it is at one).
  * While it is, the screen stays awake and a new version of the app waits (sw.js): it never lands in the middle of a set.
  */
-const musicOn = () => recorder.state.recording || inputs.active || pageEvent.on || !!(/** @type {any} */ (hooks).guest?.busy) || [...rig.modules.values()].some((m) => (m.type === "deck" ? !!m.deck?.playing : m.type === "drums" ? m.on && !!m.controls.play : m.type === "looper" && m.on && !!m.controls.playing && /** @type {any} */ (m).layers?.length > 0));
+const musicOn = () => recorder.state.recording || book.writing || player.playing || inputs.active || pageEvent.on || !!(/** @type {any} */ (hooks).guest?.busy) || [...rig.modules.values()].some((m) => (m.type === "deck" ? !!m.deck?.playing : m.type === "drums" ? m.on && !!m.controls.play : m.type === "looper" && m.on && !!m.controls.playing && /** @type {any} */ (m).layers?.length > 0));
 /** The lock screen's Play and Pause (and a headset's) work the deck that leads. */
 const lock = lockScreen((on) => /** @type {any} */ (leadDeck())?.play?.(on));
 /** What follows from whether music is made: the screen stays awake, Update waits, the lock screen says what plays. */
@@ -305,20 +310,41 @@ $("inputs").mount({ rig, inputs, desk });
 // an instrument was chosen: its sound is brought in once the sound is on, which this tap may start (instruments.js, want)
 desk.addEventListener("pd-start", () => asGuest || startSound().catch(() => {})); // on a co-host's desk the host has the sound
 
+// --- written notes: what is played is written down, shown, played again and saved ------------------
+/** How late what the engine plays is heard (ms): a hand plays to what it hears. */
+const heardLate = () => (sound && ctx ? outputDelay(ctx, row).totalMs : 0);
+const book = (rig.book = new NoteBook(rig, heardLate));
+const player = new NotePlayer(rig, heardLate);
+rig.addEventListener("stop", () => player.stop());
+const notes = new NotesSheet({ dialog: $("sheet-notes"), saves: $("sheet-notes-save"), lamp: $("notes-on"), book, player, start: startSound, tell, store: practising || demo ? null : store, plays: !asGuest });
+for (const of of [book, player]) of.addEventListener("change", musicChanged);
+// notes that came with the page's address (Patchdeck's own links, made by other programs too); a reload does not bring them again
+if (location.hash.startsWith(LINK)) {
+  const { hash } = location;
+  history.replaceState(null, "", location.pathname + location.search);
+  notes.brought(hash);
+}
+
 // how late this output is: the delay tool stands where the outputs are chosen, with the volume (delay.js)
 const delay = /** @type {any} */ (rig).delay = { row, start: startSound };
 /** Finished sound that may be handed to the phones of an event (event/speakers.js): files alone, so a live input can never be picked. */
-/** @type {any} */ (rig).finished = {
+const finished = /** @type {any} */ (rig).finished = {
   start: startSound,
   list: () => [
     ...loadedDecks().filter((m) => tracks.list.has(m.deck.track.id)).map((m) => ({ kind: "deck", id: m.deck.track.id, name: m.deck.track.title, letter: m.spec.deck })),
     ...recorder.list.filter((x) => x.state !== "recording" && x.bytes > 0).map((x) => ({ kind: "take", id: x.file, name: x.name })),
     ...[...tracks.list.values()].map((e) => ({ kind: "track", id: e.id, name: e.name })),
   ],
-  /** Reads and decodes one of them; inside a press, since the browser may ask for its file. @param {{ kind: string, id: string }} what */
-  async read({ kind, id }) {
-    const file = kind === "take" ? await (await (await recorder.folder()).getFileHandle(id)).getFile() : await tracks.file(id, true);
+  /** The file of one of them; inside a press, since the browser may ask for it. @param {{ kind: string, id: string }} what */
+  file: async ({ kind, id }) => (kind === "take" ? (await (await recorder.folder()).getFileHandle(id)).getFile() : tracks.file(id, true)),
+  /** Reads and decodes one of them. @param {{ kind: string, id: string }} what */
+  async read(what) {
+    const file = await finished.file(what);
     if (!file) throw because(t("speaker.nofile"));
+    return finished.decode(file);
+  },
+  /** @param {File} file */
+  async decode(file) {
     if (!fitsMemory(file, row)) throw because(t("speaker.large"));
     const s = await startSound();
     const read = await readFile(file, false);
@@ -326,6 +352,27 @@ const delay = /** @type {any} */ (rig).delay = { row, start: startSound };
     return decodeRead(s, read).catch((err) => Promise.reject(outOfMemory(err) ? because(t("speaker.large")) : plain(unreadable(file.name, kindOf?.name ?? null, { reason: readerReason(err), plays: kindOf && playsType(kindOf.type) }))));
   },
 };
+
+// --- the sound workshop: a recording or a song is worked on, heard as it was and as it is now, and saved as a new recording ----
+const workshop = new WorkshopSheet({
+  dialog: /** @type {HTMLDialogElement} */ ($("sheet-work")),
+  list: () => finished.list().filter((/** @type {any} */ x) => x.kind !== "track"),
+  file: (what) => finished.file(what),
+  decode: (file) => finished.decode(file),
+  start: startSound,
+  beside: (who, gain, on) => rig.beside(who, gain, on),
+  recorder,
+  keep: practising || demo ? null : (file) => tracks.add([file]),
+});
+recordings.work = !asGuest && !demo && !practising; // a lesson's practice desk keeps its takes apart
+if (!recordings.work) for (const key of document.querySelectorAll('[data-opens="sheet-work"]')) /** @type {HTMLElement} */ (key).hidden = true; // a guest makes no sound of its own
+desk.addEventListener("pd-work", (/** @type {CustomEvent} */ e) => {
+  const take = recorder.list.find((x) => x.name === e.detail.take);
+  if (!take) return;
+  shutAll();
+  openSheet($("sheet-work"));
+  workshop.open({ kind: "take", id: take.file, name: take.name });
+});
 
 // --- the recorder: Record asks for the sound first (it may start only from a tap), then the take ------------------
 desk.addEventListener("pd-record", async (/** @type {CustomEvent} */ e) => {
@@ -949,4 +996,4 @@ function keepVersions() {
   });
 }
 
-Object.assign(hooks, { tracks, analyses, list, row, caps, awake, lock, musicOn, startSound, useSetup, loadOnto, deskSheet, kept, share, inputs, event: pageEvent, together, blend, own, levelLimit, themes, themeEditor: $("theme-edit"), visitors: $("visitors"), begin, ready: true });
+Object.assign(hooks, { book, player, notes, workshop, tracks, analyses, list, row, caps, awake, lock, musicOn, startSound, useSetup, loadOnto, deskSheet, kept, share, inputs, event: pageEvent, together, blend, own, levelLimit, themes, themeEditor: $("theme-edit"), visitors: $("visitors"), begin, ready: true });

@@ -13,48 +13,13 @@
 
 import { MADE_INSTRUMENTS, PACKS_BASE, chooseInstrument, packUrl, readManifest } from "@chethandvg/web-audio-kit/instruments.js";
 import { MADE } from "@chethandvg/web-audio-kit/table.js";
+import { SOUNDS } from "./sound-table.js";
 import { num, t, words } from "./text.js";
 import { sayLength } from "./units.js";
 import { whyOf } from "./why.js";
 
-/**
- * How each instrument is offered: its family (the group it stands in in the list) and its surface:
- *   keys     a keyboard of two octaves
- *   grid     a grid of notes, only those of the key where one is kept
- *   strings  strings to strum: `chord` a guitar's six in a chord of the key, `scale` one string a note of the key, `drone`
- *            the four of a tanpura (the fifth, twice the upper root, the root)
- *   heads    drum heads: `kit` one for each drum of the pack, `scale` a drum tuned to eight notes of the key
- * @typedef {{ family: keyof typeof FAMILY_NAMES, look: "keys" | "grid" | "strings" | "heads", tuned?: "chord" | "scale" | "drone" | "kit", count?: number, up?: boolean }} Offer
- * @type {Readonly<Record<string, Offer>>}
- */
-export const SOUNDS = Object.freeze({
-  "fluid-piano": { family: "keys", look: "keys" },
-  "organ-synth": { family: "keys", look: "keys" },
-  "harmonium-synth": { family: "keys", look: "keys" },
-  "fluid-nylon-guitar": { family: "plucked", look: "strings", tuned: "chord" },
-  "fluid-steel-guitar": { family: "plucked", look: "strings", tuned: "chord" },
-  "pluck-synth": { family: "plucked", look: "strings", tuned: "chord" },
-  "harp-synth": { family: "plucked", look: "strings", tuned: "scale", count: 15, up: true },
-  "fluid-sitar": { family: "plucked", look: "strings", tuned: "scale", count: 8 },
-  "sitar-synth": { family: "plucked", look: "strings", tuned: "scale", count: 8 },
-  "tanpura-synth": { family: "plucked", look: "strings", tuned: "drone" },
-  "fluid-violin": { family: "bowed", look: "keys" },
-  "fluid-cello": { family: "bowed", look: "keys" },
-  "fluid-strings": { family: "bowed", look: "keys" },
-  "fluid-bass": { family: "bass", look: "keys" },
-  "bass-synth": { family: "bass", look: "keys" },
-  "fluid-flute": { family: "wind", look: "keys" },
-  "voice-synth": { family: "wind", look: "keys" },
-  "vcsl-marimba": { family: "bars", look: "grid" },
-  "vcsl-vibraphone": { family: "bars", look: "grid" },
-  "bars-synth": { family: "bars", look: "grid" },
-  "bells-synth": { family: "bars", look: "grid" },
-  "chimes-synth": { family: "bars", look: "grid" },
-  "kalimba-synth": { family: "bars", look: "grid" },
-  "vcsl-drum-kit": { family: "drums", look: "heads", tuned: "kit" },
-  "vcsl-hand-drums": { family: "drums", look: "heads", tuned: "kit" },
-  "tabla-synth": { family: "drums", look: "heads", tuned: "scale", count: 8 },
-});
+export { EVENED, SOUNDS, evened } from "./sound-table.js";
+
 /** What a saved desk's `sound` may hold: none yet, or an instrument's id. */
 export const SOUND_IDS = Object.freeze(["", ...Object.keys(SOUNDS)]);
 
@@ -99,47 +64,6 @@ export const DRUM_NAMES = /** @type {Readonly<Record<string, Readonly<Record<str
     "vcsl-hand-drums": words({ 60: "drum.bongo.high", 61: "drum.bongo.low", 62: "drum.bongo.muted", 63: "drum.conga", 64: "drum.conga.muted", 65: "drum.quinto", 66: "drum.tumba", 67: "drum.darbuka.1", 68: "drum.darbuka.2", 69: "drum.darbuka.3", 70: "drum.darbuka.4", 71: "drum.darbuka.5", 72: "drum.frame.large", 73: "drum.frame.small", 74: "drum.frame.muted", 75: "drum.cajon.1", 76: "drum.cajon.2", 77: "drum.cajon.3" }),
   })
 );
-
-/**
- * By how many decibels each instrument is turned, so that all are as loud as each other under the same hand: of themselves
- * they are up to 19 dB apart. Measured, not chosen (the design folder's sound-quality/even.mjs plays each on the engine):
- * the loudest 0.4 s of its first notes and a chord, by the broadcast standard (ITU-R BS.1770), come to -17 LUFS at the
- * usual level. A kit's drums have a number each: its loudest 0.1 s comes to -12 LUFS, or its peak to -4 dBFS.
- * @type {Readonly<Record<string, number | Readonly<Record<number | "rest", number>>>>}
- */
-export const EVENED = Object.freeze({
-  "fluid-piano": 4,
-  "organ-synth": -3.5,
-  "harmonium-synth": -4,
-  "fluid-nylon-guitar": 1,
-  "fluid-steel-guitar": 2.5,
-  "pluck-synth": -0.5,
-  "harp-synth": 0.5,
-  "fluid-sitar": 4.5,
-  "sitar-synth": 3.5,
-  "tanpura-synth": 2,
-  "fluid-violin": 1.5,
-  "fluid-cello": 2.5,
-  "fluid-strings": 5.5,
-  "fluid-bass": 4.5,
-  "bass-synth": -2.5,
-  "fluid-flute": -0.5,
-  "voice-synth": -3.5,
-  "vcsl-marimba": 1,
-  "vcsl-vibraphone": 5,
-  "bars-synth": 4,
-  "bells-synth": -6,
-  "chimes-synth": -0.5,
-  "kalimba-synth": 0,
-  "vcsl-drum-kit": { rest: 12, 39: 11.5, 46: 10.5, 49: 10.5, 51: 11.5 },
-  "vcsl-hand-drums": { rest: 12, 65: 9.5, 67: 9.5, 72: 10, 73: 9 },
-  "tabla-synth": 5,
-});
-/** The gain of a note of instrument `id` that makes it as loud as the others. @param {string} id @param {number} note */
-export const evened = (id, note) => {
-  const db = EVENED[id] ?? 0;
-  return 10 ** ((typeof db === "number" ? db : (db[note] ?? db.rest)) / 20);
-};
 
 /** Whether the engine makes this instrument (else it is a recorded pack). @param {string} id */
 export const isMade = (id) => MADE.some((m) => m.id === id);
@@ -194,7 +118,7 @@ export class Packs {
   choose = chooseInstrument;
 
   /** @param {{ base?: string | URL, get?: typeof fetch, store?: CacheStorage | null }} [options] `store`: where chosen packs are kept; null keeps none. */
-  constructor({ base = PACKS_HERE, get = (...a) => fetch(...a), store = null } = {}) {
+  constructor({ base = PACKS_HERE, get = (url, how) => fetch(url, how), store = null } = {}) {
     this.base = base;
     this.fetch = get;
     this.store = store;

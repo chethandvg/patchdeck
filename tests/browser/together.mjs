@@ -127,9 +127,12 @@ export async function togetherRun(name, type, launch, h) {
     await host.evaluate(() => (document.querySelectorAll('dialog[open]').forEach((d) => d.close()), window.patchdeck.sound.hits.clear()));
     await sleep(300);
     const hit = Date.now();
+    await host.evaluate(() => window.patchdeck.book.start()); // what a friend plays is written down too
     await ravi.locator('dj-pads [name="pads"] button').nth(2).tap();
     const heard = await soon(host, () => [...window.patchdeck.sound.hits.keys()].some((k) => k.startsWith('pads')), null, 4000).then(() => true, () => false);
     const hitMs = Date.now() - hit;
+    const noted = await host.evaluate(() => { const { book } = window.patchdeck; book.stop(); const p = book.parts.get('pads'); const n = p ? p.notes.map((x) => x.drum) : []; book.clear(); return n; });
+    say("a friend's hit stands in the host's written notes", noted.join() === 'hat-closed', noted.join());
     const letter = await host.evaluate(() => ({ row: document.querySelector('#dock [data-part="pads"] .pd-who')?.textContent ?? '', top: document.querySelector('#together .pd-who')?.textContent ?? '' }));
     say("a pad the friend hits sounds at the host's, whose keys show the friend's letter", heard && !!letter.row && letter.row === letter.top, `${hitMs} ms with the test's own way; ${JSON.stringify(letter)}`);
     await fit(ravi, "the friend's drums");

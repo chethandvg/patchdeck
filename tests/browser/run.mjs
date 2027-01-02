@@ -26,6 +26,9 @@ import { helpRun } from './help.mjs';
 import { CACHE, PORT, SHOTS, WRITE_SHOTS, check, h, here, makeFiles } from './kit.mjs';
 import { libraryRun } from './library.mjs';
 import { linkRun } from './link.mjs';
+import { changeRun } from './change.mjs';
+import { notesRun } from './notes.mjs';
+import { workshopRun } from './workshop.mjs';
 import { lessonsRun, turnRun, visitorsRun, wordsRun } from './pages.mjs';
 import { firstRun, handsRun, wholeRun } from './play.mjs';
 import { DEFAULT_JOBS, MARGIN_MB, launch, runItems } from './queue.mjs';
@@ -52,6 +55,9 @@ const PARTS = [
   { part: 'library', run: libraryRun, browsers: ALL, alone: "a song's place by the clock; how long 500 songs take to open, to sort and to search" },
   { part: 'recorder', run: recorderRun, browsers: SOUND, alone: 'every sample the speakers got' },
   { part: 'share', run: shareRun, browsers: ALL },
+  { part: 'notes', run: notesRun, browsers: ALL },
+  { part: 'change', run: changeRun, browsers: ALL },
+  { part: 'workshop', run: workshopRun, browsers: ALL },
   { part: 'inputs', run: inputsRun, browsers: SOUND },
   { part: 'controller', run: controllerRun, browsers: ALL },
   { part: 'parts', run: partsRun, browsers: SOUND, alone: 'flashing, frame by frame' },
