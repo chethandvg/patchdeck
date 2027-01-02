@@ -1,0 +1,58 @@
+name: safari
+
+# The live site in a real Safari, on GitHub's own Macs: on a Mac, and on two simulated iPhones (a large one and the smallest that
+# still gets new versions of iOS). It changes nothing and puts nothing online. Started by hand, or by a push to the branch safari-check.
+on:
+  workflow_dispatch:
+  push:
+    branches: [safari-check]
+
+permissions:
+  contents: read
+
+jobs:
+  safari:
+    name: ${{ matrix.device || 'Mac' }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - what: mac
+          - what: iphone
+            device: iPhone 17 Pro
+          - what: iphone
+            device: iPhone SE (3rd generation)
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          repository: chethandvg/web-audio-kit
+          path: _kit
+      - name: The one package the checks use, from its own repository
+        run: |
+          mkdir -p node_modules/@chethandvg
+          ln -s "$PWD/_kit/bindings/wasm" node_modules/@chethandvg/web-audio-kit
+          node --version
+          sw_vers
+      - name: The simulated phone is switched on
+        if: matrix.what == 'iphone'
+        run: |
+          xcrun simctl list devices available | grep -F "$DEVICE (" || xcrun simctl create "$DEVICE" "$DEVICE"
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
+        env:
+          DEVICE: ${{ matrix.device }}
+      - name: Safari may be driven
+        run: sudo safaridriver --enable
+      - name: Patchdeck in Safari
+        run: node tests/safari/run.mjs "$WHAT" "$DEVICE"
+        env:
+          WHAT: ${{ matrix.what }}
+          DEVICE: ${{ matrix.device }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: safari-${{ matrix.what }}-${{ strategy.job-index }}
+          path: _shots/safari
