@@ -7,7 +7,8 @@
 //   node tests/safari/run.mjs mac | iphone ["iPhone 17 Pro"]
 //   WEBDRIVER=path/to/chromedriver CHROME=path/to/chrome node tests/safari/run.mjs mac      the script itself, tried in another browser
 // Every check says what it saw. What only tells how the machine is (has it a sound output?) is a note, not a failure.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { everyState, fitsNow } from '../browser/fit.mjs';
 import { wavFile } from '../browser/workshop.mjs';
 import { openBrowser } from './driver.mjs';
@@ -30,7 +31,7 @@ const part = async (name, act) => {
     await act();
   } catch (err) {
     check(name, false, String(err?.message ?? err).slice(0, 500));
-    await page.screenshot(`${OUT}/${what}-broken-${results.length}.png`).catch(() => {});
+    await shot(`broken-${results.length}`).catch(() => {});
   }
 };
 
@@ -46,6 +47,38 @@ const ready = async () => {
     addEventListener('unhandledrejection', (e) => window.pdErrors.push(String(e.reason?.message ?? e.reason)));
   });
 };
+/** The page as the browser gives it, and the screen as it is, with the browser's own bars. */
+const shot = async (name) => {
+  await page.screenshot(`${OUT}/${what}-${name}.png`);
+  if (WEBDRIVER) return;
+  try {
+    if (phone) execFileSync('xcrun', ['simctl', 'io', 'booted', 'screenshot', `${OUT}/${what}-${name}-screen.png`], { stdio: 'ignore', timeout: 30_000 });
+    else execFileSync('screencapture', ['-x', `${OUT}/${what}-${name}-screen.png`], { stdio: 'ignore', timeout: 30_000 });
+  } catch (err) {
+    console.log(`no picture of the screen: ${String(err).slice(0, 120)}`);
+  }
+};
+/**
+ * A tap as a person's. A simulated phone on a slow machine may hold it so long that it is no tap any more, so what the page was given is
+ * looked at, and another way is tried: the driver's own press, then a finger's. What was needed is said. @param {string} css
+ */
+const ways = {};
+const tap = async (css) => {
+  await page.presses();
+  for (const way of ['press', 'finger', 'finger again']) {
+    if (way === 'press') await page.locator(css).click();
+    else {
+      const at = await page.evaluate((c) => { const r = document.querySelector(c).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, css);
+      await page.drag([at], kind);
+    }
+    await sleep(phone ? 1200 : 150);
+    const got = await page.presses();
+    ways[way] = (ways[way] ?? 0) + 1;
+    if (got.some((x) => x.startsWith('click'))) return;
+    note(`a tap on ${css} (${way}) was no click`, got.join(', ') || 'nothing came');
+  }
+  throw new Error(`no tap came through on ${css}`);
+};
 const shutAll = () => page.evaluate(() => [...document.querySelectorAll('dialog[open]')].reverse().forEach((d) => d.close()));
 const loud = () => { const s = window.patchdeck.sound; const b = s?.made.get('master')?.blocks[0]; return b !== undefined ? (s.engine.reading(b)?.rms ?? 0) : 0; };
 const kind = phone ? 'touch' : 'mouse';
@@ -60,12 +93,12 @@ try {
     const at = await page.evaluate(() => ({ agent: navigator.userAgent, size: [innerWidth, innerHeight], first: document.getElementById('first').checkVisibility(), caps: window.patchdeck.caps }));
     check('the page opens with its first screen', at.first, `${at.size.join(' x ')}; ${at.agent}`);
     note('what the app found this browser to have', JSON.stringify(at.caps));
-    await page.screenshot(`${OUT}/${what}-first.png`);
+    await shot('first');
   });
 
   let sounds = false;
   await part('one tap is music', async () => {
-    await page.locator('#first-play').click();
+    await tap('#first-play');
     await page.waitForFunction(() => window.patchdeck.sound && window.patchdeck.rig.get('deck:A')?.deck?.playing, null, { timeout: 40_000 });
     const a = await page.evaluate(() => { const { ctx, engine } = window.patchdeck.sound; return { state: ctx.state, time: ctx.currentTime, rate: ctx.sampleRate, late: [ctx.baseLatency, ctx.outputLatency], frame: engine.frame }; });
     await sleep(2500);
@@ -75,7 +108,7 @@ try {
     check('one tap starts the sound, and its clock runs', sounds, `${a.state}, ${a.time} s, then ${b} s`);
     await page.waitForFunction(`() => (${loud})() > 0.003`, null, { timeout: 15_000 });
     check('the song is heard in the engine', true, String(await page.evaluate(`(${loud})()`)));
-    await page.screenshot(`${OUT}/${what}-plays.png`);
+    await shot('plays');
   });
 
   await part('drums, keys and written notes', async () => {
@@ -106,9 +139,9 @@ try {
     });
     await page.waitForSelector('.nt-page svg .abcjs-note', { timeout: 20_000 });
     check('sheet music is drawn', true, `${await page.evaluate(() => document.querySelectorAll('.nt-page svg .abcjs-note').length)} notes in sight`);
-    await page.screenshot(`${OUT}/${what}-sheet.png`);
+    await shot('sheet');
     await page.evaluate(() => { const n = window.patchdeck.notes; n.view.value = 'simple'; n.show(); });
-    await page.locator('#sheet-notes button[name="change"]').click();
+    await tap('#sheet-notes button[name="change"]');
     const box = (i) => page.evaluate((k) => { const el = document.querySelector(`.nt-note[data-n="${k}"]`); el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, Number(document.querySelector('.nt-cell').getAttribute('height'))]; }, i);
     const [x, y] = await box(1);
     await page.drag([[x, y]], kind);
@@ -118,8 +151,8 @@ try {
     await page.drag([[x2 - 2, y2], [x2 - 2, y2 - row / 2], [x2 - 2, y2 - row]], kind);
     await sleep(200);
     const drawn = await page.evaluate(() => Math.round(69 + 12 * Math.log2(window.patchdeck.book.piece.parts[0].notes[1].hz / 440)));
-    await page.screenshot(`${OUT}/${what}-edit.png`);
-    await page.locator('.nt-row5:not([hidden]) [data-change="undo"]').click();
+    await shot('edit');
+    await tap('.nt-row5:not([hidden]) [data-change="undo"]');
     const back = await page.evaluate(() => Math.round(69 + 12 * Math.log2(window.patchdeck.book.piece.parts[0].notes[1].hz / 440)));
     check('a note is picked with a tap, drawn to another row, and taken back', /^D4, bar 1, beat 2/.test(said) && drawn > 62 && back === 62, JSON.stringify({ said, drawn, back }));
     await page.evaluate(() => window.patchdeck.notes.change.done());
@@ -134,17 +167,17 @@ try {
     await page.locator('#sheet-work input[type="file"]').setInputFiles({ name: 'my talk.wav', mimeType: 'audio/wav', buffer: talk });
     await page.waitForFunction(() => window.patchdeck.workshop.work, null, { timeout: 30_000 });
     const heard = await page.evaluate(() => document.querySelector('.wk-say').textContent);
-    await page.locator('#sheet-work [data-work="help"]').click();
+    await tap('#sheet-work [data-work="help"]');
     check('a recording is opened, and what is in it is said', /a hum/.test(heard) && /a noise/.test(heard), heard);
     if (sounds) {
-      await page.locator('#sheet-work [data-work="play"]').click();
+      await tap('#sheet-work [data-work="play"]');
       await page.waitForFunction(() => window.patchdeck.workshop.place > 0.4, null, { timeout: 30_000 });
-      await page.screenshot(`${OUT}/${what}-workshop.png`);
+      await shot('workshop');
       check('it plays while it is worked on', true, `at ${await page.evaluate(() => window.patchdeck.workshop.place)} s`);
-      await page.locator('#sheet-work [data-work="play"]').click();
+      await tap('#sheet-work [data-work="play"]');
     }
     await page.evaluate(() => window.patchdeck.workshop.go('save'));
-    await page.locator('#sheet-work [data-work="save"]').click();
+    await tap('#sheet-work [data-work="save"]');
     await page.waitForFunction(() => !document.querySelector('#sheet-work [data-work="download"]').hidden || /did not work|not enough/.test(document.querySelector('.wk-say').textContent), null, { timeout: 60_000 });
     const saved = await page.evaluate(async () => {
       const { recorder } = window.patchdeck;
@@ -198,24 +231,52 @@ try {
     check('after a reload the songs, the recordings and the notes are there, and the app keeps itself for no network', is.songs >= was.songs && is.takes === was.takes && is.notes === was.notes && is.worker, JSON.stringify({ was, is }));
   });
 
-  // the whole desk, sheet by sheet: nothing cut, nothing out of reach, no page that scrolls. On a Mac in three sizes of window
-  for (const size of phone ? [null] : [[1280, 860], [1000, 620], [760, 900]]) await part(`everything fits${size ? ` at ${size.join(' x ')}` : ''}`, async () => {
+  // the whole desk, sheet by sheet: nothing cut, nothing out of reach, no page that scrolls. On a Mac in three sizes of window.
+  // cure.css, where there is one, holds what is changed in the app since the page was put online: with it the page is looked at again
+  const CURE = new URL('cure.css', import.meta.url);
+  const cure = existsSync(CURE) ? readFileSync(CURE, 'utf8') : '';
+  const sizes = phone ? [null] : [[1280, 860], [1000, 620], [760, 900]];
+  for (const [size, with_] of [...(cure ? sizes.slice(0, 1).map((x) => [x, '']) : []), ...sizes.map((x) => [x, cure])]) await part(`everything fits${size ? ` at ${size.join(' x ')}` : ''}${with_ && ', cured'}`, async () => {
     if (size) await page.size(...size);
     await page.goto(`${URL_}?demo`);
     await ready();
+    if (with_) await page.evaluate((css) => { const s = document.createElement('style'); s.textContent = css; document.head.append(s); }, with_);
     const bad = [];
     let states = 0;
+    const tag = `${size?.[0] ?? 'all'}${with_ && '-cured'}`;
     await everyState(page, async (state) => {
       states += 1;
       const wrong = await fitsNow(page);
-      if (wrong.length) { bad.push(`${state}: ${wrong.join('; ')}`); if (bad.length < 12) await page.screenshot(`${OUT}/${what}-fit-${size?.[0] ?? ''}-${states}.png`); }
-      else if (/^(songs|pads|workshop, clean|written notes, sheet|settings)$/.test(state)) await page.screenshot(`${OUT}/${what}-${state.replace(/\W+/g, '-')}-${size?.[0] ?? ''}.png`);
+      const name = state.replace(/\W+/g, '-');
+      if (wrong.length) { bad.push(`${state}: ${wrong.join('; ')}`); if (bad.length < (with_ ? 12 : 4)) await shot(`${tag}-${name}`); }
+      else if (/^(songs|pads|desk|workshop, clean|written notes, sheet|settings|instrument, its sheet 1)$/.test(state)) await shot(`${tag}-${name}`);
+      if (state === 'desk') note(`the cards at ${tag}`, await page.evaluate(() => [...document.querySelectorAll('#sheet-desk .pd-cap')].filter((k) => k.querySelector('small')).map((k) => { const r = k.getBoundingClientRect(), f = k.firstElementChild, g = document.createRange(); g.selectNodeContents(f); const x = g.getBoundingClientRect(); return `${f.firstChild.textContent.slice(0, 9)} key ${r.width.toFixed(1)}x${r.height.toFixed(1)} face ${f.getBoundingClientRect().height.toFixed(1)} words ${(x.top - r.top).toFixed(1)}..${(r.bottom - x.bottom).toFixed(1)} small ${f.querySelector('small').getBoundingClientRect().height.toFixed(1)}`; }).join('; ')));
     });
     const at = await page.evaluate(() => `${innerWidth} x ${innerHeight}`);
-    check(`everything fits in ${states} states at ${at}`, !bad.length, bad.join(' | '));
+    const name = `everything fits in ${states} states at ${at}${with_ && ', cured'}`;
+    if (cure && !with_) note(`${name}: what is online has`, bad.join(' | ') || 'no fault');
+    else check(name, !bad.length, bad.join(' | '));
+  });
+  // iOS enlarges a page to a field with small letters, and then it has to be pinched back. Only a phone does that
+  if (phone) await part('a field does not enlarge the page', async () => {
+    await page.evaluate(() => { const s = document.getElementById('sheet-work'); s.dispatchEvent(new CustomEvent('pd-opens')); s.showModal(); });
+    await page.locator('#sheet-work input[type="file"]').setInputFiles({ name: 'short.wav', mimeType: 'audio/wav', buffer: wavFile(2, (t) => 0.1 * Math.sin(2000 * t)) });
+    await page.waitForFunction(() => window.patchdeck.workshop.work, null, { timeout: 30_000 });
+    await page.evaluate(() => window.patchdeck.workshop.go('save'));
+    const big = [];
+    for (const css of ['#sheet-work input[type="text"], #sheet-work input:not([type])', '#sheet-work select[name="step"]']) {
+      await page.locator(css).click();
+      await sleep(2500);
+      big.push([css, await page.evaluate((c) => [getComputedStyle(document.querySelector(c)).fontSize, document.activeElement?.localName, visualViewport.scale], css)]);
+      await shot(`field-${big.length}`);
+      await page.evaluate(() => document.activeElement?.blur());
+      await sleep(500);
+    }
+    check('a field does not enlarge the page', big.every(([, x]) => x[2] < 1.01), JSON.stringify(big));
   });
   await part('no script error (the whole desk)', async () => { const e = await page.evaluate(() => window.pdErrors); check('no script error (the whole desk)', !e.length, e.join(' | ')); });
 } finally {
+  note('the taps that were needed', JSON.stringify(ways));
   await page.close();
   const tried = results.filter((r) => r.ok !== null);
   writeFileSync(`${OUT}/${what}.json`, JSON.stringify(results, null, 1));

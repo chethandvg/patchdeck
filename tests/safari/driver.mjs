@@ -30,7 +30,11 @@ export async function openBrowser({ program, args = [], port, capabilities }) {
     }
   }
   // a simulated phone is switched on with the first session: that may take minutes
-  const { sessionId, capabilities: got } = await call('POST', '/session', { capabilities: { alwaysMatch: capabilities } }, 600_000);
+  let begun;
+  for (let i = 1; !begun; i += 1) {
+    begun = await call('POST', '/session', { capabilities: { alwaysMatch: capabilities } }, 600_000).catch((err) => { if (i === 4) throw err; console.log(`session ${i}: ${err.message}`); return sleep(20_000); });
+  }
+  const { sessionId, capabilities: got } = begun;
   const s = (method, path, body) => call(method, `/session/${sessionId}${path}`, body);
   await s('POST', '/timeouts', { script: 90_000, pageLoad: 60_000, implicit: 0 });
   const find = async (css) => (await s('POST', '/element', { using: 'css selector', value: css }))[ELEMENT];
@@ -57,6 +61,14 @@ export async function openBrowser({ program, args = [], port, capabilities }) {
     },
     waitForSelector: (css, o = {}) => page.waitForFunction((c) => !!document.querySelector(c), css, o),
     waitForTimeout: sleep,
+    /** What the page was given since the last time it was asked: every press, with its time in ms. */
+    presses: () => page.evaluate(() => {
+      if (!window.pdPresses) {
+        window.pdPresses = [];
+        for (const type of ['touchstart', 'touchend', 'touchcancel', 'pointerdown', 'pointerup', 'pointercancel', 'click', 'contextmenu', 'selectstart']) addEventListener(type, (e) => window.pdPresses.push(`${type} ${Math.round(e.timeStamp)}`), { capture: true, passive: true });
+      }
+      return window.pdPresses.splice(0);
+    }),
     locator: (css) => ({
       /** A press by the browser itself: it counts as the person's. */
       click: async () => s('POST', `/element/${await find(css)}/click`),

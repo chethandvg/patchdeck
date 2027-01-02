@@ -1,0 +1,18 @@
+/* What the app changes for Safari and the page online does not have yet. */
+@layer sheets {
+  /* A key is pressed, never read letter by letter: a press that lasts a little long must not pick its word for copying, as a phone
+     does with any text. The same on the desk itself. What is typed stays text (Safari hands "none" down to a field). */
+  :is(button, summary, select, label), .pd-frame { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  :is(input, textarea) { user-select: text; -webkit-user-select: text; }
+  /* A list to choose from is drawn here: Safari's own is a flat strip, whatever height it is given. Each place changes only what
+     differs there, by background-color, so that the arrow stays. */
+  select {
+    appearance: none; inline-size: 100%; min-inline-size: 0; min-block-size: 44px; padding: 4px 28px 4px 12px; border: 0; border-radius: var(--dj-r-2);
+    background: no-repeat right 17px top 50% / 5px 5px linear-gradient(45deg, transparent 50%, var(--dj-ink) 50%), no-repeat right 12px top 50% / 5px 5px linear-gradient(-45deg, transparent 50%, var(--dj-ink) 50%), var(--dj-well);
+    color: var(--dj-ink); font: 600 var(--dj-t-1)/1.2 var(--dj-font-label); text-overflow: ellipsis; cursor: pointer;
+  }
+  @media (forced-colors: active) { select { appearance: auto; } }
+
+.pd-lib-field select { background-color: var(--dj-well); padding-inline-end: 30px; } .in-sound select { background-color: var(--dj-raise); }
+}
+@layer app { .nt-part select { appearance: none; padding: 4px 28px 4px 12px; min-inline-size: 0; } [data-view="side"] .nt-part select { padding-inline: 8px 24px; } }

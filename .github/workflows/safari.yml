@@ -42,6 +42,9 @@ jobs:
           xcrun simctl list devices available | grep -F "$DEVICE (" || xcrun simctl create "$DEVICE" "$DEVICE"
           xcrun simctl boot "$DEVICE"
           xcrun simctl bootstatus "$DEVICE" -b
+          # Safari once by itself, and time for a new phone to finish what it does after its first start
+          xcrun simctl openurl "$DEVICE" https://chethandvg.github.io/patchdeck/guide.html
+          sleep 60
         env:
           DEVICE: ${{ matrix.device }}
       - name: Safari may be driven
